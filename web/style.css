@@ -1,0 +1,834 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Willtoon page style: warm paper, ink text, one red accent; a light look and a dark one (below) */
+:root {
+  color-scheme: light;
+  --paper:#fbfaf7; --paper2:#f3f1ec; --card:#ffffff; --ink:#16161a; --ink2:#4a4a52; --ink3:#6b6b73; --line:#e4e1da;
+  --accent:#c2381f; --accent-soft:#fbe9e5; --ok:#1f7a4d; --ok-soft:#e3f3ea; --warn:#8a5a00; --warn-soft:#fbf0d9;
+  --r:12px; --sh:0 1px 2px rgba(22,22,26,.06),0 8px 24px rgba(22,22,26,.08); --sh2:0 12px 40px rgba(22,22,26,.18);
+  /* the page's own rounded faces (web/uifonts.css), as round as the logo: --sans = the text (Willtoon Sans = Nunito),
+     --head = headings and titles (Willtoon Round = Quicksand Bold, the logo's letters); then the device's fonts */
+  --sans:"Willtoon Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans CJK JP","Hiragino Sans","Yu Gothic","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --head:"Willtoon Round","Willtoon Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans CJK JP","Hiragino Sans","Yu Gothic","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --top-h:64px;
+  /* borders of fields (inputs, selects, text areas): 3.57 : 1 on card, 3.42 on paper, 3.17 on paper2 */
+  --field-line:#8a857c;
+  /* the red as a fill under white text (5.41 : 1; --accent is the red of words, lines and rings), its quiet borders and
+     tints, a visited link, the warning's border */
+  --accent-fill:#c2381f; --accent-line:#efc9c1; --accent-faint:#fffaf8; --accent-visited:#8f2a17; --warn-line:#e8cf9c;
+  /* the chosen and the hovered button of a segmented choice; see-through surfaces (a button over a picture, the reader's
+     bars, the phone's tab bar); the shade behind a dialog; the history's chips (you, the translator model) */
+  --seg-on:#ffffff; --seg-hover:rgba(255,255,255,.6);
+  --glass-card:rgba(255,255,255,.92); --bar-glass:rgba(251,250,247,.95); --tab-glass:rgba(251,250,247,.97);
+  --scrim:rgba(22,22,26,.42);
+  --blue:#244a72; --blue-soft:#e5edf6; --violet:#4a3d8a; --violet-soft:#ece9f6;
+  /* a menu's arrow in --ink3 */
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%236b6b73' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  /* parts drawn for one look only (the logo, the toggle's sign): shown or not */
+  --light-only:block; --dark-only:none;
+}
+/* the dark look on the screen (paper prints light): chosen (<html data-theme="dark">, web/theme_boot.js), or the system's
+   while nothing is chosen. The same values twice (CSS has no other way to say "chosen dark, or no choice and a dark
+   system"). Pairs, WCAG 2 contrast: ink on paper 15.45 : 1, on card 14.23, on paper2 12.97; ink2 on card 9.85; ink3 on
+   card 6.93, on paper2 6.31, on seg-on 4.67; accent (the words' red, lighter than the fill) on paper 7.45, on card 6.87, on
+   accent-soft 6.15; white on accent-fill 5.41; accent-fill against paper 3.37; field borders on card 4.28, on paper2 3.90;
+   ok on card 7.96; warn on card 8.72, on warn-soft 7.50. The comic pages and what is drawn over them keep their colours
+   (.mg-imgwrap below). The other files' own field borders (lines.css --ln-field, reader.css --rd-field, settings.css
+   --set-field-line, newproject.css --nc-field) get
+   theirs here. */
+@media screen { :root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper:#161513; --paper2:#27251f; --card:#1f1d1a; --ink:#eeece6; --ink2:#c9c6be; --ink3:#aaa69d; --line:#3a3732;
+  --accent:#f08a70; --accent-soft:#3b1f18; --ok:#62c595; --ok-soft:#16301f; --warn:#e2b453; --warn-soft:#33280f;
+  --sh:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35); --sh2:0 0 0 1px rgba(255,255,255,.08),0 12px 40px rgba(0,0,0,.6);
+  --field-line:#858076;
+  --accent-line:#6e3326; --accent-faint:#231512; --accent-visited:#e0a08e; --warn-line:#6b5524;
+  --seg-on:#3d3a34; --seg-hover:rgba(255,255,255,.07);
+  --glass-card:rgba(39,37,31,.92); --bar-glass:rgba(22,21,19,.95); --tab-glass:rgba(22,21,19,.97);
+  --scrim:rgba(0,0,0,.6);
+  --blue:#a9c8ec; --blue-soft:#1c2a3a; --violet:#c7bdf2; --violet-soft:#2a2540;
+  --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23aaa69d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+  --light-only:none; --dark-only:block;
+  --ln-field:#858076; --rd-field:#858076; --set-field-line:#858076; --acct-field-line:#858076; --nc-field:#858076;
+} }
+@media screen and (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    color-scheme: dark;
+    --paper:#161513; --paper2:#27251f; --card:#1f1d1a; --ink:#eeece6; --ink2:#c9c6be; --ink3:#aaa69d; --line:#3a3732;
+    --accent:#f08a70; --accent-soft:#3b1f18; --ok:#62c595; --ok-soft:#16301f; --warn:#e2b453; --warn-soft:#33280f;
+    --sh:0 1px 2px rgba(0,0,0,.4),0 8px 24px rgba(0,0,0,.35); --sh2:0 0 0 1px rgba(255,255,255,.08),0 12px 40px rgba(0,0,0,.6);
+    --field-line:#858076;
+    --accent-line:#6e3326; --accent-faint:#231512; --accent-visited:#e0a08e; --warn-line:#6b5524;
+    --seg-on:#3d3a34; --seg-hover:rgba(255,255,255,.07);
+    --glass-card:rgba(39,37,31,.92); --bar-glass:rgba(22,21,19,.95); --tab-glass:rgba(22,21,19,.97);
+    --scrim:rgba(0,0,0,.6);
+    --blue:#a9c8ec; --blue-soft:#1c2a3a; --violet:#c7bdf2; --violet-soft:#2a2540;
+    --chev:url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 8'%3E%3Cpath d='M1 1.5 6 6.5 11 1.5' fill='none' stroke='%23aaa69d' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
+    --light-only:none; --dark-only:block;
+    --ln-field:#858076; --rd-field:#858076; --set-field-line:#858076; --acct-field-line:#858076; --nc-field:#858076;
+  }
+}
+/* a comic page and what is drawn over it (its text boxes, frames, the drawing's handles) keep the light look's colours */
+.mg-imgwrap, .dr-stage { --ink:#16161a; --ink3:#6b6b73; --accent:#c2381f; --ok:#1f7a4d; --warn:#8a5a00; --line:#e4e1da; }
+/* one font list per language (the project's own lines set their lang too). Words in another language than the page's (a
+   language's own name in the language menu, a project's original lines) take the device's fonts of their language, so a
+   page loads its own language's faces only; the page's language takes the page's faces: Latin letters and digits from
+   Willtoon Sans / Round, the rest from Willtoon JA (M PLUS Rounded 1c), Willtoon KO (Nanum Square Round) or Willtoon ZHS /
+   ZHT (Resource Han Rounded CN / TW); Cyrillic comes with Willtoon Sans / Round themselves */
+:lang(ja) { --sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif;
+  --head:var(--sans); }
+:lang(ko) { --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif;
+  --head:var(--sans); }
+html:lang(ja), html:lang(ja) :lang(ja) {
+  --sans:"Willtoon Sans CJK","Willtoon JA",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon JA",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif; }
+html:lang(ko), html:lang(ko) :lang(ko) {
+  --sans:"Willtoon Sans CJK","Willtoon KO",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon KO",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif; }
+:lang(zh-hans) { --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif;
+  --head:var(--sans); }
+:lang(zh-hant) { --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC",sans-serif;
+  --head:var(--sans); }
+html:lang(zh-hans), html:lang(zh-hans) :lang(zh-hans) {
+  --sans:"Willtoon Sans CJK","Willtoon ZHS",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon ZHS",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; }
+html:lang(zh-hant), html:lang(zh-hant) :lang(zh-hant) {
+  --sans:"Willtoon Sans CJK","Willtoon ZHT",-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon ZHT",-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC",sans-serif; }
+/* Vietnamese, Polish and Ukrainian: the shipped UI faces are subsets — they carry a few Polish letters (2 of 18: ąćęłńśźż
+   are not in them), none of the Vietnamese tone-marked vowels (6 of 59) and no Cyrillic at all (0 of 67) — so a word
+   would mix Willtoon Sans with a fallback face, letter by letter. The device's own fonts hold those alphabets whole, so
+   the page asks for them first and keeps Willtoon Sans out of the list entirely: one face draws a word. The same rule as
+   web/landing.css on the marketing pages. */
+:lang(vi), :lang(pl), :lang(uk) {
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans","DejaVu Sans",sans-serif;
+  --head:var(--sans); }
+* { box-sizing: border-box; }
+/* 100%: an iPhone held sideways makes the text of wide blocks bigger by itself */
+html { scroll-padding-top: calc(var(--top-h) + 8px); -webkit-text-size-adjust: 100%; text-size-adjust: 100%; }
+html, body { margin: 0; background: var(--paper); color: var(--ink); font-family: var(--sans); font-size: 16px; line-height: 1.5; -webkit-font-smoothing: antialiased; }
+/* Korean breaks lines between words, as the app's lettering does; Japanese keeps 、。」 off the line start */
+html:lang(ko) body { word-break: keep-all; overflow-wrap: break-word; }
+html:lang(ja) body { line-break: strict; }
+h1, h2, h3 { font-family: var(--head); font-weight: 700; letter-spacing: -.01em; color: var(--ink); }
+a { color: var(--accent); }
+code { background: var(--paper2); border: 1px solid var(--line); padding: 1px 5px; border-radius: 4px; font-size: 13px; }
+[hidden] { display: none !important; }
+.ico { width: 20px; height: 20px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* ---- controls ---- */
+button, .button, select, input, textarea { font: inherit; color: inherit; }
+button, .button {
+  background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 9px 16px; cursor: pointer; font-size: 15px; font-weight: 500;
+  color: var(--ink); text-decoration: none; display: inline-flex; align-items: center; gap: 8px; line-height: 1.3;
+  transition: background .12s, border-color .12s, color .12s, box-shadow .12s;
+}
+button:hover, .button:hover { border-color: var(--ink3); }
+button:disabled { opacity: .5; cursor: default; }
+button:disabled:hover { border-color: var(--line); }
+/* keyboard focus: always visible (rows, drop zone, Now items, buttons) */
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.mg-jobs li:focus-visible, .mg-now-it:focus-visible, .fav-sec:focus-visible { outline-offset: 2px; border-radius: var(--r); }
+.ghost { background: transparent; border-color: transparent; color: var(--ink2); }
+.ghost:hover { background: var(--paper2); border-color: transparent; color: var(--ink); }
+.sm { padding: 6px 11px; font-size: 14px; border-radius: 8px; }
+.primary { background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; font-weight: 600; }
+.primary:hover { background: #a92f19; border-color: #a92f19; color: #fff; }
+/* a disabled main button is grey, so it does not look clickable */
+.primary:disabled, .primary:disabled:hover { background: var(--paper2); border-color: var(--line); color: var(--ink3); opacity: 1; cursor: not-allowed; }
+.danger { color: var(--accent); border-color: var(--accent-line); }
+.danger:hover { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); }
+.big { width: 100%; justify-content: center; padding: 14px; font-size: 17px; border-radius: 12px; margin-top: 4px; }
+input[type=text], input[type=number], input[type=search], input[type=email], input[type=password], select, textarea {
+  background: var(--card); border: 1px solid var(--field-line); border-radius: 10px; padding: 8px 11px; outline: none; color: var(--ink); font-size: 15px;
+}
+input:focus, select:focus, textarea:focus { border-color: var(--ink2); }
+input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+select { appearance: none; -webkit-appearance: none; padding-right: 32px; cursor: pointer;
+  background-image: var(--chev);
+  background-repeat: no-repeat; background-position: right 11px center; background-size: 11px 8px; }
+textarea { width: 100%; resize: vertical; line-height: 1.45; }
+input[type=number] { width: 92px; }
+input[type=checkbox], input[type=radio], input[type=range] { accent-color: var(--accent); }
+input[type=checkbox] { width: 17px; height: 17px; margin: 0; }
+select, textarea, input { max-width: 100%; }
+select { text-overflow: ellipsis; }
+/* (WebKit would count a closed list's words beyond its edge as part of the page's width) */
+select:not([multiple], [size]) { overflow: hidden; }
+::placeholder { color: var(--ink3); opacity: .8; }
+
+/* ---- top bar: one row; --top-h is its real height (web/app.js measures it), so what sits under it follows ---- */
+header {
+  position: sticky; top: 0; z-index: 20; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 8px 28px;
+  background: var(--paper); border-bottom: 1px solid var(--line);
+}
+.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; flex: none; }
+/* the Willtoon logo (web/logo.svg): the site icon (three two-way arrows), then the name, one picture */
+.brand-mark { display: block; flex: none; }
+.brand-mark img { display: block; height: 44px; width: auto; }
+/* the name in ink on the light look (logo.svg), in light ink on the dark one (logo-dark.svg) */
+.brand-mark .logo-l { display: var(--light-only); } .brand-mark .logo-d { display: var(--dark-only); }
+.logo-mark { width: 28px; height: 28px; border-radius: 8px; background: var(--ink); color: var(--paper); display: grid; place-items: center; flex: none; }
+.logo-mark svg { width: 17px; height: 17px; }
+header .spacer { flex: 1; min-width: 0; }
+.topnav { display: flex; gap: 2px; flex: none; align-items: center; }
+.topnav a { display: inline-flex; align-items: center; gap: 7px; padding: 8px 12px; border-radius: 999px; color: var(--ink2); font-size: 15px; text-decoration: none; white-space: nowrap; }
+.topnav a:hover { background: var(--paper2); color: var(--ink); }
+.topnav a[aria-current="page"] { color: var(--ink); background: var(--paper2); font-weight: 600; }
+.topnav .ico { width: 18px; height: 18px; }
+/* the Now button (web/newproject.js) takes the Now tab's place: one control */
+.topnav:has(#now-pill) a[href="#mg-now"] { display: none; }
+/* on a desk the library sits beside the page, so no Library tab (New project is enough); one column and the phone's tab
+   bar keep it as the way back to the list (web/app.js libTabStart) */
+@media (min-width: 1001px) { .topnav a[href="#mg-lib"] { display: none; } }
+.actions { display: flex; gap: 4px; align-items: center; flex-wrap: nowrap; justify-content: flex-end; position: relative; flex: none; }
+.actions button.sm { font-size: 14px; white-space: nowrap; }
+/* the page's language: one control. The menu is the whole pill (globe · language · arrow): the globe is drawn inside it
+   and lets a click through, so a click anywhere on the pill opens the menu; screen readers meet the menu alone, by its name */
+.lang-switch { display: inline-flex; align-items: center; position: relative; flex: none; color: var(--ink3); }
+.lang-switch > svg { position: absolute; left: 10px; top: 50%; width: 16px; height: 16px; margin-top: -8px; pointer-events: none; }
+#ui-lang { padding: 6px 28px 6px 31px; font-size: 13px; font-weight: 600; letter-spacing: .04em; border-radius: 999px; background-position: right 9px center; }
+/* The picker shows the chosen language whole: no cut letter and no "…" at any width. field-sizing: content sizes the
+   <select> to its CHOSEN option, not to the widest one ("Bahasa Indonesia", "Українська") as a native select otherwise
+   is, so the control is exactly as wide as the name it shows. A phone's bar is too narrow for the longest of the fifteen
+   names beside the brand at 320–430 px; there the bar takes a second row (the tools move down whole) rather than cutting
+   the name. --top-h is measured from the bar itself (web/app.js), so everything under it follows a two-row bar.
+   A browser without field-sizing would keep the width of the widest option, wider than a phone beside a long "Log in /
+   Sign up": there web/app.js langFit sets the chosen name's width. The ellipsis is a last resort (below: fit-si). */
+#ui-lang { text-overflow: ellipsis; field-sizing: content; }
+@media (max-width: 520px) { header { flex-wrap: wrap; } }
+#ui-lang:hover { border-color: var(--ink2); }
+/* ◐ light / dark: a sign in the bar left of the language (#theme-btn: a moon on the light look, a sun on the dark one = the
+   look a click gives); behind ⋯ with its name when the tools are there (#theme-item, a ✓ while dark is on) */
+.theme-btn { min-width: 36px; min-height: 36px; padding: 6px 8px; justify-content: center; }
+.theme-btn .th-moon { display: var(--light-only); } .theme-btn .th-sun { display: var(--dark-only); }
+#theme-item { display: none; }
+#theme-item[aria-pressed="true"]::after { content: "✓"; content: "✓" / ""; margin-inline-start: auto; padding-inline-start: 8px; font-weight: 700; }
+/* the bar's tools: your pages, Settings, About and the agent in the bar; the translator's state and Free memory
+   behind ⋯ (a list under the button; the hosted service has neither, so no ⋯ there) */
+.top-menu { display: contents; }
+.top-more-items { display: none; }
+.top-menu.open .top-more-items { display: flex; flex-direction: column; align-items: stretch; gap: 2px; position: absolute; right: 0; top: calc(100% + 12px);
+  z-index: 40; width: max-content; min-width: 240px; max-width: min(360px, calc(100vw - 20px)); padding: 8px; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh2); }
+.top-more-items:focus { outline: none; }
+.top-more-items .chip { white-space: normal; padding: 8px 12px; border-radius: 10px; font-size: 14px; }
+.top-more-items button.sm { width: 100%; justify-content: flex-start; text-align: start; white-space: normal; min-height: 40px; padding: 8px 12px; font-size: 15px; }
+@media (min-width: 761px) { body.cloud #top-more { display: none; } }
+.top-more { min-width: 36px; min-height: 36px; padding: 6px 8px; justify-content: center; }
+.top-more svg { width: 18px; height: 18px; fill: currentColor; }
+.top-more[aria-expanded="true"] { background: var(--paper2); color: var(--ink); }
+
+/* ---- general ---- */
+.panel { background: transparent; border: 0; padding: 0; }
+.panel h2 { margin: 0 0 10px; font-size: 24px; }
+.hint { color: var(--ink3); font-size: 13px; margin-left: auto; }
+label.inline { display: inline-flex; align-items: center; gap: 8px; color: var(--ink2); font-size: 14px; }
+.grid2, .grid4 { display: grid; gap: 8px; margin-top: 6px; }
+.grid2 { grid-template-columns: 1fr 1fr; } .grid4 { grid-template-columns: repeat(3, auto); justify-content: start; }
+.grid2 label.inline { flex-direction: column; align-items: stretch; gap: 3px; }
+.grid2 select { width: 100%; }
+/* segmented choice: a quiet track, the chosen one lifted */
+.seg { display: inline-flex; background: var(--paper2); border-radius: 10px; padding: 3px; gap: 2px; }
+.seg.wrap { flex-wrap: wrap; }
+.seg button { flex: 1; flex-direction: column; justify-content: center; gap: 0; border: 0; background: none; padding: 6px 12px; border-radius: 8px; font-size: 14px; color: var(--ink2); }
+.seg button:hover { background: var(--seg-hover); color: var(--ink); }
+.seg.wrap button { flex: 0 0 auto; padding: 5px 10px; }
+.seg.sm button { flex: 0 0 auto; padding: 5px 10px; flex-direction: row; }
+.seg button small { color: var(--ink3); font-size: 12px; }
+.seg button.on { background: var(--seg-on); color: var(--ink); font-weight: 600; box-shadow: 0 1px 3px rgba(0,0,0,.1); }
+.dropzone {
+  border: 2px dashed var(--line); border-radius: var(--r); padding: 18px 16px; display: flex; align-items: center; justify-content: center; gap: 10px;
+  cursor: pointer; color: var(--ink2); min-height: 88px; text-align: center; background: var(--card); transition: border-color .12s, background .12s;
+  /* the drop line lists file extensions (".zip, .cbz, .rar …"), which have no space to break at: without these the word
+     is wider than the box and drags the page sideways — Traditional Chinese made a 320 px phone 391 px wide */
+  flex-wrap: wrap; min-width: 0; overflow-wrap: anywhere; word-break: break-word;
+}
+html:lang(ko) .dropzone { word-break: keep-all; }   /* (a list without spaces still breaks: overflow-wrap) */
+.dropzone:hover { border-color: var(--ink3); color: var(--ink); }
+.dropzone.drag { border-color: var(--accent); background: var(--accent-soft); color: var(--accent); }
+/* progress bars */
+.progress { height: 8px; background: var(--paper2); border-radius: 99px; overflow: hidden; }
+.progress.thin { height: 5px; }
+/* toasts */
+#toast { position: fixed; bottom: 24px; left: 50%; transform: translateX(-50%); z-index: 60; display: flex; flex-direction: column; gap: 0; align-items: center; }
+#toast > section { display: flex; flex-direction: column; gap: 8px; align-items: center; }
+#toast > section:not(:empty) + section:not(:empty) { margin-top: 8px; }
+#toast div { background: var(--ink); color: var(--paper); padding: 11px 18px; border-radius: 10px; box-shadow: var(--sh2); max-width: min(560px, 88vw); font-size: 15px; }
+#toast div.err { background: var(--accent-fill); color: #fff; white-space: pre-line; }
+button.link { background: none; border: none; padding: 0 2px; color: var(--ink3); font-size: 13px; font-weight: 500; border-radius: 4px; }
+button.link:hover { color: var(--ink); background: none; text-decoration: underline; }
+/* chips: small round labels for states */
+.chip { display: inline-flex; align-items: center; gap: 6px; padding: 4px 11px; border-radius: 999px; background: var(--paper2); border: 1px solid transparent;
+  font-size: 13px; font-weight: 600; color: var(--ink2); white-space: nowrap; }
+.chip.ok { background: var(--paper2); color: var(--ink); }
+
+/* ---- the project page: form and library on the left, the open project on the right ---- */
+main { padding: 32px 32px 64px; max-width: 1480px; margin: 0 auto; }
+.mg-wrap { display: grid; grid-template-columns: minmax(320px, 420px) minmax(0, 1fr); gap: 40px; align-items: start; }
+/* one column; minmax(0, …) so a long select option or name never widens the page past a phone's screen */
+@media (max-width: 1000px) { .mg-wrap { grid-template-columns: minmax(0, 1fr); gap: 28px; } }
+/* on a desk the library is one narrow column of small covers in every state (a project open, New project, nothing open):
+   opening a project or New project never changes its width or its covers' size; the page or the form gets the room */
+@media (min-width: 1001px) {
+  .mg-wrap { grid-template-columns: minmax(240px, 300px) minmax(0, 1fr); gap: 32px; }
+  .mg-wrap .mg-jobs { grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 20px 14px; }
+  .mg-wrap .mg-j-title { font-size: 15.5px; }
+}
+.mg-side { min-width: 0; display: flex; flex-direction: column; gap: 10px; }
+.mg-side label { font-weight: 600; font-size: 12.5px; margin-top: 6px; color: var(--ink3); text-transform: uppercase; letter-spacing: .05em; }
+.mg-side label.inline { font-weight: 500; color: var(--ink2); text-transform: none; letter-spacing: 0; font-size: 14px; }
+.mg-side label .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.mg-side h2 { margin: 0 0 2px; font-size: 26px; line-height: 1.15; }
+.mg-h2 { margin-top: 28px !important; font-size: 24px; }
+.mg-opts { display: grid; gap: 8px; } .mg-opts select { width: 100%; }
+#mg-model, #mg-font { width: 100%; }
+.mg-missing { background: var(--accent-soft); border: 1px solid var(--accent-line); color: var(--accent); border-radius: 10px; padding: 10px 12px; font-size: 14px; }
+.mg-admin { margin-top: 6px; font-size: 13px; color: var(--ink2); }
+.mg-admin summary { cursor: pointer; color: var(--accent); }
+.mg-files { font-size: 13px; color: var(--ink3); min-height: 0; max-height: 16em; overflow-y: auto; overflow-wrap: anywhere; word-break: normal; }
+/* the room a typed name leaves (projects.js mgNameRoom) */
+.name-room { font-variant-numeric: tabular-nums; }
+.name-room.over { color: var(--accent); font-weight: 600; }
+.mg-langs { display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); gap: 8px; align-items: end; }
+.mg-langs > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mg-langs select { width: 100%; font-weight: 600; }
+.mg-langs .arrow { padding-bottom: 9px; color: var(--ink3); }
+/* reading direction and lettering direction under From / Into; one column when only one is shown */
+.mg-dirs { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 6px 10px; align-items: end; }
+.mg-dirs > div { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.mg-dirs select { width: 100%; }
+.mg-note { font-size: 13.5px; color: var(--warn); background: var(--warn-soft); border-radius: 10px; padding: 8px 12px; }
+/* Into = English: ALL CAPS and the honorifics choice under each other */
+#mg-en-row { display: flex; flex-direction: column; gap: 6px; }
+#mg-en-row label.inline { align-self: flex-start; }
+details.mg-more { border: 1px solid var(--line); background: var(--card); border-radius: var(--r); padding: 10px 14px; }
+details.mg-more summary { cursor: pointer; font-weight: 600; font-size: 14px; color: var(--ink2); }
+details.mg-more > div { display: flex; flex-direction: column; gap: 6px; margin-top: 8px; }
+details.mg-more select { width: 100%; }
+
+/* ---- the library: a bookshelf of covers ---- */
+.mg-jobs { list-style: none; margin: 4px 0 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 26px 18px; }
+.mg-jobs li { position: relative; min-width: 0; cursor: pointer; background: none; border: 0; padding: 0; border-radius: var(--r); }
+/* the cover: a drawn page (panels and a balloon), tinted by the project's state */
+.mg-jobs li[data-id]::before {
+  content: ""; display: block; aspect-ratio: 3 / 4.1; border-radius: var(--r); box-shadow: var(--sh); margin-bottom: 10px;
+  background:
+    radial-gradient(ellipse 30% 13% at 34% 25%, #fff 98%, transparent 100%),
+    linear-gradient(#efebe3, #efebe3) 9% 9% / 82% 36% no-repeat,
+    linear-gradient(#efebe3, #efebe3) 9% 89% / 39% 40% no-repeat,
+    linear-gradient(#efebe3, #efebe3) 91% 89% / 39% 40% no-repeat,
+    linear-gradient(160deg, #d9d4ca, #b9b2a5);
+  transition: transform .2s, box-shadow .2s;
+}
+.mg-jobs li.st-done[data-id]::before {
+  background:
+    radial-gradient(ellipse 30% 13% at 34% 25%, #fff 98%, transparent 100%),
+    linear-gradient(#efebe3, #efebe3) 9% 9% / 82% 36% no-repeat,
+    linear-gradient(#efebe3, #efebe3) 9% 89% / 39% 40% no-repeat,
+    linear-gradient(#efebe3, #efebe3) 91% 89% / 39% 40% no-repeat,
+    linear-gradient(160deg, #3d4b5c, #1f2733);
+}
+.mg-jobs li[data-id]:hover::before { transform: translateY(-4px); box-shadow: var(--sh2); }
+.mg-jobs li.on[data-id]::before { box-shadow: 0 0 0 3px var(--accent), var(--sh); }
+.mg-jobs li.mg-empty { grid-column: 1 / -1; cursor: default; color: var(--ink2); background: var(--card); border: 1px solid var(--line); border-radius: var(--r);
+  padding: 22px; font-size: 15px; }
+/* the whole name on as many lines as it needs (the name cap, web/namecap.js, keeps it bounded): breaks between words,
+   inside a word only when that word alone is wider than the line */
+.mg-j-title { font-family: var(--head); font-weight: 700; font-size: 17px; line-height: 1.25; color: var(--ink); overflow-wrap: anywhere; word-break: normal; }
+/* the title is the cover's button: it looks like the title; the whole cover shows its focus */
+.mg-j-title .mg-lock { width: 15px; height: 15px; margin-inline-end: 4px; vertical-align: -2px; color: var(--ink2); }
+button.mg-j-open { display: block; width: 100%; padding: 0; margin: 0; border: 0; border-radius: 4px; background: none; text-align: start;
+  cursor: pointer; transition: none; }
+button.mg-j-open:hover { border: 0; }
+button.mg-j-open:focus-visible { outline: none; }
+.mg-jobs li[data-id]:has(.mg-j-open:focus-visible)::before { box-shadow: 0 0 0 3px var(--accent), var(--sh); }
+.mg-j-pair { font-size: 13px; color: var(--ink3); margin-top: 2px; }
+/* the state line as a chip under the title */
+/* one red: failed in red; working in ink; done, waiting and stopped quiet (the words say which) */
+.mg-j-s { display: inline-block; margin-top: 6px; font-size: 12.5px; font-weight: 600; line-height: 1.35; padding: 3px 10px; border-radius: 12px;
+  background: var(--paper2); color: var(--ink); border: 1px solid var(--ink3); max-width: 100%; }
+/* a part after the state ("· 2/2 pages", "· 1 min 05 s"): whole on its line (Japanese / Chinese break between any letters). Its dot
+   hangs to the left of it, in the middle of the gap (in some fonts it is as wide as a letter); the gap goes where the line wraps, and
+   the dot is then left of the line's edge: cut off */
+.mg-j-w { display: block; clip-path: inset(-4px -100vw -4px 0); }
+.mg-j-gap { word-spacing: .53em; }
+.mg-j-pt { position: relative; display: inline-block; white-space: nowrap; }
+.mg-j-dot { position: absolute; right: 100%; top: 0; width: .78em; display: flex; justify-content: center; }
+.mg-jobs li.st-done .mg-j-s, .mg-jobs li.st-queued .mg-j-s, .mg-jobs li.st-stopped .mg-j-s { background: var(--paper2); color: var(--ink2); border-color: transparent; }
+.mg-jobs li.st-failed .mg-j-s { background: var(--accent-soft); color: var(--accent); border-color: transparent; }
+.mg-j-err { font-size: 13px; color: var(--accent); margin-top: 4px; overflow-wrap: anywhere; }
+/* the star: a round button on the cover's corner */
+.fav { background: transparent; border: none; padding: 0 4px; font-size: 18px; line-height: 1; color: var(--ink3); cursor: pointer; border-radius: 50%; }
+.fav:hover { color: var(--accent); background: transparent; border: none; }
+.fav.on { color: var(--accent); }
+.mg-jobs li .fav-row { position: absolute; top: 10px; right: 10px; z-index: 1; width: 34px; height: 34px; padding: 0; justify-content: center;
+  background: var(--glass-card); box-shadow: 0 1px 4px rgba(0,0,0,.15); }
+.mg-jobs li .fav-row:hover { background: var(--card); }
+.mg-jobs li:not(.starred) .fav-row { opacity: 0; }
+.mg-jobs li:hover .fav-row, .mg-jobs li:focus-within .fav-row, .mg-jobs li .fav-row:focus-visible { opacity: 1; }
+@media (hover: none) { .mg-jobs li:not(.starred) .fav-row { opacity: .85; } }
+/* Starred group + All headings: full-width shelf labels */
+.fav-sec { grid-column: 1 / -1; display: flex; align-items: center; gap: 8px; font-size: 12.5px; font-weight: 600; color: var(--ink3);
+  text-transform: uppercase; letter-spacing: .06em; cursor: pointer; user-select: none; padding: 4px 2px 6px; border-bottom: 1px solid var(--line); }
+.fav-sec span { font-weight: 600; color: var(--ink2); background: var(--paper2); border-radius: 9px; padding: 0 8px; font-size: 12px; letter-spacing: 0; }
+.fav-sec.all { cursor: default; }
+.mg-jobs li.fav-sec { padding: 4px 2px 6px; border-radius: 0; border: none; border-bottom: 1px solid var(--line); background: none; }
+.mg-jobs li.fav-sec:hover { background: none; color: var(--ink); }
+.mg-jobs li.fav-sec.all { margin-top: 10px; }
+.fav-sec em { font-style: normal; font-weight: 400; color: var(--ink3); font-size: 12px; margin-left: 4px; text-transform: none; letter-spacing: 0; }
+.mg-new { align-self: flex-start; }
+#manga, #mg-lib, #mg-now { scroll-margin-top: calc(var(--top-h) + 16px); }
+.in-star { cursor: grab; }
+.fav-dragging { opacity: .35; }
+/* where a dragged cover lands: a red line beside the cover */
+.mg-jobs li.fav-drop-before { box-shadow: -6px 0 0 -2px var(--accent); }
+.mg-jobs li.fav-drop-after { box-shadow: 6px 0 0 -2px var(--accent); }
+
+/* ---- Now: what the server does ---- */
+.mg-now { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; margin-top: 18px; box-shadow: var(--sh); }
+/* (not sticky: the Now button in the top bar and its list show the running project wherever the page is scrolled) */
+.mg-now-head { display: flex; gap: 8px; align-items: baseline; }
+.mg-now-head b { font-family: var(--head); font-size: 17px; }
+.mg-now-fold { margin-left: auto; white-space: nowrap; }
+/* folded while busy: the recently ended ones only when unfolded */
+.mg-now.folded .mg-now-fin { display: none; }
+@media (max-width: 760px) {
+  /* phone, folded: one line for the running project (name · stage, stop) and its bar; the waiting ones when unfolded */
+  .mg-now.folded { padding: 8px 10px; max-height: none; }
+  .mg-now.folded .mg-now-wait, .mg-now.folded .mg-now-what { display: none; }
+  /* the name on its own row(s), whole; then the stage and the stop button; then the bar */
+  .mg-now.folded .mg-now-it.is-run { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 2px 0 0; }
+  .mg-now.folded .mg-now-it.is-run .mg-now-t { grid-column: 1 / -1; grid-row: 1; }
+  .mg-now.folded .mg-now-it.is-run .mg-now-s { grid-column: 1; grid-row: 2; }
+  .mg-now.folded .mg-now-it.is-run .mg-now-x { grid-column: 2; grid-row: 2; }
+  .mg-now.folded .mg-now-it.is-run .progress { grid-column: 1 / -1; grid-row: 3; }
+  .mg-now.folded .mg-now-head { font-size: 13px; }
+}
+.mg-now-idle { font-size: 14px; color: var(--ink3); }
+.mg-now-it { border-top: 1px solid var(--line); padding: 8px 0 6px; cursor: pointer; display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 3px 8px; }
+.mg-now-it:first-child { border-top: 0; }
+.mg-now-it:hover .mg-now-t { color: var(--accent); }
+.mg-now-t { font-weight: 600; font-size: 14.5px; overflow-wrap: anywhere; word-break: normal; }
+.mg-now-what, .mg-now-s { grid-column: 1 / -1; font-size: 13px; color: var(--ink3); }
+.mg-now-what { color: var(--ink2); }
+.mg-now-it .progress { grid-column: 1 / -1; margin: 3px 0; }
+.mg-now-bar { height: 100%; width: 0; background: var(--ink); border-radius: 99px; transition: width .4s; }
+.mg-now-bar.ind { width: 35% !important; animation: mg-now-ind 1.4s ease-in-out infinite; }
+@keyframes mg-now-ind { 0% { margin-left: -35%; } 100% { margin-left: 100%; } }
+.mg-now-sec { font-size: 12px; color: var(--ink3); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; margin-top: 8px; }
+.mg-now-it.st-done .mg-now-s { color: var(--ink2); }
+.mg-now-it .mg-j-err { grid-column: 1 / -1; }
+.mg-now-x { padding: 2px 8px; }
+
+/* ---- the open project ---- */
+.mg-main { min-width: 0; }
+.mg-empty { color: var(--ink3); padding: 48px 24px; text-align: center; font-size: 16px; }
+.mg-main > .mg-empty { border: 2px dashed var(--line); border-radius: var(--r); background: var(--card); font-family: var(--head); font-size: 19px; color: var(--ink2); }
+.mg-head { display: flex; gap: 12px; align-items: flex-start; justify-content: space-between; flex-wrap: wrap; padding-bottom: 12px; border-bottom: 1px solid var(--line); }
+.mg-head-l { min-width: 0; max-width: 100%; }
+.mg-head-l b { font-size: 16px; }
+.mg-head-r { display: flex; gap: 6px; flex-wrap: wrap; align-items: center; }
+.mg-title-row { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.mg-title-row b { cursor: text; overflow-wrap: anywhere; }
+#mg-title-view { font-family: var(--head); font-size: 26px; line-height: 1.2; }
+#mg-title-input { font-size: 18px; font-weight: 600; min-width: min(320px, 100%); padding: 6px 10px; }
+.mg-pair { font-size: 13px; color: var(--ink3); font-weight: 600; background: var(--paper2); border-radius: 999px; padding: 3px 10px; }
+.mg-j-pair, .mg-pair { white-space: nowrap; }
+.mg-state { color: var(--ink2); font-size: 14px; }
+.mg-times { font-size: 13px; color: var(--ink3); }
+.mg-j-s, .mg-times, .mg-state, .mg-now-s, .mg-now-what, .now-pop-s { text-wrap: pretty; }
+/* Source: folded line, a click opens the full links */
+.mg-source { margin: 4px 0; font-size: 13px; }
+.mg-source-toggle { color: var(--ink3); font-size: 13px; padding: 0; }
+.mg-source-toggle:hover { color: var(--ink); }
+.mg-source-box { margin-top: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  display: flex; flex-direction: column; gap: 6px; max-width: 760px; }
+.mg-link { display: flex; align-items: flex-start; gap: 8px; }
+.mg-link a { flex: 1; min-width: 0; word-break: break-all; line-height: 1.45; color: var(--accent); text-decoration: none; }
+.mg-link a:hover { text-decoration: underline; }
+.mg-link a:visited { color: var(--accent-visited); }
+.mg-link button { flex: none; }
+.mg-source-up, .mg-source-none { color: var(--ink3); }
+#mg-links-input { width: 100%; font-size: 13px; padding: 6px 10px; }
+#mg-links-edit { align-self: flex-start; }
+.mg-bar { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 14px 0 10px; }
+.mg-bar #mg-pageno { min-width: 60px; text-align: center; font-variant-numeric: tabular-nums; }
+.mg-view { margin-left: 6px; } .mg-view button { white-space: nowrap; }
+.mg-stage { display: grid; gap: 24px; align-items: start; }
+.mg-stage.v-side { grid-template-columns: 1fr 1fr; }
+.mg-stage.v-tr, .mg-stage.v-src { grid-template-columns: minmax(0, 900px); justify-content: center; }
+.mg-fig { margin: 0; min-width: 0; }
+.mg-fig figcaption { text-align: center; font-size: 12.5px; color: var(--ink3); margin-top: 6px; text-transform: uppercase; letter-spacing: .05em; }
+.mg-imgwrap { position: relative; line-height: 0; }
+.mg-imgwrap img { width: 100%; height: auto; border-radius: 4px; border: 1px solid var(--line); box-shadow: var(--sh2); cursor: zoom-in; background: #fff; }
+.mg-wait { aspect-ratio: 0.7; display: flex; align-items: center; justify-content: center; border: 2px dashed var(--line); border-radius: 6px; color: var(--ink3);
+  background: var(--card); line-height: 1.4; }
+/* the found text boxes over a page */
+.mg-box { position: absolute; border: 2px solid rgba(22,22,26,.72); border-radius: 3px; pointer-events: none; line-height: 1; }
+.mg-box span { position: absolute; top: -2px; left: -2px; background: var(--ink); color: #fff; font-size: 11px; padding: 1px 4px; border-radius: 3px; }
+.mg-box.k-sfx { border-color: rgba(107,107,115,.8); } .mg-box.k-sfx span { background: var(--ink3); }
+.mg-box.over { border-color: var(--accent); } .mg-box.keep { border-style: dashed; opacity: .6; }
+.mg-box.hi { background: rgba(22,22,26,.12); border-width: 3px; }
+/* the lines of the open page */
+.mg-edit { margin-top: 24px; border-top: 1px solid var(--line); padding-top: 16px; }
+.mg-edit-head { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 10px; }
+.mg-edit-head > b { font-family: var(--head); font-size: 20px; margin-right: 6px; }
+.mg-units { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(320px, 100%), 1fr)); gap: 12px; }
+.mg-unit { min-width: 0; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 12px 14px; box-shadow: 0 1px 2px rgba(22,22,26,.04); }
+.mg-unit:hover { border-color: var(--ink3); }
+.mg-unit.over { border-color: var(--accent); } .mg-unit.skip { opacity: .65; }
+.mg-unit.pending { border-color: #d9a441; }
+.mg-u-head { display: flex; gap: 8px; align-items: center; font-size: 13px; color: var(--ink3); }
+.mg-u-head b { color: var(--ink); }
+.mg-keep { margin-left: auto; font-size: 13px !important; }
+.mg-u-src { font-size: 14px; margin: 6px 0; color: var(--ink2); word-break: break-all; }
+.mg-unit textarea { font-size: 15px; }
+.mg-warn { color: var(--accent); }
+.mg-src-edit { font-size: 13px; margin-left: 6px; }
+.mg-unit textarea.mg-src-input { font-size: 14px; margin-bottom: 6px; border-color: var(--ink3); background: var(--paper); }
+.mg-unit.src-changed textarea.mg-src-input { border-color: #d9a441; }
+.mg-pend { color: var(--warn); }
+.mg-u-tools { display: flex; gap: 8px; align-items: center; margin-top: 6px; font-size: 13px; flex-wrap: wrap; color: var(--ink3); }
+.mg-u-tools select { font-size: 13px; padding: 3px 26px 3px 8px; max-width: 100%; border-radius: 8px; background-position: right 8px center; }
+.mg-u-tools label.inline { font-size: 13px; color: var(--ink3); }
+.mg-u-tools [data-line-redo] { margin-left: auto; }
+.mg-u-tools [data-line-redo].on { border-color: #d9a441; color: var(--warn); background: var(--warn-soft); }
+
+/* ---- reader mode: dark room around the page ---- */
+/* the Studio read mode (#st-reader) shares these classes; only its ids are #str-* */
+body.mg-reading { overflow: hidden; }
+/* beside a notch a phone shows the page's own background: as dark as the reader */
+html:has(> body.mg-reading), body.mg-reading { background: #1b1b1f; }
+.mg-reader { position: fixed; inset: 0; z-index: 55; background: #1b1b1f; outline: none; color: #f3f1ec; }
+.mg-reader:fullscreen { background: #1b1b1f; }
+.mgr-bar { position: absolute; left: 0; right: 0; z-index: 3; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  padding: 10px 18px; background: var(--bar-glass); color: var(--ink); backdrop-filter: blur(10px); border-color: var(--line); transition: opacity .25s, transform .25s; }
+.mgr-top { top: 0; border-bottom: 1px solid var(--line); }
+.mgr-bottom { bottom: 0; border-top: 1px solid var(--line); }
+.mgr-title { font-family: var(--head); font-size: 18px; line-height: 1.25; overflow-wrap: anywhere; word-break: normal; }
+/* the top bar keeps one row whatever the name's length: the name gives way first and ends with "…"
+   (one line), the tools and Close keep their places; only when the name is down to nothing do the tools scroll
+   sideways. (flex-shrink 1000 on the name against 1 on the tools: the name takes the whole shortfall until it reaches 0.)
+   The full name stays in the element's text for screen readers. Since 2026-12-06 the tools fold before they would
+   scroll (below). Full screen and Keys sit outside the tools' row, beside Close (the tools' row grows, so they stay right). */
+.mgr-top { flex-wrap: nowrap; row-gap: 6px; }
+.mgr-top .mgr-title { flex: 0 1000 auto; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mgr-top .mgr-tools { flex: 1 1 auto; min-width: 0; }
+.mgr-tools { display: flex; align-items: center; gap: 8px; flex: 1 1 auto; min-width: 0; overflow-x: auto; scrollbar-width: thin; padding: 2px; }
+.mgr-tools > button, .mgr-tools > .seg, .mgr-top > button { flex: none; white-space: nowrap; }
+.mgr-tools button.sm, .mgr-top > button.sm { padding: 6px 10px; font-size: 13.5px; }
+@media (pointer: coarse) { .mgr-bar button { min-height: 40px; min-width: 40px; } }
+/* the fold (web/reader.js mgrBarFold, data-fold 1 - 3): 1 Full screen and Keys show only their icons,
+   2 the page turning, Pages / Strip and the page size too (their icons appear only then: unfolded, the bar keeps its words),
+   3 the view buttons show the language codes (data-short). The words stay for screen readers and in the tooltips. */
+#mg-reader .mgr-top :is(#mgr-dir, #mgr-strip, #mgr-fit) > .ico { display: none; }
+#mg-reader .mgr-top .ico { width: 18px; height: 18px; }
+#mg-reader .mgr-top[data-fold] :is(#mgr-full, #mgr-keys-btn) > span,
+#mg-reader .mgr-top:is([data-fold="2"], [data-fold="3"]) :is(#mgr-dir, #mgr-strip, #mgr-fit) > span {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#mg-reader .mgr-top:is([data-fold="2"], [data-fold="3"]) :is(#mgr-dir, #mgr-strip, #mgr-fit) > .ico { display: block; }
+#mg-reader .mgr-top[data-fold] :is(#mgr-full, #mgr-keys-btn),
+#mg-reader .mgr-top:is([data-fold="2"], [data-fold="3"]) :is(#mgr-dir, #mgr-strip, #mgr-fit) { min-width: 40px; padding: 6px 10px; justify-content: center; }
+#mgr-dir.on .ico { transform: scaleX(-1); }   /* right to left: the arrow points left */
+#mg-reader .mgr-top[data-fold="3"] #mgr-view button { font-size: 0; min-width: 40px; padding-inline: 6px; }
+#mg-reader .mgr-top[data-fold="3"] #mgr-view button::after { content: attr(data-short); font-size: 13.5px; }
+.mgr-tools .seg button { flex: none; padding: 5px 10px; font-size: 13.5px; }   /* each as wide as its words: a third of the row is too little for the longest */
+.mgr-seg button { white-space: nowrap; }
+.mgr-bar .spacer { flex: 1; }
+#mgr-pageno, #str-pageno { min-width: 70px; text-align: center; font-variant-numeric: tabular-nums; }
+#mgr-slider, #str-slider { flex: 1; min-width: 120px; accent-color: var(--accent); }
+#mgr-slider.rtl, #str-slider.rtl { direction: rtl; }
+.str-page { display: block; flex: none; background: #fff; }
+.mgr-nav:disabled { opacity: .25; cursor: default; }
+.mgr-status { font-size: 13px; color: var(--ink3); }
+.mg-reader.calm .mgr-bar, .mg-reader.calm .mgr-nav { opacity: 0; pointer-events: none; }
+.mg-reader.calm .mgr-top { transform: translateY(-100%); } .mg-reader.calm .mgr-bottom { transform: translateY(100%); }
+.mg-reader.calm { cursor: none; }
+.mgr-stage { position: absolute; inset: 0; overflow: auto; user-select: none; }
+.mgr-stage.f-page { overflow: hidden; }
+.mgr-one, .mgr-pair { min-height: 100%; display: flex; align-items: center; justify-content: center; gap: 12px; }
+/* a height of the window is given twice, vh and dvh: on a phone 100vh is the height without the browser's address bar, so
+   with the bar shown the last rows would lie outside the screen; 100dvh is what can be seen */
+.mgr-pair figure { margin: 0; flex: 1 1 0; min-width: 0; height: 100vh; height: 100dvh; display: flex; flex-direction: column; align-items: center; justify-content: center; }
+.mgr-pair figcaption { font-size: 12px; color: #b9b5ad; padding: 2px 0; text-transform: uppercase; letter-spacing: .05em; }
+.mgr-img { display: block; background: #fff; }
+.f-page .mgr-one .mgr-img { max-width: 100vw; max-height: 100vh; max-height: 100dvh; width: auto; height: auto; object-fit: contain; }
+.f-page .mgr-pair .mgr-img { max-width: 100%; max-height: calc(100vh - 24px); max-height: calc(100dvh - 24px); width: auto; height: auto; object-fit: contain; }
+.f-width .mgr-one { align-items: flex-start; } .f-width .mgr-one .mgr-img { width: min(100vw, 1400px); height: auto; }
+.f-width .mgr-pair { align-items: flex-start; } .f-width .mgr-pair figure { height: auto; }
+.f-width .mgr-pair .mgr-img { width: 100%; height: auto; }
+.mgr-pending { position: relative; display: flex; align-items: center; justify-content: center; max-height: inherit; }
+.mgr-img.dim { opacity: .45; }
+.mgr-pending-note { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); background: var(--card); color: var(--ink); box-shadow: var(--sh2);
+  padding: 12px 18px; border-radius: var(--r); font-size: 15px; text-align: center; max-width: 80%; }
+.mgr-nav { position: absolute; top: 50%; transform: translateY(-50%); z-index: 2; width: 48px; height: 48px; padding: 0; border-radius: 50%;
+  display: flex; align-items: center; justify-content: center; background: var(--glass-card); border: 0; color: var(--ink); box-shadow: var(--sh); transition: opacity .25s; }
+.mgr-nav:hover { background: var(--card); }
+/* drawn chevron; centred both ways */
+.mgr-nav svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+.mgr-prev { left: 14px; } .mgr-next { right: 14px; }
+.mgr-flash { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); z-index: 4; background: var(--ink); color: var(--paper);
+  padding: 11px 20px; border-radius: 10px; opacity: 0; pointer-events: none; transition: opacity .2s; }
+.mgr-flash.on { opacity: 1; }
+/* 👀 the comic check (projects.js mgLooksRender, reader.js mgrLeftRender): the project's verdict, the pages left out and the
+   mark over a left-out page; calm notes in the page, never a pop-up; long words wrap, nothing is cut */
+.mg-hint { font-size: 13px; color: var(--ink3); margin: -2px 0 2px 25px; overflow-wrap: anywhere; }
+.mg-hint.mg-fixed { margin: 4px 0 0; }   /* what a choice cannot take back, right under it */
+#mg-skip-row > input { flex: none; }
+body.cloud #mg-skip-row, body.cloud #mg-skip-hint { display: none; }   /* the hosted service has no such option */
+.mg-looks { margin: 0 0 10px; padding: 10px 14px; border-radius: 10px; background: var(--paper2); border: 1px solid var(--line); color: var(--ink);
+  font-size: 14px; overflow-wrap: anywhere; }
+.mg-looks p { margin: 0; }
+.mg-looks p:not([hidden]) + .mg-looks-left { margin-top: 6px; }
+.mg-looks-left { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.mg-looks-left button.link { padding: 2px 0; text-align: start; overflow-wrap: anywhere; }
+.mg-looks-left button[aria-current] { font-weight: 700; }
+.mg-left { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 10px; padding: 8px 12px; border-radius: 10px;
+  background: var(--warn-soft); color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+.mg-left > span { flex: 1 1 220px; min-width: 0; }
+.mg-left > button, .mgr-left > button { flex: none; max-width: 100%; white-space: normal; }
+.mgr-left { position: absolute; z-index: 4; left: 50%; transform: translateX(-50%); top: calc(var(--mgr-top-h, 56px) + 8px);
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 12px; width: max-content; max-width: calc(100% - 24px);
+  box-sizing: border-box; padding: 8px 14px; border-radius: var(--r); background: var(--card); color: var(--ink); box-shadow: var(--sh2);
+  font-size: 14px; text-align: center; overflow-wrap: anywhere; cursor: auto; }
+.mg-reader.calm .mgr-left { top: 10px; }
+.mg-looks[hidden], .mg-left[hidden], .mgr-left[hidden], .mg-looks-left[hidden], .mg-looks p[hidden] { display: none; }
+/* 🈯 the question on the page language (web/lang_ask.js): in the project's head, two buttons that wrap on a phone */
+.langq { display: grid; gap: 8px; margin: 0 0 10px; padding: 10px 14px; border-radius: 10px; background: var(--paper2); border: 1px solid var(--accent);
+  color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+.langq[hidden] { display: none; }
+.langq p { margin: 0; }
+.langq-acts { display: flex; flex-wrap: wrap; gap: 8px; }
+.langq-acts button { max-width: 100%; white-space: normal; }
+/* the pages hidden by "Hide this page" (projects.js mgHiddenRender): a calm list under the head, each with "Show again";
+   long words wrap, nothing is cut */
+.mg-hidden { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; margin: 0 0 10px; padding: 8px 14px; border-radius: 10px;
+  background: var(--paper2); border: 1px solid var(--line); color: var(--ink); font-size: 14px; overflow-wrap: anywhere; }
+.mg-hidden[hidden] { display: none; }
+.mg-hidden-list { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; padding: 0; list-style: none; min-width: 0; }
+.mg-hidden-list li { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; }
+.mg-hidden-list button { max-width: 100%; white-space: normal; text-align: start; }
+.mgr-keys { position: absolute; inset: 0; z-index: 5; background: rgba(22,22,26,.45); display: flex; align-items: center; justify-content: center; }
+.mgr-keys-box { background: var(--card); color: var(--ink); border-radius: var(--r); box-shadow: var(--sh2); padding: 20px 24px; max-width: 640px; max-height: calc(100% - 24px); overflow-y: auto; overscroll-behavior: contain; }
+.mgr-keys-box > b { font-family: var(--head); font-size: 19px; }
+.mgr-keys-box table { border-collapse: collapse; margin: 10px 0; font-size: 14px; } .mgr-keys-box td { padding: 4px 12px 4px 0; vertical-align: top; border-top: 1px solid var(--line); }
+.mgr-keys-box td:first-child { white-space: nowrap; font-weight: 600; color: var(--ink); }
+.mgr-fit { min-width: 128px; text-align: center; justify-content: center; }   /* the one page-size button, apart from the view buttons */
+.mgr-fit.on { border-color: var(--ink2); color: var(--ink); background: var(--paper2); }
+.mgr-dir { min-width: 170px; text-align: center; justify-content: center; }   /* reading direction: one button, apart from the views */
+.mgr-dir.on { border-color: var(--ink2); color: var(--ink); background: var(--paper2); }
+/* strip reader (scroll comics): the pages under each other */
+.mgr-stage.f-strip { overflow: auto; }
+.mgr-strip { display: flex; flex-direction: column; align-items: center; padding: 0 0 30vh; }
+.mgr-strip-page { width: min(100vw, 820px); line-height: 0; background: #fff; }
+.mgr-strip-page.pair { width: min(100vw, 1640px); display: flex; background: none; }
+.mgr-strip-page .mgr-img { width: 100%; height: auto; }
+.mgr-strip-page.pair .mgr-img { width: 50%; }
+/* a page not opened yet (cloud.js blankFor): its blank picture is as high as the page, else a view that lands in the middle of
+   a high page, or comes back up into it, is too far from the picture for it to open, and the page stays white; a wide page
+   keeps its height when it opens */
+.mgr-strip-page > .mgr-img[src^="data:image/gif"] { height: 100%; }
+.mgr-strip-page:has(> .mgr-img[src^="data:image/gif"]) { min-height: 0; }
+.mg-reader.is-strip .mgr-nav, .mg-reader.is-strip #mgr-fit, .mg-reader.is-strip #mgr-dir { display: none; }
+#mgr-strip.on { border-color: var(--ink2); color: var(--ink); background: var(--paper2); }
+
+/* ---- dialogs ---- */
+.overlay { position: fixed; inset: 0; z-index: 50; background: var(--scrim); display: flex; align-items: flex-start; justify-content: center; overflow: auto; padding: 6vh 16px; }
+.overlay-box { background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--sh2); padding: 22px 26px; width: min(920px, 100%); }
+.overlay-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; } .overlay-head h2 { margin: 0; flex: 1; font-size: 22px; }
+.overlay-box h3 { font-size: 17px; }
+/* Settings (the rest: web/settings.css) */
+.set-hint { margin-left: 0; }
+
+.si-box a { color: var(--accent); }
+.si-box, .acct-box { width: min(560px, 100%); display: flex; flex-direction: column; gap: 10px; }
+.si-row { display: flex; gap: 8px; flex-wrap: wrap; align-items: center; }
+.si-row input { flex: 1; min-width: 180px; }
+.si-legal button.link, #legal-foot button.link { font-size: 13px; text-decoration: underline; }
+#legal-foot { text-align: center; font-size: 13px; color: var(--ink3); padding: 18px 0 24px; border-top: 1px solid var(--line); }
+#legal-foot a { color: var(--ink3); }
+.keys-box input[type=password], .set-key input[type=password] { flex: 1; min-width: 180px; }
+.keys-box section { display: flex; flex-direction: column; gap: 10px; }
+.keys-box p { margin: 0; color: var(--ink2); }
+.keys-box h3 { margin: 8px 0 0; font-size: 17px; }
+
+/* ---- small screens ---- */
+/* the top bar keeps one row: the tabs' words go first (their names stay for screen readers); above 760 px web/app.js topFit
+   takes more steps when the bar still does not fit ("fit-" below) */
+@media (max-width: 1180px) {
+  header { gap: 10px; padding: 8px 20px; }
+}
+@media (min-width: 521px) and (max-width: 1023px) {
+  .topnav a > span, .topnav .now-lbl { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .topnav a, .topnav .now-pill { padding: 8px 10px; }
+}
+@media (max-width: 760px) {
+  header { gap: 8px; padding: 8px 14px; }
+  /* narrow: all the bar's tools behind ⋯, as a list under the bar */
+  .top-menu { display: none; }
+  .top-menu.open { display: flex; flex-direction: column; align-items: stretch; gap: 2px; position: fixed; top: calc(var(--top-h) + 6px); right: 10px;
+    z-index: 40; width: min(320px, calc(100vw - 20px)); max-height: calc(100vh - var(--top-h) - 90px); max-height: calc(100dvh - var(--top-h) - 90px); overflow: auto; padding: 8px;
+    background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh2); }
+  .top-menu.open .top-more-items { display: flex; position: static; width: auto; min-width: 0; max-width: none; padding: 4px 0 0; margin-top: 2px;
+    border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+  .top-menu > button.sm { width: 100%; justify-content: flex-start; text-align: start; min-height: 44px; padding: 8px 12px; font-size: 15px;
+    white-space: normal; }   /* a long name wraps in the list instead of being cut */
+  .top-more-items button.sm { min-height: 44px; }
+  /* light / dark goes into the list too, with its name */
+  #theme-btn { display: none; }
+  .top-menu #theme-item { display: inline-flex; }
+  main { padding: 18px 14px 40px; }
+  .mg-view { margin-left: 0; }
+  .mg-jobs { grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); gap: 22px 14px; }
+  /* the reader's bars wrap on a phone: no fixed widths there */
+  .mgr-dir, .mgr-fit { min-width: 0; }
+  /* phone: two rows, the name (one line, "…") with Full screen, Keys (icons) and Close, then the tools in one row that
+     folds (web/reader.js mgrBarFold) instead of scrolling */
+  .mgr-top { flex-wrap: wrap; row-gap: 6px; }
+  #mg-reader .mgr-top :is(#mgr-full, #mgr-keys-btn) > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #mg-reader .mgr-top :is(#mgr-full, #mgr-keys-btn) { min-width: 40px; justify-content: center; }
+  .mgr-top .mgr-title { flex: 1 1 0; max-width: none; }
+  .mgr-top .mgr-tools { order: 2; flex: 1 0 100%; }
+  .mgr-bar { gap: 6px; padding: 6px 8px; }
+  .mgr-bar .spacer { display: none; }
+  .mgr-nav { width: 40px; height: 40px; }
+  .overlay-box { padding: 18px 16px; }
+}
+/* the bar keeps one row at every width (web/app.js topFit measures it): when its parts still do not fit (a long language,
+   the smallest phones), wider than 760 px first the word of Settings goes
+   (its name stays for screen readers and in its title), then the tabs' words, then the tools go behind ⋯ as on a
+   narrow screen (the same list as above, light / dark with them); last, at any width, the gaps get smaller and the globe
+   inside the language menu goes (the menu's own text names the language) */
+header.fit-tools:not(.fit-fold) #btn-settings > span,
+header.fit-tabs .topnav a > span, header.fit-tabs .topnav .now-lbl {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+header.fit-tools:not(.fit-fold) #btn-settings { padding: 6px 9px; }
+header.fit-tabs .topnav a, header.fit-tabs .topnav .now-pill { padding: 8px 10px; }
+header.fit-fold .top-menu { display: none; }
+header.fit-fold .top-menu.open { display: flex; flex-direction: column; align-items: stretch; gap: 2px; position: fixed; top: calc(var(--top-h) + 6px);
+  right: 10px; z-index: 40; width: min(320px, calc(100vw - 20px)); max-height: calc(100vh - var(--top-h) - 90px); max-height: calc(100dvh - var(--top-h) - 90px); overflow: auto; padding: 8px;
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh2); }
+header.fit-fold .top-menu.open .top-more-items { display: flex; position: static; width: auto; min-width: 0; max-width: none; padding: 4px 0 0;
+  margin-top: 2px; border: 0; border-top: 1px solid var(--line); border-radius: 0; box-shadow: none; }
+header.fit-fold .top-menu > button.sm { width: 100%; justify-content: flex-start; text-align: start; min-height: 44px; padding: 8px 12px; font-size: 15px;
+  white-space: normal; }
+header.fit-fold .top-more-items button.sm { min-height: 44px; }
+header.fit-fold #theme-btn { display: none; }
+header.fit-fold .top-menu #theme-item { display: inline-flex; }
+body.cloud header.fit-fold #top-more { display: inline-flex; }
+header.fit-tight { gap: 6px; }
+header.fit-tight .brand { gap: 6px; }
+header.fit-tight .lang-switch > svg { display: none; }
+header.fit-tight #ui-lang { padding-left: 12px; }
+body.signed-out header.fit-si { padding-left: 8px; padding-right: 8px; gap: 4px; }
+body.signed-out header.fit-si .actions { gap: 2px; }
+body.signed-out header.fit-si #ui-lang { padding-left: 9px; padding-right: 21px; background-position: right 5px center; }
+body.signed-out header.fit-si .actions button.sm.si-open { padding-left: 6px; padding-right: 6px; }
+/* (nothing left to give: the list may get narrower than its name, the page never wider than the screen) */
+header.fit-si .actions, header.fit-si .lang-switch { flex: 0 1 auto; min-width: 0; }
+header.fit-si #ui-lang { min-width: 0; }
+/* phone: the navigation becomes a tab bar at the bottom of the screen */
+@media (max-width: 520px) {
+  /* no blur filter here: it would make the header the frame of the fixed tab bar */
+  header { min-height: 56px; padding: 6px 12px; }
+  .brand-mark img { height: 36px; }
+  .actions { gap: 4px; }
+  .actions button.sm { padding: 5px 8px; font-size: 13px; }
+  .topnav { position: fixed; left: 0; right: 0; bottom: 0; z-index: 30; justify-content: space-around; gap: 0;
+    background: var(--tab-glass); backdrop-filter: blur(10px); border-top: 1px solid var(--line); padding: 4px 4px calc(4px + env(safe-area-inset-bottom)); }
+  /* the tab bar shares one row with the Now pill when a project is being made. Each tab may shrink, and its word wraps
+     inside the tab instead of pushing the whole bar past the screen (zh-hant's 媒體庫 / 新專案 made the document 391 px
+     wide on a 320 px phone). `min-width: 0` is what lets a flex item go below its text's own width. */
+  .topnav a { flex: 1 1 0; min-width: 0; flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 12px; border-radius: 10px;
+    justify-content: center; white-space: normal; overflow-wrap: anywhere; text-align: center; }
+  .topnav .now-lbl { min-width: 0; overflow-wrap: anywhere; }
+  .topnav .ico { width: 22px; height: 22px; }
+  body { padding-bottom: 64px; }
+  #toast { bottom: 80px; }
+  html { scroll-padding-bottom: calc(72px + env(safe-area-inset-bottom)); }   /* a focused field is never under the tab bar (nor the home bar) */
+  /* the page actions and "Show again": a finger's height (the Export box's rule, exports.css) */
+  #mg-hide, #mg-page-delete, .mg-hidden-list button, .langq-acts button { min-height: 44px; }
+}
+/* a finger for a pointer: no keyboard lists */
+@media (pointer: coarse) { #mgr-keys-btn { display: none; } }
+/* less motion when the system asks for it */
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { transition-duration: 0s !important; animation-duration: 0s !important; animation-iteration-count: 1 !important; scroll-behavior: auto !important; }
+  .mg-now-bar.ind { animation: none; }
+}
+/* the smallest phones: the logo a little smaller, so the language menu keeps its room */
+@media (max-width: 360px) { .brand-mark img { height: 30px; } }
+/* a contrast theme paints the bar dark: the logo keeps a paper plate, so its ink name stays visible (the ink one also on
+   the dark look) */
+@media (forced-colors: active) {
+  .brand-mark { forced-color-adjust: none; background: #fbfaf7; border-radius: 6px; padding: 2px 4px; }
+  .brand-mark .logo-l { display: block; } .brand-mark .logo-d { display: none; }
+}
+
+/* Fingers, not a mouse (the rule web/exports.css already keeps for its own buttons): at 520 px and narrower the
+   controls a person taps get a 44 px box, so a thumb hits them. `min-height` / `min-width` only grow the touch box — the
+   words stay where they were, and nothing above 520 px changes, so the desktop layout keeps its size.
+
+   The lines panel's pickers are the same story and are done in web/lines.css, the file that owns those rules. */
+@media (max-width: 520px) {
+  .sm, .ghost, .mgr-tools button, .mgr-tools .seg, #mgr-close,
+  #top-more, #ui-lang, #mg-source-toggle, #rd-more,
+  #ln-next, #mg-apply,
+  #hi-undo, #hi-redo, #hi-list-btn, header .topnav a { min-height: 44px; align-items: center; }
+  /* an icon-only control is a square: a 44 px height alone still leaves a 36 px wide button */
+  #top-more, #rd-more, #hi-list-btn, header .topnav a, .mgr-nav { min-width: 44px; justify-content: center; }
+  /* the reader top bar's icon-only and code buttons (folded, web/reader.js mgrBarFold) are squares too */
+  #mg-reader .mgr-top :is(#mgr-full, #mgr-keys-btn), #mg-reader .mgr-top[data-fold] :is(#mgr-full, #mgr-keys-btn),
+  #mg-reader .mgr-top:is([data-fold="2"], [data-fold="3"]) :is(#mgr-dir, #mgr-strip, #mgr-fit),
+  #mg-reader .mgr-top[data-fold="3"] #mgr-view button { min-width: 44px; }
+  /* 320 px with all seven tools (a right-to-left project): seven 44 px squares need the narrower gap of the last step */
+  #mg-reader .mgr-top[data-fold="3"] .mgr-tools { gap: 4px; }
+  /* "Starred 1" is `.fav-sec[data-fav-sec]` (web/app.js:224), not an id */
+  .fav-sec, .fav-sec.all { min-height: 44px; display: inline-flex; align-items: center; }
+  /* the star on a cover is `.mg-jobs li .fav-row` (34 x 34, web/style.css:341): asked for at the same weight */
+  .mg-jobs li .fav-row { width: 44px; height: 44px; }
+  /* a check box is 17 px and a <select> 28 px: their <label> is what a thumb hits, so the label takes the floor and
+     centres what is inside it — the control keeps its own size */
+  label.inline { min-height: 44px; align-items: center; }
+  /* the frames' two switches are ids on the checkboxes (web/frames.js:210-211), not classes; their <label> row already
+     takes the floor from `label.inline` above, so nothing is added here for them */
+  /* the reader's page arrows are what a thumb drags: `width: 40px; height: 40px` comes from the 760 px block above at
+     the same specificity, so the width has to be asked for too, or the arrow grows tall and stays 40 px wide */
+  .mgr-nav, #mgr-slider { min-height: 44px; }
+  .mgr-nav { width: 44px; min-width: 44px; }
+  /* Undo + Redo + the history button are one inline-flex group (.hi-ctl, web/history.css:4) that never wraps. Ukrainian's
+     labels are long ("Скасувати" 121 px, "Повторити" 123 px), so the group is 296 px in the 290 px edit head and the
+     history button loses half of its 44 px. The head above it already wraps BETWEEN groups; this lets the group wrap
+     inside itself, which is the only thing that helps when one group alone is wider than the row. */
+  .mg-edit .hi-ctl { flex-wrap: wrap; }
+}
+
+/* The last controls under 44 px on a phone, measured by the sweep at 320-430 px: the ⋯ menu's items (a 40 px row),
+   the history popover's Close (40 x 44), the new-project Close and "Choose files" (40 px), Find's "More" and the two
+   segmented buttons. Each is inside a panel that opens over the page, and each is a thing a thumb taps. Named here
+   rather than with a broad rule, so nothing outside a phone's overlay grows. */
+@media (max-width: 520px) {
+  .rd-mi, #nc-close, #nc-pick, #hi-pop-close, #fd-more { min-height: 44px; }
+  .nc-head .nc-close, #fd-more { min-width: 44px; justify-content: center; }
+}
+/* A phone's fields have 16 px letters: with less an iPhone zooms the page to the field that is tapped, and it stays zoomed.
+   (!important: the fields' own sizes hang on ids all over the style sheets.) */
+@media (pointer: coarse) and (max-width: 960px) {
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="color"], [type="file"]), select, textarea { font-size: max(16px, 1em) !important; }
+}
+/* ---- phones: no single letter alone in a last row, no word cut in two, nothing out of its box ---- */
+@media (max-width: 960px) {
+  body { text-wrap-style: pretty; }
+  h1, h2, h3, button, .button, .topnav a { text-wrap-style: balance; }
+  /* Japanese has no spaces: evenly long rows would cut words, so only where the browser knows the phrases */
+  html:lang(ja) :is(h1, h2, h3, button, .button, .topnav a) { text-wrap-style: pretty; word-break: auto-phrase; }
+  html:lang(ja) #ed-ask h2 { word-break: normal; }   /* one long phrase */
+  textarea, #mg-stage, #ed-page, #mg-reader { text-wrap-style: auto; }   /* (the user's own text and the pages stay as they are) */
+}
+@media (max-width: 520px) {
+  /* a window's title and its Close: a title of one long word (German, Russian) takes the row under Close */
+  .overlay-head { flex-wrap: wrap-reverse; }
+  .overlay-head > button:last-child { margin-inline-start: auto; }
+}
+@media (max-width: 360px) { #mg-view button { padding-inline: 2px; font-size: 13px; } }

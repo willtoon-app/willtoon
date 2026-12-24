@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- How to use Willtoon (English). Written by a script from the app's own words, so a button has the same name here and
+     in the app; a change by hand is lost at its next run. No script but theme_boot.js (the app's light or dark look). -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<title>How to use Willtoon</title>
+<script src="../theme_boot.js" integrity="sha384-sx45LVVBz+oEvgIS6wm9lgtz39DI8mfxwJaCOTjRWualVRNE4CVi5eRY69MMvZ/5" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
+<link rel="stylesheet" href="../howto.css" integrity="sha384-6ThlFwhu5XjTEvk4HDYM6nGxrBzahhKhrjkqEuD7VhjQm8j5USYW13n44CdPot6c" crossorigin="anonymous">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/"><img class="logo-l" src="../logo.svg" width="122" height="38" alt="Willtoon"><img class="logo-d" src="../logo-dark.svg" width="122" height="38" alt="Willtoon"></a>
+<span class="spacer"></span>
+<a class="to-toc" href="#toc">On this page</a>
+<details class="langs"><summary aria-label="Language: English">English<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><nav aria-label="Language"><a href="en.html" hreflang="en" lang="en" aria-current="page">English</a> <a href="de.html" hreflang="de" lang="de">Deutsch</a> <a href="es.html" hreflang="es" lang="es">Español</a> <a href="fr.html" hreflang="fr" lang="fr">Français</a> <a href="id.html" hreflang="id" lang="id">Bahasa Indonesia</a> <a href="it.html" hreflang="it" lang="it">Italiano</a> <a href="ja.html" hreflang="ja" lang="ja">日本語</a> <a href="ko.html" hreflang="ko" lang="ko">한국어</a> <a href="pl.html" hreflang="pl" lang="pl">Polski</a> <a href="pt.html" hreflang="pt" lang="pt">Português</a> <a href="ru.html" hreflang="ru" lang="ru">Русский</a> <a href="uk.html" hreflang="uk" lang="uk">Українська</a> <a href="vi.html" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="zh-hans.html" hreflang="zh-hans" lang="zh-hans">简体中文</a> <a href="zh-hant.html" hreflang="zh-hant" lang="zh-hant">繁體中文</a></nav></details>
+</header>
+<main>
+<div class="hero">
+<h1>How to use Willtoon</h1>
+<p class="lead">From your comic pages to a finished translation, step by step.</p>
+</div>
+<nav class="toc" id="toc" aria-labelledby="toc-h">
+<p id="toc-h">On this page</p>
+<ol>
+<li><a href="#add-pages">Add pages</a></li>
+<li><a href="#options">Choose languages and options</a></li>
+<li><a href="#translate">Translate</a></li>
+<li><a href="#read">Read</a></li>
+<li><a href="#edit">Fix lines and pages in Edit mode</a><ul><li><a href="#edit-lines">Lines</a></li><li><a href="#edit-boxes">Text boxes</a></li><li><a href="#edit-missed">Text that was missed</a></li><li><a href="#edit-draw">Draw</a></li><li><a href="#edit-find">Find · Proper nouns</a></li><li><a href="#edit-again">Have lines done again</a></li><li><a href="#edit-undo">Undo · Redo</a></li></ul></li>
+<li><a href="#ai-agent">Use your own AI agent</a></li>
+<li><a href="#download">Download</a></li>
+<li><a href="#settings">Settings</a></li>
+<li><a href="#keys">Keyboard shortcuts</a></li>
+<li><a href="#privacy">Privacy and security</a></li>
+</ol>
+</nav>
+<div class="doc">
+<section id="add-pages">
+<h2>Add pages</h2>
+<ol class="steps"><li>Press <b>New project</b>. Drop your comic pages into the box, or click it to choose files.</li><li>You can add pictures, .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif and .psd files.</li><li>Pages follow the order of their file names: 001, 002, 003.</li></ol>
+<p class="warn">Add only pages you have the right to use.</p>
+<p>Save a Photoshop file with Maximize Compatibility on, or it cannot be read.</p>
+<p>Are your pages on a web page? <b>Useful tools</b> at the bottom of the app lists programs that save them to your device.</p>
+<p>You can also paste a direct link to a picture, an archive, a .pdf or an .epub file. A link to a web page does not work.</p>
+</section>
+<section id="options">
+<h2>Choose languages and options</h2>
+<ol class="steps"><li><b>From</b> is the language on the pages. <b>Into</b> is the language you want to read.</li><li>Check <b>Reading direction</b>. It follows the language of the pages. Change it when an edition reads the other way, such as an English edition of a Japanese manga that still reads right to left.</li></ol>
+<p class="warn">The languages and the order of the balloons cannot be changed later. To change them, add the pages again as a new project. If the app notices that the pages are in another language than the one you chose, it asks you before the work goes on.</p>
+<dl><div><dt>Lettering</dt><dd>The font of the translated words. You can give a single line another font later.</dd></div></dl>
+<h3>Who translates?</h3>
+<dl><div><dt>This app</dt><dd>This app's models translate and letter every page.</dd></div><div><dt>My AI agent</dt><dd>Your own AI agent translates and letters every line; this app finds, reads and clears the text.</dd></div><div><dt>Me</dt><dd>You type every translation; this app finds, reads, clears and letters.</dd></div><div><dt>Mix</dt><dd>Choose for each page once the pages are read: this app, your AI agent or you.</dd></div><div><dt>Style note</dt><dd>Write what the translator should know, such as how a person talks. The note goes to this app's translator and to your AI agent. Lines that are already translated do not change.</dd></div></dl>
+<h3>Text on the artwork</h3>
+<dl><div><dt>Translate everything</dt><dd>Signs, clothes and screens drawn in the art are translated and lettered to match.</dd></div><div><dt>Speech bubbles and narration only</dt><dd>Text in the art and sound effects stay as drawn; you can translate one in the lines list.</dd></div></dl>
+<h3>More for this project</h3>
+<p>Open <b>More for this project</b> for the rest. The usual choices are already set.</p>
+<dl><div><dt>Letter size of the project</dt><dd>Makes all the new lettering bigger or smaller.</dd></div><div><dt>Page layout</dt><dd>Choose <b>Vertical scroll (webtoon)</b> when your pictures are slices of one long scroll. They are joined and cut again between the panels. This cannot be changed later.</dd></div><div><dt>Show the translator each page picture</dt><dd>On: the translator also looks at the page, so it can see who is speaking. Off: it gets only the text. That is a little faster.</dd></div><div><dt>Also translate sound effects</dt><dd>Off: sound effects stay as drawn. On: they are erased and lettered in the new language. Small ones on a plain background work best.</dd></div><div><dt>Find text outside balloons too (signs, clothes, sound effects)</dt><dd>Also reads signs, clothes and screens drawn in the art. Pages take longer.</dd></div><div><dt>Leave blank and text-only pages out of the reading</dt><dd>Blank pages stay as they came. Pages of plain text do too, when most of the project is text.</dd></div></dl>
+</section>
+<section id="translate">
+<h2>Translate</h2>
+<p>Press <b>Translate</b>. Each page shows as soon as it is lettered, so you can start reading while the rest is being done.</p>
+<p>Signs and sound effects in the art get their final letters afterwards, page by page.</p>
+<p>You can close the page. The work goes on.</p>
+<p><b>Now</b> shows the projects that are being translated and how far each one is. Click a project there to open it.</p>
+<p><b>Stop</b> ends the work and keeps the finished pages. <b>Continue</b> goes on later.</p>
+</section>
+<section id="read">
+<h2>Read</h2>
+<p>Tap the left or right side of the page, swipe, or use the arrow keys.</p>
+<p><b>Side by side</b> shows the original on the left and the translation on the right. The two buttons next to it show only one language.</p>
+<p><b>Reader mode</b> fills the window with the page. Click the page to show or hide the bars.</p>
+<p>If the next page is on the wrong side, press the page turning button next to the page number. The order of the lines stays the same.</p>
+<p>To leave out a page, such as a page with the makers' names or an ad, open ⋯ at the top of the project and press <b>Hide this page</b>. <b>Show again</b> brings it back.</p>
+<p class="warn"><b>Delete this page for good</b> removes the page and all its files. This cannot be undone.</p>
+<p>Click the star of a project to keep it under <b>Starred</b> at the top of the list. Drag projects to change their order.</p>
+</section>
+<section id="edit">
+<h2>Fix lines and pages in Edit mode</h2>
+<ol class="steps"><li>Press <b>Edit mode</b> under the page.</li><li>Choose a text on the page, or a line in the list.</li><li>Type the new wording.</li><li>Go on to other pages if you like: your changes stay. Then press <b>Apply</b>. All pages with changes are lettered again together.</li></ol>
+<figure><img src="img/edit-en.webp" width="1400" height="888" alt="Edit mode with the tools on the left, the page in the middle and the lines on the right" loading="lazy" decoding="async"></figure>
+<p>Press the page number at the top, type another one and press Enter to go to that page.</p>
+<p>While another project is being worked on, the button says “<b>Waiting for the graphics card</b>”. Your page is lettered as soon as the card is free.</p>
+<p class="warn">Your changes are not on the pages until you press <b>Apply</b>. If you close <b>Edit mode</b> first, you are asked once for all pages: choose <b>Apply now</b>, <b>Keep for later</b> or <b>Throw away</b>. Changes kept for later are lost when you open another project, or reload or close the tab.</p>
+<h3 id="edit-lines">Lines</h3>
+<p>The list shows the lines of the page in reading order.</p>
+<p>Press ↑ or ↓ to choose a line. Press Enter to edit it. Press Esc to go back to the list.</p>
+<p><b>Next to check</b> takes you to the next line marked <b>Check</b>.</p>
+<dl><div><dt>Correct the source</dt><dd>Use this when the original was read wrong. The line is translated again when you press <b>Apply</b>.</dd></div><div><dt>keep original</dt><dd>Tick this to leave a piece of text as it is drawn.</dd></div></dl>
+<h3 id="edit-boxes">Text boxes</h3>
+<p>Drag a text to move it. Drag its edges or corners to change the size of its box. Then press <b>Apply</b>.</p>
+<p><b>Text box: automatic</b> lets the app place the text again.</p>
+<p class="warn">Open ⋯ at the top of the project and press <b>Re-read page</b>. Tick the pages. The app starts them again from the beginning. Your edited lines and the text boxes you set by hand on them are lost.</p>
+<h3 id="edit-missed">Text that was missed</h3>
+<p>Press <b>+ Text box</b> and drag a box around the text. The app reads and translates it. Correct either one if you need to, then press <b>Add</b>.</p>
+<p>Keep the box tight around the text. The app erases only the letters in it, not the drawing. If it finds no letters, your text goes over the picture.</p>
+<p>The project may say that some spots are still in the original language. Press <b>Show the first</b> to see one. <b>Fix it</b> translates it. <b>Not a miss</b> leaves it as it is.</p>
+<h3 id="edit-draw">Draw</h3>
+<p>Paint on the page, for example to repair an edge that was erased. Your drawing lies on top, and the page under it stays as it is. When you are finished, press <b>Save</b>, then <b>Done drawing</b>.</p>
+<figure><img src="img/draw-en.webp" width="1400" height="888" alt="The drawing tools to the left of a page" loading="lazy" decoding="async"></figure>
+<dl><div><dt>Fill</dt><dd>Click inside an area to colour it. If the colour runs out through a gap, press <b>Undo</b> and raise <b>Gap tolerance</b>.</dd></div><div><dt>Brush</dt><dd>Paints with the colour you chose. Hold Shift for a straight line.</dd></div><div><dt>Eraser</dt><dd><b>To paper</b> paints white over the drawing. <b>My edits only</b> removes only what you painted.</dd></div><div><dt>Frame shapes</dt><dd>Turns the border of a panel into a shape. Drag its corners to change it.</dd></div></dl>
+<h3>Repair an erased edge</h3>
+<ol class="steps"><li>Choose <b>Brush</b> and turn on <b>Straight line</b>.</li><li>Press <b>From the page</b> and click the edge. The brush now has its colour. Then draw along the edge.</li><li>For a round balloon, draw short pieces. Hold Shift and click to add the next piece.</li></ol>
+<h3 id="edit-find">Find · Proper nouns</h3>
+<p><b>Find</b> looks through every page, in the original and in the translation. <b>Replace</b> changes one place, one page or all of them. In <b>Edit mode</b>, the new words wait until you press <b>Apply</b>.</p>
+<p><b>Proper nouns</b> lists how each name is written. <b>Change spelling everywhere</b> corrects a name in every line that has it. In <b>Edit mode</b>, the corrected lines wait until you press <b>Apply</b>.</p>
+<h3 id="edit-again">Have lines done again</h3>
+<ol class="steps"><li>Tick the lines and write what should change.</li></ol>
+<ul><li><b>Let my AI agent do these</b>: your AI agent can change the wording and the lettering.</li><li><b>Redo with this app</b>: this app translates the lines again. It changes only the wording.</li></ul>
+<h3 id="edit-undo">Undo · Redo</h3>
+<p>Step back and forward through the changes of the page, whoever made them. The clock button next to them lists the changes.</p>
+</section>
+<section id="ai-agent">
+<h2>Use your own AI agent</h2>
+<p>Your AI agent can read a project, translate it and correct lines, the way you do.</p>
+<p>Just ask your AI agent to connect to Willtoon.</p>
+<p>Step by step for each agent: <a href="https://willtoon.com/connect" target="_blank" rel="noopener noreferrer">willtoon.com/connect</a></p>
+</section>
+<section id="download">
+<h2>Download</h2>
+<p>Open ⋯ at the top of the project and press <b>Download .cbz</b>. Comic readers open this file.</p>
+<p><b>Save to continue later</b> puts the whole project into one .willtoon file: original pages, lines, text boxes, drawings and Undo.</p>
+<p>To open it, drop the file where you add pages, on willtoon.com or on your own PC. It opens as a new project. Opening is free.</p>
+<h3>Export</h3>
+<dl><div><dt>Script</dt><dd>A table of all lines with the original and the translation. You can edit it in a spreadsheet.</dd></div><div><dt>Send translations back</dt><dd>Choose the script you edited. Its translations go back into the project.</dd></div><div><dt>Cleaned pages (.zip)</dt><dd>The pages with the text erased.</dd></div><div><dt>Layered PSD</dt><dd>Each page as a Photoshop file with layers.</dd></div></dl>
+</section>
+<section id="settings">
+<h2>Settings</h2>
+<p>Choose the usual lettering, letter size and direction for each language. New projects use them. Projects you already added stay as they are.</p>
+<dl><div><dt>Interface</dt><dd>The language of the app, and light or dark. Your choice is kept in this browser only.</dd></div><div><dt>One-key shortcuts</dt><dd>On: single keys such as F and S work in <b>Reader mode</b>. Off: hold Alt with the key, so that a stray key does nothing.</dd></div></dl>
+</section>
+<section id="keys">
+<h2>Keyboard shortcuts</h2>
+<p>On a Mac, press ⌘ in place of Ctrl.</p>
+<h3>In a project and in Edit mode</h3>
+<table class="keys"><tr><th scope="row"><kbd>Alt</kbd> + <kbd>E</kbd></th><td>Edit mode</td></tr><tr><th scope="row"><kbd>Alt</kbd> + <kbd>R</kbd></th><td>Reader mode</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>F</kbd></th><td>Find</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>Undo</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd></th><td>Redo</td></tr><tr><th scope="row"><kbd>L</kbd></th><td>Show or fold the lines</td></tr></table>
+<h3>In Reader mode</h3>
+<table class="keys"><tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>Turn the page. In a project that reads right to left, ← is the next page.</td></tr><tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>Previous page and next page. When the page is taller than the window, they scroll.</td></tr><tr><th scope="row"><kbd>Home</kbd>, <kbd>End</kbd></th><td>First page and last page</td></tr><tr><th scope="row"><kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd></th><td>Both languages, only the original, only the translation</td></tr><tr><th scope="row"><kbd>W</kbd></th><td>Fit the page to the window or to its width</td></tr><tr><th scope="row"><kbd>S</kbd></th><td>One page at a time, or all pages in one long strip</td></tr><tr><th scope="row"><kbd>D</kbd></th><td>Change the side the next page is on</td></tr><tr><th scope="row"><kbd>F</kbd></th><td>Full screen on or off</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Leave full screen. Press it again to close Reader mode.</td></tr></table>
+</section>
+<section id="privacy">
+<h2>Privacy and security</h2>
+<details class="qa"><summary>Where do my pages go?</summary><p>They stay on this computer. This app reads, translates and letters your pages here, with its own models, and out of the box it answers only this computer (127.0.0.1).</p><p>They go elsewhere only if you set that up yourself: a translator at another address in config.toml ([llm] mode = "external"), or your own AI agent connected to a project, which sees what it reads.</p></details>
+<details class="qa"><summary>How long are my projects kept?</summary><p>Until you delete them. They are in this app's data folder on your computer.</p></details>
+<details class="qa"><summary>Is it really open source?</summary><p>Yes. This app is the public code from GitHub under the <span class="nb">AGPL-3.0</span> licence: you can read every line that touches your pages.</p></details>
+<details class="qa"><summary>Can my own AI agent edit my projects?</summary><p>Yes, through MCP (Model Context Protocol). Just ask your AI agent to connect to Willtoon. If it asks how, copy the ready sentence from ⚙ Settings → Agent connection.</p><p>Claude Desktop and the ChatGPT desktop app add it in their own settings; “Set it up by hand” there shows where, and the lines for each app, with this computer's folder filled in.</p><p>Your agent can read and edit a project the way you do, and also start, stop and export projects. What your agent reads also goes to the AI service your agent uses, under that service's terms.</p></details>
+</section>
+</div>
+</main>
+</body>
+</html>

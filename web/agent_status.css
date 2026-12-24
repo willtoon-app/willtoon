@@ -1,0 +1,43 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The top bar's "My AI Agent" button (web/agent_status.js): the name, then a small round pill that says the state in words,
+   "● Connected" (green) or "Not connected" (grey). On a narrow bar the pill becomes a round mark beside the 🤖: a check on
+   green (connected) or a dash on grey (not connected); the shape differs as well as the colour, and there is no red. */
+#agent-btn { display: inline-flex; align-items: center; gap: 8px; padding: 5px 7px 5px 11px; }
+#agent-btn[hidden] { display: none; }
+#agent-btn .as-ico { display: none; font-size: 15px; line-height: 1; }
+/* the pill (.as-dot.on = connected; the class name stays for the pages' tests) */
+#agent-btn .as-dot { flex: none; display: inline-flex; align-items: center; gap: 5px; padding: 0 9px; border-radius: 999px;
+  font-size: 12.5px; font-weight: 700; line-height: 20px; white-space: nowrap; border: 1px solid var(--line);
+  background: var(--paper2); color: var(--ink3); }
+#agent-btn .as-dot.on { border-color: var(--ok); background: var(--ok-soft); color: var(--ok); }
+#agent-btn .as-dot.on::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: var(--ok); }
+#agent-btn .as-gl { display: none; }
+/* the bar is tight (web/app.js topFit): the words go; the 🤖 and a round mark stay (check = connected, dash = not) */
+header.fit-tools:not(.fit-fold) #agent-btn .as-lab, header.fit-tools:not(.fit-fold) #agent-btn .as-st {
+  position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+/* (at most as wide as the plug it replaced: Settings is 40 px here, and the bar has no room to spare) */
+header.fit-tools:not(.fit-fold) #agent-btn .as-ico { display: inline; font-size: 13px; }
+header.fit-tools:not(.fit-fold) #agent-btn { padding: 6px 4px; gap: 1px; }
+header.fit-tools:not(.fit-fold) #agent-btn .as-dot { display: inline-grid; place-items: center; width: 13px; height: 13px; padding: 0;
+  border: 0; background: var(--ink3); }
+header.fit-tools:not(.fit-fold) #agent-btn .as-dot.on { background: var(--ok); }
+header.fit-tools:not(.fit-fold) #agent-btn .as-dot::before { content: none; }
+header.fit-tools:not(.fit-fold) #agent-btn .as-gl { display: block; width: 9px; height: 9px; fill: none; stroke: var(--paper);
+  stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+#agent-btn .as-dot:not(.on) .as-ck, #agent-btn .as-dot.on .as-ds { display: none; }
+/* behind ⋯ (a phone, or a bar that is full): in the list the 🤖 and its name on the left, the pill at the end of the row */
+@media (max-width: 760px) {
+  .top-menu #agent-btn { padding: 8px 12px; }
+  .top-menu #agent-btn .as-ico { display: inline; }
+  .top-menu #agent-btn .as-dot { margin-inline-start: auto; }
+}
+header.fit-fold .top-menu #agent-btn { padding: 8px 12px; }
+header.fit-fold .top-menu #agent-btn .as-ico { display: inline; }
+header.fit-fold .top-menu #agent-btn .as-dot { margin-inline-start: auto; }
+@media (forced-colors: active) {
+  #agent-btn .as-dot { forced-color-adjust: none; border-color: CanvasText; background: Canvas; color: CanvasText; }
+  #agent-btn .as-dot.on::before { background: CanvasText; }
+  header.fit-tools:not(.fit-fold) #agent-btn .as-dot, header.fit-tools:not(.fit-fold) #agent-btn .as-dot.on {
+    background: CanvasText; }
+  header.fit-tools:not(.fit-fold) #agent-btn .as-gl { stroke: Canvas; }
+}

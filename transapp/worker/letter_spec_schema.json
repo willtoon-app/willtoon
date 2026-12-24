@@ -1,0 +1,189 @@
+{
+ "$schema": "http://json-schema.org/draft-07/schema#",
+ "title": "Lettering spec: what an AI agent (or the app) decides so one shared renderer can draw a translation onto erased artwork",
+ "description": "One spec per line. Every field is validated and clamped before drawing (spec_gate.coerce: its limits depend on the picture and are tighter than the ranges here): a wild answer must never crash the renderer. The box is a guide, not a limit: points are kept inside the picture only. All lengths and points are in the pixels of the PICTURE (letter_spec.frame_for), not the page's.",
+ "type": "object",
+ "additionalProperties": false,
+ "required": [
+  "face",
+  "fill",
+  "letter_height_px",
+  "lines"
+ ],
+ "properties": {
+  "plan": {
+   "type": "string",
+   "description": "the model's own working (lines, letter height, how wide the text gets, where its centre is); not drawn"
+  },
+  "center": {
+   "type": "array",
+   "minItems": 2,
+   "maxItems": 2,
+   "items": {
+    "type": "number"
+   },
+   "description": "[x, y], the middle of the whole lettering; the text is centred on it at letter_height_px (no quad). Default: the middle of the box."
+  },
+  "face": {
+   "type": "string",
+   "enum": [
+    "comic",
+    "sans_bold",
+    "serif",
+    "handwritten",
+    "brush",
+    "pixel",
+    "stencil",
+    "rounded",
+    "shout"
+   ],
+   "description": "the kind of lettering the original uses. Each name has one font per target family (Latin, Cyrillic, Japanese, Korean, Chinese Simplified, Chinese Traditional); a family a face has no style for falls back to that language's default face."
+  },
+  "lang": {
+   "type": [
+    "string",
+    "null"
+   ],
+   "description": "the PROJECT's target language: it chooses which of the face's font columns letters the line, so Japanese text is drawn in a Japanese face and a Chinese project never borrows the Japanese set. Left out, the text's own script decides."
+  },
+  "weight": {
+   "type": "integer",
+   "minimum": 1,
+   "maximum": 4,
+   "description": "1 thin .. 4 black; the renderer picks the face's boldest available file at 3-4"
+  },
+  "italic": {
+   "type": "boolean"
+  },
+  "case": {
+   "type": "string",
+   "enum": [
+    "as_is",
+    "upper"
+   ]
+  },
+  "fill": {
+   "type": "string",
+   "pattern": "^#[0-9a-fA-F]{6}$",
+   "description": "the letters' own colour"
+  },
+  "outline": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false,
+   "required": [
+    "color",
+    "width_px"
+   ],
+   "properties": {
+    "color": {
+     "type": "string",
+     "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "width_px": {
+     "type": "number",
+     "minimum": 0,
+     "maximum": 40
+    }
+   }
+  },
+  "shadow": {
+   "type": [
+    "object",
+    "null"
+   ],
+   "additionalProperties": false,
+   "required": [
+    "color",
+    "dx",
+    "dy"
+   ],
+   "properties": {
+    "color": {
+     "type": "string",
+     "pattern": "^#[0-9a-fA-F]{6}$"
+    },
+    "dx": {
+     "type": "number",
+     "minimum": -40,
+     "maximum": 40
+    },
+    "dy": {
+     "type": "number",
+     "minimum": -40,
+     "maximum": 40
+    }
+   }
+  },
+  "quad": {
+   "type": [
+    "array",
+    "null"
+   ],
+   "description": "null (the usual case: the text is set at `center`), or, for lettering seen in perspective, 4 corner points of the area the text is fitted into, in picture pixels, in reading order: top-left, top-right, bottom-right, bottom-left.",
+   "minItems": 4,
+   "maxItems": 4,
+   "items": {
+    "type": "array",
+    "minItems": 2,
+    "maxItems": 2,
+    "items": {
+     "type": "number"
+    }
+   }
+  },
+  "bend": {
+   "type": "number",
+   "minimum": -1,
+   "maximum": 1,
+   "description": "arc across the line: 0 straight, +1 bows up in the middle, -1 bows down (a rounded sign, an arc on a shirt)"
+  },
+  "angle_deg": {
+   "type": "number",
+   "minimum": -180,
+   "maximum": 180,
+   "description": "the turn of the text about its centre, degrees clockwise; 0 = level (with a quad: an extra turn of the quad)"
+  },
+  "letter_height_px": {
+   "type": "number",
+   "minimum": 6,
+   "maximum": 400,
+   "description": "cap height of one line's letters, in picture pixels"
+  },
+  "lines": {
+   "type": "array",
+   "description": "the translation split into lines, as they are to be drawn (one entry per drawn line)",
+   "minItems": 1,
+   "maxItems": 12,
+   "items": {
+    "type": "string",
+    "maxLength": 200
+   }
+  },
+  "align": {
+   "type": "string",
+   "enum": [
+    "left",
+    "center",
+    "right"
+   ],
+   "description": "along the line; for vertical writing left = top, right = bottom"
+  },
+  "writing": {
+   "type": "string",
+   "enum": [
+    "horizontal",
+    "vertical"
+   ],
+   "description": "vertical = letters stacked top to bottom, columns right to left (each entry of `lines` is one column)"
+  },
+  "tracking": {
+   "type": "number",
+   "minimum": -0.2,
+   "maximum": 1.0,
+   "description": "extra space between letters, as a fraction of the letter height; -0.2 tight, 0 normal, 0.5 wide"
+  }
+ }
+}

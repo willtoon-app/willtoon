@@ -1,0 +1,156 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+# Copy to config.toml (git-ignored) and change what differs on your machine. Every key is optional.
+# Each key can also come from the environment: TRANSAPP_<SECTION>_<KEY>, e.g. TRANSAPP_SERVER_PORT=8190.
+# An empty (or blank) variable counts as unset.
+
+[server]
+host = "127.0.0.1"          # "0.0.0.0" on a cloud machine behind a proxy
+port = 8190
+token = ""                  # when set, every /api call needs "Authorization: Bearer <token>". Better not here (plain
+                            # text; the log warns once): TRANSAPP_SERVER_TOKEN in the environment, or token_file
+token_file = ""             # a file holding only the token, chmod 600 (relative to this file's folder; a warning when
+                            # other users can read it). Used instead of token
+cors_origins = []           # e.g. ["https://app.example.com"]: a page hosted elsewhere may call this service ("*" = any
+                            # site, also to change and delete projects: avoid)
+hosts = []                  # e.g. ["192.168.1.20", "app.example.com"] ("name" = any port, "name:port" = that port only):
+                            # more names the API answers to besides 127.0.0.1, localhost, [::1] and host:port. Needed when
+                            # host = "0.0.0.0" or behind a reverse proxy. Protects against DNS rebinding (a web site whose
+                            # name is pointed at this machine reading and changing your projects): any other name gets 421
+
+[paths]
+data = "data"               # projects, stars, settings: users/<user>/…
+models = "models"           # koharu-layout-highres/, manga-ocr-base/, lama/, ocr/
+fonts = "fonts"             # fonts shipped with the app (looked up before the system fonts)
+worker_python = ""          # interpreter with torch, rfdetr, opencv (empty = the one running the server)
+worker_module = "transapp.worker"   # run as `<worker_python> -m <worker_module> <detect|inpaint|typeset> <project dir> [page …]`
+
+[llm]
+mode = "managed"            # "managed": the app starts llama-server itself · "external": use `url` as it is
+url = "http://127.0.0.1:8197"
+api_key = ""                # external: the endpoint's key. Better not here: TRANSAPP_LLM_API_KEY or api_key_file
+api_key_file = ""           # a file holding only the key, chmod 600 (as token_file)
+model = "gemma-4-26b"
+server_bin = ""             # managed: path of llama-server
+lib_dir = ""                # managed: its library folder (LD_LIBRARY_PATH)
+model_file = ""             # managed: the GGUF
+mmproj_file = ""            # managed: the vision projector GGUF (needed for the page picture and the "vlm" reader)
+args = ["-ngl", "99"]       # managed: extra llama-server arguments (a 12 GB card: ["-ngl", "99", "--n-cpu-moe", "17"])
+ctx = 32768
+ctx_margin = 2400           # tokens a page request leaves free under the model's context: a page that would come closer is
+                            # sent without its optional context (other lines, the page before, glossary entries not on it),
+                            # then in halves (at most quarters); the context is read from llama-server's /props, else ctx
+picture_tokens = 768        # what one page picture costs a request, at most (gemma 4's projector: about 280)
+idle_seconds = 600         # managed: stop the model after this long without a request (0 = keep it loaded)
+vision = true
+llama_fields = "auto"       # llama-server's own request fields (thinking off, prompt cache off): "auto" = sent to a managed
+                            # server only · true / false to force (an external llama-server: true)
+
+[gpu]
+exclusive = true            # true (a 12 GB card): one model on the card at a time, the translator model is stopped before the
+                            # reading / erasing stages · false (24–48 GB): all models stay loaded together
+lock_file = ""              # e.g. "/tmp/gpu.lock": every GPU stage holds an flock on it (several programs, one card)
+busy_url = ""               # e.g. "http://127.0.0.1:8188/queue": wait while a ComfyUI there has jobs
+min_free_ram_gb = 10
+
+[finder]
+# 🔍 The text finder (worker/finder.py): a vision model finds the text outside balloons too. On for every new project unless
+# a person turns it off (Settings, or the project's own option).
+on = true
+port = 8198                 # its llama-server, on 127.0.0.1 (one at a time; stopped after each pass)
+translator_ctx = 16384      # the translator model's context in a project read with the finder
+reader = "translator"       # who writes down the text of the pieces the finder found: "translator" = the translator model
+                            # copies them from the page (numbered boxes) and a close-up of each piece (it reads the
+                            # letters better); "finder" = the finder model's own reading. Needs a translator that takes
+                            # pictures; an external translator gets these pictures only in a project that sends page
+                            # pictures (else the finder's reading stays)
+# Its files. A relative path is under [paths] models; with the files at these default places it runs with no edit here.
+# Missing files = the pages are read the usual way and the project says so. tools/install.py (./install.sh, install.bat)
+# fetches the stock pass's files and its llama.cpp build by itself; --no-finder skips it.
+#   models/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf   stock pass model, shard 1   (downloaded)
+#   models/qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00002-of-00002.gguf   stock pass model, shard 2   (downloaded)
+#   models/qwen4/mmproj-F16.gguf                                 the picture reader of both passes (downloaded)
+#   models/llama.cpp/finder-stock/llama-server (+ its .so files) a llama.cpp build that runs Qwen4 (downloaded, or
+#                                                                compiled here on an older system). The installer picks
+#                                                                CUDA, else a CUDA source build, else Vulkan (slower,
+#                                                                and it can miss text: it says so)
+# The fast pass below uses a trimmed copy of the stock model that is not published, so the open-source app reads every
+# page with the stock pass. Naming files here that are not there is not an error: the stock pass does the reading.
+#   models/qwen4/Qwen4-35B-A3B-p152s-00001-of-00002.gguf        fast pass model (shard 1, a trimmed copy)
+#   models/qwen4/Qwen4-35B-A3B-p152s-00002-of-00002.gguf        its shard 2 = the same file as the stock shard 2 (a link is enough)
+#   models/llama.cpp/finder-fast/llama-server (+ its .so files)  a llama.cpp build with draft-mtp (fast pass)
+# An optional loader (a dynamic loader for a build made for a newer C library than the system's) and extra library folders
+# (joined with ":") can be named per pass.
+fast_server_bin = "llama.cpp/finder-fast/llama-server"
+fast_lib_dir = "llama.cpp/finder-fast"
+fast_loader = ""
+fast_model = "qwen4/Qwen4-35B-A3B-p152s-00001-of-00002.gguf"
+fast_mmproj = "qwen4/mmproj-F16.gguf"
+stock_server_bin = "llama.cpp/finder-stock/llama-server"   # stock pass (the flagged pages): the same five
+stock_lib_dir = "llama.cpp/finder-stock"
+stock_loader = ""
+stock_model = "qwen4/Qwen4-35B-A3B-UD-Q4_K_XL-00001-of-00002.gguf"
+stock_mmproj = "qwen4/mmproj-F16.gguf"
+
+[features]
+links = true                # download a project from a link to a file (picture / zip / cbz / pdf); false = files only
+project_file = true         # save a whole project as one .willtoon file and open such files; false = neither
+koharu = false
+ask_language = true         # ask once when a project's first pages are clearly in another language than the one chosen
+art_plan = true             # text on the artwork (signs, sound effects; not speech balloons): the translator model plans its
+                            # lettering (face, size, colour, angle), up to 3 answers a line (about 35 s a line with Gemma 4):
+                            # every page is there first with this app's letters, then its signs get theirs, page by page; a
+                            # plan that fails its checks stays lettered by this app;
+                            # false = this app letters every line, as before
+
+[about]                     # the bottom bar of the page
+contact = "contact@willtoon.com"   # its "E-mail us" button and "Write to:" line; a copy of the app that others use
+                            # writes its own address here, or "" for none
+
+[art_plan]                  # when that planner asks the model to review a line's lettering (every answer is one request)
+keep_top = true             # a first answer the checks rate highest (on the picture, read back in full by a line reader,
+                            # letters near the original's size) is kept without a review; a language without a line
+                            # reader (Japanese) keeps its review. false = every first answer is reviewed
+stop_on_repeat = true       # a review that answers the same lettering again ends the line's rounds
+short_review = true         # true: a review is answered as the fields that change only (shorter answers; the review is
+                            # worded differently; measured, on)
+captions = true             # captions on the page's paper beside the panels are lettered by rule: one look for the whole project
+                            # (the planner is asked once, for one caption), each in its own ink colour. false = every one planned
+
+[agent]                     # who translates a project, page by page: this app, your own AI agent (through the MCP bridge,
+                            # docs/MCP.md) or you; chosen when a project starts and in the project's page grid
+finish_rest = true          # "Finish the rest with this app": pages your agent left unfinished go to this app's model and lettering
+style_note = true           # a per-project note (tone, names, how people speak) for whoever translates: your agent and this app's model
+letter_when = "page"        # "page" = a 🤖 page is lettered as soon as all its lines are in; "end" = after the project's last 🤖 line
+
+[limits]
+max_pages = 500             # pages per project (a zip / cbz / rar / cbr / 7z / cb7 / epub / PDF / TIFF / PSD is counted after unpacking)
+max_upload_mb = 600         # per uploaded file, not per project
+max_page_mb = 50            # one page: loose, inside an archive (unpacked) or behind a link (a bigger one is refused)
+max_unpacked_mb = 2000      # all pages of one archive (.zip / .cbz / .rar / .cbr / .7z / .cb7 / .epub) or master file (TIFF / PSD), unpacked
+max_archive_mb = 400        # one .rar / .cbr / .7z / .cb7's own bytes (its pages still obey the unpacked limit)
+max_entries = 10000         # entries one archive (.zip / .cbz / .rar / .cbr / .7z / .cb7 / .epub) may hold (a zip / epub from its directory, a reader archive as its index is read)
+max_script_mb = 10          # one script file imported back (.csv / .tsv / .xlsx / .docx / .txt): a script is small
+max_psd_pages = 500         # pages in one layered-PSD download (each is made one at a time)
+psd_seconds = 1800          # …and how long that build may take (seconds); a 2000x3000 page takes about 1.4 s here,
+                            # so the 500-page cap fills in about 12 minutes and this is the outer bound
+max_page_mp = 64            # one page's pixels (megapixels): a huge picture in few bytes is refused too
+gpu_page_mp = 64            # a bigger page goes to the layout model scaled down to this many megapixels and its finds
+                            # are scaled back (the page keeps its size); the model needs about 3.2 GB of graphics memory
+                            # at any page size up to 64 MP, so this matters only when max_page_mp is raised
+read_page_mp = 0            # the size line: a page above this many megapixels is made smaller to it before it is read
+                            # (after the strip cut, a piece being a page; in its own format and file; its boxes, pictures
+                            # and downloads are then that size); never refuses a page, and a page read before keeps its
+                            # size. 0 = off (every page keeps its size); a server may set 4
+max_strip_width = 3000      # the widest scroll strip that is cut into pages (px; scroll comics are 690 – 1,600 wide)
+strip_cut_mb = 1536         # the strip cut runs in a process of its own: at most this much memory (MB) …
+strip_cut_seconds = 300     # … and this long; past either the project fails with a plain message, its pictures unchanged
+import_mb = 2048            # PDF pages, TIFF / PSD files and pictures that cannot stay as they are (CMYK, 16-bit, an ICC
+                            # profile, transparency, an EXIF turn) are decoded in a process of its own with at most this
+                            # much memory (MB, address space)
+import_seconds = 1800       # … and this long for one upload or one link; past either the upload is refused with a plain
+                            # sentence and nothing is written
+picture_work = 1            # whole decoded pages held by the server process at once (a 64 MP page is ≈ 0.25 GB): the
+                            # drawn pages of a .cbz download (a run's crops and page picture are made by the decode child);
+                            # the others wait their turn (a download a browser opens, from the page's own link or a
+                            # ticket link, waits as long as it takes;
+                            # another client that waits 30 s is answered 503 busy, try again)

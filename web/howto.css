@@ -1,0 +1,176 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The How to use page (tools/make_howto.mjs; web/<code>/how-to-use.html on the site, web/howto/<code>.html in the app on
+   your own computer). The look's values and font lists are style.css's (tests/test_howto.mjs compares them); the page
+   loads no other style sheet but uifonts.css. Light or dark: as the app (theme_boot.js). */
+:root {
+  color-scheme: light;
+  --paper:#fbfaf7; --paper2:#f3f1ec; --card:#ffffff; --ink:#16161a; --ink2:#4a4a52; --ink3:#6b6b73; --line:#e4e1da;
+  --accent:#c2381f; --accent-soft:#fbe9e5; --warn-soft:#fbf0d9; --warn-line:#e8cf9c; --accent-fill:#c2381f;
+  --bar-glass:rgba(251,250,247,.95); --sh2:0 12px 40px rgba(22,22,26,.18); --light-only:block; --dark-only:none;
+  --sans:"Willtoon Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans CJK JP","Hiragino Sans","Yu Gothic","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+  --head:"Willtoon Round","Willtoon Sans",-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans CJK JP","Hiragino Sans","Yu Gothic","Noto Sans CJK KR","Apple SD Gothic Neo","Malgun Gothic",sans-serif;
+}
+@media screen { :root[data-theme="dark"] {
+  color-scheme: dark;
+  --paper:#161513; --paper2:#27251f; --card:#1f1d1a; --ink:#eeece6; --ink2:#c9c6be; --ink3:#aaa69d; --line:#3a3732;
+  --accent:#f08a70; --accent-soft:#3b1f18; --warn-soft:#33280f; --warn-line:#6b5524; --bar-glass:rgba(22,21,19,.95);
+  --sh2:0 0 0 1px rgba(255,255,255,.08),0 12px 40px rgba(0,0,0,.6); --light-only:none; --dark-only:block;
+} }
+@media screen and (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  color-scheme: dark;
+  --paper:#161513; --paper2:#27251f; --card:#1f1d1a; --ink:#eeece6; --ink2:#c9c6be; --ink3:#aaa69d; --line:#3a3732;
+  --accent:#f08a70; --accent-soft:#3b1f18; --warn-soft:#33280f; --warn-line:#6b5524; --bar-glass:rgba(22,21,19,.95);
+  --sh2:0 0 0 1px rgba(255,255,255,.08),0 12px 40px rgba(0,0,0,.6); --light-only:none; --dark-only:block;
+} }
+/* one font list per language, as style.css */
+:lang(ja) { --sans:-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif;
+  --head:var(--sans); }
+:lang(ko) { --sans:-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif;
+  --head:var(--sans); }
+html:lang(ja), html:lang(ja) :lang(ja) {
+  --sans:"Willtoon Sans CJK","Willtoon JA",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon JA",-apple-system,BlinkMacSystemFont,"Hiragino Sans","Hiragino Kaku Gothic ProN","Yu Gothic UI","Yu Gothic","Meiryo","Noto Sans CJK JP","Noto Sans JP",sans-serif; }
+html:lang(ko), html:lang(ko) :lang(ko) {
+  --sans:"Willtoon Sans CJK","Willtoon KO",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon KO",-apple-system,BlinkMacSystemFont,"Apple SD Gothic Neo","Malgun Gothic","Noto Sans CJK KR","Noto Sans KR",sans-serif; }
+:lang(zh-hans) { --sans:-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif;
+  --head:var(--sans); }
+:lang(zh-hant) { --sans:-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC",sans-serif;
+  --head:var(--sans); }
+html:lang(zh-hans), html:lang(zh-hans) :lang(zh-hans) {
+  --sans:"Willtoon Sans CJK","Willtoon ZHS",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon ZHS",-apple-system,BlinkMacSystemFont,"PingFang SC","Hiragino Sans GB","Microsoft YaHei","Noto Sans CJK SC","Noto Sans SC",sans-serif; }
+html:lang(zh-hant), html:lang(zh-hant) :lang(zh-hant) {
+  --sans:"Willtoon Sans CJK","Willtoon ZHT",-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC",sans-serif;
+  --head:"Willtoon Round CJK","Willtoon ZHT",-apple-system,BlinkMacSystemFont,"PingFang TC","Microsoft JhengHei","Noto Sans CJK TC","Noto Sans TC",sans-serif; }
+:lang(vi), :lang(pl), :lang(uk) {
+  --sans:-apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,"Helvetica Neue",Arial,"Noto Sans","Liberation Sans","DejaVu Sans",sans-serif;
+  --head:var(--sans); }
+* { box-sizing: border-box; }
+html { -webkit-text-size-adjust: 100%; scroll-padding-top: 80px; }
+@media (prefers-reduced-motion: no-preference) { html { scroll-behavior: smooth; } }
+body { margin: 0; background: var(--paper); color: var(--ink); font: 16px/1.65 var(--sans); -webkit-font-smoothing: antialiased; overflow-wrap: break-word; }
+html:lang(ko) body { word-break: keep-all; }
+html:lang(ja) body { line-break: strict; }
+a { color: var(--accent); text-underline-offset: 2px; }
+:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+h1, h2, h3 { font-family: var(--head); font-weight: 700; letter-spacing: -.01em; line-height: 1.25; margin: 0; text-wrap: balance; }
+.nb { white-space: nowrap; }
+/* a phone: no single letter alone in a last row */
+@media (max-width: 960px) {
+  body { text-wrap-style: pretty; }
+  html:lang(ja) :is(h1, h2, h3, dt, .toc a) { word-break: auto-phrase; text-wrap-style: pretty; }
+}
+
+/* ---- the top bar ---- */
+.top { position: sticky; top: 0; z-index: 10; display: flex; align-items: center; gap: 14px; padding: 11px max(20px, calc((100vw - 1100px) / 2));
+  background: var(--bar-glass); border-bottom: 1px solid var(--line); }
+.brand { display: block; flex: none; }
+.brand img { height: 38px; width: auto; }
+.logo-l { display: var(--light-only); } .logo-d { display: var(--dark-only); }
+@media (forced-colors: active) { .brand img { forced-color-adjust: none; background: #fbfaf7; border-radius: 6px; padding: 2px 4px; } .logo-l { display: block; } .logo-d { display: none; } }
+.spacer { flex: 1; }
+.to-toc { display: none; font-size: 14px; color: var(--ink2); }
+.btn { background: var(--accent-fill); color: #fff; font-weight: 600; font-size: 14.5px; line-height: 1.3; text-decoration: none; border-radius: 10px; padding: 9px 15px; }
+.btn:hover { filter: brightness(.92); }
+.langs { position: relative; font-size: 14.5px; }
+.langs summary { display: flex; align-items: center; gap: 4px; padding: 8px 10px; border: 1px solid var(--line); border-radius: 10px; background: var(--card);
+  color: var(--ink2); line-height: 1.3; cursor: pointer; list-style: none; white-space: nowrap; }
+.langs summary::-webkit-details-marker { display: none; }
+.langs summary:hover { color: var(--ink); }
+.langs svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.langs[open] svg { transform: rotate(180deg); }
+.langs nav { position: absolute; right: 0; top: calc(100% + 8px); width: 300px; max-width: calc(100vw - 32px); max-height: calc(100vh - 90px); max-height: calc(100dvh - 90px); overflow: auto;
+  display: grid; grid-template-columns: 1fr 1fr; gap: 2px; padding: 8px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh2); }
+.langs nav a { padding: 8px 10px; border-radius: 8px; color: var(--ink2); text-decoration: none; }
+.langs nav a:hover { background: var(--paper2); color: var(--ink); }
+.langs nav a[aria-current] { background: var(--paper2); color: var(--ink); font-weight: 600; }
+
+/* ---- the page: the list of sections stays beside the text on a wide window, stands over it on a small one ---- */
+main { max-width: 1100px; margin: 0 auto; padding: 40px 20px 72px; }
+h1 { font-size: 40px; }
+.lead { font-size: 19px; color: var(--ink2); margin: 10px 0 0; }
+.toc { margin: 28px 0 0; padding: 18px 20px; background: var(--card); border: 1px solid var(--line); border-radius: 14px; scroll-margin-top: 80px; }
+.toc p { margin: 0 0 8px; font-weight: 700; font-family: var(--head); }
+.toc ol, .toc ul { list-style: none; margin: 0; padding: 0; }
+.toc ol { columns: 2; column-gap: 32px; }
+.toc > ol > li { break-inside: avoid; }
+.toc a { display: block; padding: 5px 0; line-height: 1.4; color: var(--ink); text-decoration: none; }
+.toc ul { margin: 0 0 4px; padding-left: 14px; border-left: 2px solid var(--line); }
+.toc ul a { font-size: 15px; color: var(--ink2); padding: 4px 0; }
+.toc a:hover { color: var(--accent); text-decoration: underline; }
+section { max-width: 700px; margin: 48px 0 0; padding: 40px 0 0; border-top: 1px solid var(--line); }
+h2 { font-size: 28px; margin-bottom: 16px; }
+h3 { font-size: 20px; margin: 34px 0 10px; }
+.doc p, .doc ol, .doc ul, .doc dl, .qa { max-width: 70ch; }
+.doc p { margin: 0 0 14px; }
+.doc ul { margin: 0 0 14px; padding-left: 22px; }
+.doc li { margin: 6px 0; }
+/* a button's name inside a sentence: as a small plate, so the eye finds what to press */
+.doc p b, .doc li b, .doc dd b { font-weight: 700; background: var(--paper2); border-radius: 5px; padding: 1px 0; box-shadow: 3px 0 0 var(--paper2), -3px 0 0 var(--paper2); -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+.doc .qa p b { background: none; padding: 0; box-shadow: none; }
+.steps { list-style: none; margin: 0 0 18px; padding: 0; counter-reset: s; }
+.doc .steps li { counter-increment: s; position: relative; margin: 0 0 12px; padding: 1px 0 0 42px; min-height: 28px; }
+.steps li::before { content: counter(s); position: absolute; left: 0; top: 0; width: 28px; height: 28px; border-radius: 50%; background: var(--accent-soft);
+  color: var(--accent); font: 700 15px/28px var(--sans); text-align: center; }
+.steps li:only-child { padding-left: 0; }
+.steps li:only-child::before { content: none; }
+.doc .warn { background: var(--warn-soft); border: 1px solid var(--warn-line); border-radius: 12px; padding: 11px 15px; }
+.doc .warn b { background: none; padding: 0; box-shadow: none; }
+dl { margin: 4px 0 18px; border: 1px solid var(--line); border-radius: 12px; background: var(--card); }
+dl > div { display: grid; grid-template-columns: minmax(0, 11.5em) minmax(0, 1fr); gap: 2px 20px; padding: 11px 16px; }
+dl > div + div { border-top: 1px solid var(--line); }
+dt { font-weight: 700; }
+dd { margin: 0; color: var(--ink2); }
+figure { margin: 22px 0; }
+figure img { display: block; max-width: 100%; height: auto; border: 1px solid var(--line); border-radius: 12px; }
+.keys { border-collapse: collapse; width: 100%; max-width: 640px; margin: 0 0 14px; }
+.keys th, .keys td { border-bottom: 1px solid var(--line); padding: 9px 14px 9px 0; vertical-align: top; text-align: left; }
+.keys th { width: 290px; font-weight: 500; color: var(--ink3); }
+.keys td { color: var(--ink2); }
+kbd { display: inline-block; font: 600 13px/1.5 var(--sans); min-width: 26px; text-align: center; white-space: nowrap; border: 1px solid var(--line); border-bottom-width: 2px;
+  border-radius: 6px; background: var(--card); padding: 1px 7px; color: var(--ink); }
+.qa { border: 1px solid var(--line); border-radius: 12px; background: var(--card); margin: 0 0 10px; padding: 0 16px; }
+.qa summary { cursor: pointer; font-weight: 700; padding: 12px 0; }
+.qa p { color: var(--ink2); }
+footer { border-top: 1px solid var(--line); color: var(--ink3); font-size: 14px; }
+footer .in { max-width: 1100px; margin: 0 auto; padding: 20px 20px 36px; display: flex; flex-wrap: wrap; gap: 8px 18px; }
+footer a { color: var(--ink2); }
+footer .note { flex: 1 0 100%; margin: 2px 0 0; }
+
+@media (max-width: 999px) { section { max-width: none; } }
+@media (min-width: 1000px) {
+  main { display: grid; grid-template-columns: 250px minmax(0, 1fr); column-gap: 56px; align-items: start; }
+  .hero { grid-column: 1 / -1; margin-bottom: 32px; }
+  .toc { position: sticky; top: 84px; margin: 0; padding: 0; max-height: calc(100vh - 104px); max-height: calc(100dvh - 104px); overflow: auto; background: none; border: 0; border-radius: 0; font-size: 15px; }
+  .toc ol { columns: 1; }
+  .toc ul a { font-size: 14px; }
+  section:first-child { margin-top: 0; padding-top: 0; border-top: 0; }
+}
+@media (max-width: 999px) { .to-toc { display: block; } }
+@media (max-width: 600px) {
+  .top { gap: 10px; padding: 9px 14px; }
+  .brand img { height: 30px; }
+  .to-toc { display: none; }
+  .btn { padding: 9px 12px; font-size: 14px; }
+  /* the language list hangs from the bar, at the screen's edge: its button stands too far left for a list of this width */
+  .langs { position: static; }
+  .langs nav { right: 14px; }
+  main { padding: 26px 16px 56px; }
+  h1 { font-size: 31px; }
+  .lead { font-size: 17px; }
+  .toc ol { columns: 1; }
+  .toc a { padding: 7px 0; }
+  section { margin-top: 36px; padding-top: 30px; }
+  h2 { font-size: 24px; }
+  dl > div { grid-template-columns: minmax(0, 1fr); }
+  .keys th { width: 40%; }
+}
+@media (max-width: 360px) {   /* the bar whole on one row in Russian and Ukrainian too */
+  .top { gap: 6px; }
+  .langs summary { padding: 8px 6px; }
+  html:lang(id) .langs { min-width: 0; }
+  html:lang(id) .langs summary { white-space: normal; line-height: 1.2; }   /* ("Bahasa Indonesia" in two rows) */
+  .btn { padding: 8px; font-size: 12.5px; }
+}
+@media print { .top, .toc, footer { display: none; } }

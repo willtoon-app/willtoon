@@ -1,0 +1,132 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Marked lines (web/marks.js): the tick at the start of every line row, the comment box under a ticked line, the page
+   tick and the page comment, the two top-bar buttons (my AI agent / this app) and the panel (a drawer at the right; a
+   sheet from the bottom on phones). Colours and sizes from style.css; sizes that depend on a line are set through the CSSOM. */
+
+/* ---- the tick cell: a first column of the lines table (lines.css .ln-grid) */
+#mg-units.mk-on .ln-grid { grid-template-columns: 30px 34px minmax(0, 1fr) minmax(0, 1.15fr) 104px; }
+.ln-mk { display: inline-grid; place-items: center; width: 30px; min-height: 28px; }
+.ln-mk input, .mk-all input { width: 18px; height: 18px; margin: 0; accent-color: var(--accent-fill); cursor: pointer; }
+.ln-mk input:focus-visible, .mk-all input:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+#mg-units.mk-on .ln-ctl { margin-left: 88px; }
+.mk-all { display: flex; width: fit-content; align-items: center; gap: 8px; min-height: 28px; margin: 6px 16px 0; font-size: 13px; font-weight: 600; color: var(--ink2); cursor: pointer; }
+
+/* ---- under a line: the comment box (waiting) or the record (finished) */
+.ln-mkbox { margin: 8px 0 0 88px; }
+.ln-mkbox:empty { display: none; }
+.mk-note { display: grid; gap: 4px; padding: 10px 12px; border: 1px solid var(--accent-line); border-radius: 10px; background: var(--accent-faint); }
+.mk-note label { font-size: 12px; font-weight: 700; color: var(--ink2); }
+.mk-note textarea { width: 100%; min-height: 44px; resize: vertical; font: inherit; font-size: 14px; }
+@media (pointer: coarse) { .mk-note textarea { field-sizing: content; min-height: 68px; max-height: 12em; } }   /* (its example whole in a phone's bigger letters) */
+.mk-note .hint { font-size: 12px; color: var(--ink3); }
+.mk-page-note { margin: 8px 16px; }
+.mk-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mk-chip { display: inline-flex; align-items: center; gap: 6px; max-width: 100%; padding: 3px 10px; border-radius: 12px; font-size: 12px; font-weight: 600;
+  background: var(--paper2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink3); }
+.mk-chip::before { content: ""; flex: none; width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+.mk-chip.fin { background: var(--ok-soft); color: var(--ok); box-shadow: none; }
+.mk-chip.ans { background: var(--warn-soft); color: var(--warn); box-shadow: none; }
+.mk-rec { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); font-size: 13px; color: var(--ink2); }
+.mk-rec .mk-lab { margin-right: 6px; font-weight: 700; color: var(--ink3); }
+.mk-rec .mk-txt { white-space: pre-wrap; overflow-wrap: anywhere; color: var(--ink); }
+.mk-acts { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.mk-acts button.down { background: var(--accent-soft); }
+
+/* ---- hold to see the original: the original's piece over the translated page, in the line's place */
+.mk-peek { position: absolute; z-index: 3; overflow: hidden; border-radius: 6px; box-shadow: 0 0 0 3px var(--accent), 0 6px 24px rgba(22, 22, 26, .35); pointer-events: none; }
+.mk-peek-card { position: fixed; z-index: 60; width: 240px; max-width: calc(100vw - 16px); display: grid; gap: 6px; justify-items: start; padding: 10px; border: 1px solid var(--line); border-radius: 10px;
+  background: var(--card); box-shadow: 0 8px 28px rgba(22, 22, 26, .3); pointer-events: none; font-size: 12px; }
+.mk-peek-card .mk-lab { font-weight: 700; color: var(--ink3); }
+.mk-peek-card .mk-crop { width: 100%; }
+.mk-peek img { position: absolute; max-width: none; }
+
+/* ---- the top bar: my AI agent / this app */
+/* (in the lines column's foot it may be narrower than its words: the buttons go under each other, then their words wrap) */
+#mk-top { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; max-width: 100%; }
+#mk-top[hidden] { display: none; }
+#mk-top button { display: inline-flex; align-items: center; gap: 6px; min-width: 0; max-width: 100%; white-space: normal; overflow-wrap: anywhere; text-align: start; }
+.mk-ico { position: relative; display: inline-grid; place-items: center; margin-right: 10px; font-size: 16px; line-height: 1; }
+.mk-badge { position: absolute; top: -9px; left: 12px; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 700; line-height: 18px;
+  text-align: center; background: var(--accent-fill); color: #fff; }
+.mk-badge.ok { background: var(--ok); }
+.mk-dot { flex: none; width: 8px; height: 8px; border-radius: 50%; background: var(--ink3); }
+.mk-dot.on { background: var(--ok); }
+#mk-agent.off { opacity: .6; }
+#mk-agent.off:hover, #mk-agent.off:focus-visible { opacity: 1; }
+
+/* ---- the panel */
+.mk-scrim { position: fixed; inset: 0; z-index: 44; background: transparent; }
+.mk-pop { position: fixed; top: var(--top-h, 64px); right: 0; bottom: 0; z-index: 45; width: 460px; max-width: 100vw; display: flex; flex-direction: column;
+  background: var(--card); border-left: 1px solid var(--line); box-shadow: -8px 0 24px rgba(22, 22, 26, .12); }
+.mk-pop[hidden], .mk-scrim[hidden], .mk-dlg[hidden] { display: none; }
+.mk-pop-head { flex: none; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line); }
+.mk-pop-head b { font-family: var(--head); font-size: 19px; font-weight: 600; }
+.mk-pop-body { flex: 1 1 auto; overflow: auto; padding: 12px 16px 24px; overscroll-behavior: contain; display: grid; gap: 14px; align-content: start; }
+.mk-conn { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-size: 13px; color: var(--ink2); }
+.mk-pages { margin: 0; padding: 0; list-style: none; display: grid; gap: 4px; font-size: 14px; }
+.mk-pages li { display: flex; align-items: center; gap: 10px; }
+.mk-pages li span { color: var(--ink2); }
+.mk-pages li button { margin-left: auto; }
+.mk-copy { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--paper); }
+.mk-copy code { display: block; padding: 8px 10px; border-radius: 8px; background: var(--paper2); font-size: 12px; white-space: pre-wrap; overflow-wrap: anywhere; user-select: all; }
+.mk-copy .hint, .mk-off { font-size: 12px; color: var(--ink3); }
+.mk-sec > h4 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-size: 13px; font-weight: 700; color: var(--ink2); }
+.mk-sec > h4 button { margin-left: auto; }
+.mk-empty { font-size: 13px; color: var(--ink3); }
+.mk-item { display: grid; gap: 6px; padding: 10px 0; border-top: 1px solid var(--line); font-size: 13px; color: var(--ink2); }
+.mk-item:first-of-type { border-top: 0; }
+.mk-item.mk-rec { padding: 10px 12px; border: 1px solid var(--line); }
+.mk-item.mk-rec + .mk-item.mk-rec { margin-top: 8px; }
+.mk-where { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; font-weight: 700; color: var(--ink); }
+.mk-where button { margin-left: auto; }
+.mk-pair { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.mk-pair figure { margin: 0; display: grid; gap: 4px; }
+.mk-pair figcaption { font-size: 11px; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--ink3); }
+.mk-crop { position: relative; overflow: hidden; width: 100%; max-height: 220px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper2); }
+.mk-crop img { position: absolute; max-width: none; }
+.mk-lines { color: var(--ink); overflow-wrap: anywhere; }
+.mk-item.kept { opacity: .75; }
+.mk-foot { text-align: right; }
+
+/* ---- "Redo with this app": a small box that asks first */
+.mk-dlg { position: fixed; inset: 0; z-index: 52; display: grid; place-items: start center; padding: 12vh 16px 16px; background: var(--scrim, rgba(22, 22, 26, .45)); overflow: auto; }
+.mk-dlg-box { width: min(440px, 100%); display: grid; gap: 10px; padding: 18px; border-radius: 14px; background: var(--card); box-shadow: 0 12px 40px rgba(22, 22, 26, .3); font-size: 14px; }
+.mk-dlg-box h3 { margin: 0; font-family: var(--head); font-size: 19px; }
+.mk-dlg-box p { margin: 0; color: var(--ink2); }
+.mk-callout { padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 13px; }
+
+/* ---- a row a jump lands on */
+#mg-units .mg-unit.mk-flash { animation: mk-flash 1.6s ease-out 1; }
+@keyframes mk-flash { 0%, 40% { background: var(--accent-soft); } 100% { background: var(--card); } }
+@media (prefers-reduced-motion: reduce) { #mg-units .mg-unit.mk-flash { animation: none; box-shadow: inset 4px 0 0 var(--accent); } }
+
+/* ---- a finger: 40 px to tap (phones: 44 px, below) */
+@media (pointer: coarse) {
+  /* (on the number's height; wider than its column by the row's empty left edge, so it ends before the number's area) */
+  .ln-mk { width: 40px; min-height: 40px; align-self: start; margin: -7px 0 -7px -10px; padding-left: 10px; justify-items: start; }
+  .ln-mk input, .mk-all input { width: 20px; height: 20px; }
+  .mk-all, .mk-acts button, #mk-top button { min-height: 40px; }
+}
+
+/* ---- narrow table (lines.css switches to two rows there): the tick spans both rows at the left */
+@media (max-width: 720px) {
+  #mg-units.mk-on .ln-grid { grid-template-columns: 30px 28px 1fr auto; grid-template-areas: "m n s c" "m n t t"; }
+  #mg-units.mk-on .ln-grid .ln-mk { grid-area: m; }
+  #mg-units.mk-on .ln-ctl, .ln-mkbox { margin-left: 0; }
+}
+/* (a low window too, as web/reader.css: with their words the two take three rows of it) */
+@media (max-width: 760px), (max-height: 559.98px) {
+  #mk-top .mk-lbl { display: none; }
+  .mk-ico { margin-right: 12px; }
+}
+@media (max-width: 520px) {
+  .ln-mk { width: 44px; min-height: 44px; align-self: start; margin: -9px 0 -9px -14px; padding-left: 14px; justify-items: start; }
+  .ln-mk input, .mk-all input { width: 22px; height: 22px; }
+  .mk-all { min-height: 44px; }
+  .mk-acts button, .mk-where button, .mk-pages li button, .mk-sec > h4 button, .mk-conn button { min-height: 44px; }
+  #mk-top button { min-width: 44px; min-height: 44px; justify-content: center; }
+  .mk-pop { top: auto; left: 0; width: auto; height: 78vh; height: 78dvh; z-index: 50; border-left: 0; border-top: 1px solid var(--line); border-radius: 20px 20px 0 0;
+    padding-bottom: env(safe-area-inset-bottom); }
+  .mk-scrim { z-index: 49; background: var(--scrim, rgba(22, 22, 26, .45)); }
+  .mk-dlg { padding-top: 6vh; }
+}

@@ -1,0 +1,91 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The frame editor over the page pictures (web/frames.js). Positions come from script through the CSSOM (el.style): the
+   site's Content-Security-Policy allows no style="…" attribute. Uses the page's colours (style.css :root). */
+/* a found frame: accent; a hand frame: green */
+.fr-box { position: absolute; border: 2px solid var(--accent); background: rgba(194, 56, 31, .06); border-radius: 3px; cursor: move;
+  pointer-events: auto; -webkit-user-select: none; user-select: none; }
+.fr-box.sel { touch-action: none; }   /* (the chosen one moves with a finger; any other lets it scroll the page) */
+.fr-box.hand { border-color: var(--ok); background: rgba(31, 122, 77, .08); }
+.fr-box.sel { box-shadow: 0 0 0 1px #fff, 0 0 0 4px var(--accent); z-index: 3; }
+.fr-box.hand.sel { box-shadow: 0 0 0 1px #fff, 0 0 0 4px var(--ok); }
+.fr-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* the eight handles */
+.fr-h { position: absolute; width: 10px; height: 10px; background: #fff; border: 2px solid var(--accent); border-radius: 50%; }
+.fr-box.hand .fr-h { border-color: var(--ok); }
+.fr-h[data-h="nw"] { left: -6px; top: -6px; cursor: nwse-resize; }
+.fr-h[data-h="n"] { left: calc(50% - 5px); top: -6px; cursor: ns-resize; }
+.fr-h[data-h="ne"] { right: -6px; top: -6px; cursor: nesw-resize; }
+.fr-h[data-h="e"] { right: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+.fr-h[data-h="se"] { right: -6px; bottom: -6px; cursor: nwse-resize; }
+.fr-h[data-h="s"] { left: calc(50% - 5px); bottom: -6px; cursor: ns-resize; }
+.fr-h[data-h="sw"] { left: -6px; bottom: -6px; cursor: nesw-resize; }
+.fr-h[data-h="w"] { left: -6px; top: calc(50% - 5px); cursor: ew-resize; }
+/* the middle handles of the top and bottom edge are bars, as the edge they move */
+.fr-h[data-h="n"], .fr-h[data-h="s"] { width: 24px; left: calc(50% - 12px); border-radius: 6px; }
+.fr-h[data-h="e"], .fr-h[data-h="w"] { height: 24px; top: calc(50% - 12px); border-radius: 6px; }
+/* the handles show on the chosen frame only */
+.fr-box:not(.sel) .fr-h { display: none; }
+/* a line being lettered: its frame is shown, not moved */
+.fr-box.sent { border-style: dashed; cursor: default; }
+
+/* ---- ✎ Edit mode: the translated page's own boxes are the text boxes (web/frames.js frAdopt): the line's button, moved by a drag ---- */
+.rd-editing .mg-box.mv { cursor: move; z-index: 3; }
+.rd-editing .mg-box.mv:hover, .rd-editing .mg-box.mv:focus-visible, .rd-editing .mg-box.mv.sel { z-index: 4; }
+.rd-editing .mg-box.mv.sent { cursor: default; }
+.mg-box.mv.rd-sel { border-color: var(--accent); }
+.mg-box.mv.hand, .mg-box.mv.hand.rd-sel { border-color: var(--ok); }
+.mg-box.mv.hand > span { background: var(--ok); }
+/* the boxes fit their letters closely: a text box's handles and its ↺ stand outside its frame, nothing of the letters is
+   covered (its number too: web/frames.js frNums); a short side has the corner handles only */
+.fr-u .fr-h[data-h="nw"], .fr-u .fr-h[data-h="w"], .fr-u .fr-h[data-h="sw"] { left: -13px; }
+.fr-u .fr-h[data-h="ne"], .fr-u .fr-h[data-h="e"], .fr-u .fr-h[data-h="se"] { right: -13px; }
+.fr-u .fr-h[data-h="nw"], .fr-u .fr-h[data-h="n"], .fr-u .fr-h[data-h="ne"] { top: -13px; }
+.fr-u .fr-h[data-h="sw"], .fr-u .fr-h[data-h="s"], .fr-u .fr-h[data-h="se"] { bottom: -13px; }
+.fr-u.thin-w .fr-h[data-h="n"], .fr-u.thin-w .fr-h[data-h="s"], .fr-u.thin-h .fr-h[data-h="e"], .fr-u.thin-h .fr-h[data-h="w"] { display: none; }
+.fr-u > .fr-auto { top: auto; bottom: 100%; right: 12px; margin-bottom: 4px; }
+.fr-u.at-top > .fr-auto { bottom: auto; top: 100%; margin: 4px 0 0; }
+/* a moved or resized text until the page comes back lettered: its letters in its box, the erased page in their old place
+   (web/frames.js frShow), straight on the picture, under every box; its frame dashed (nothing of it is on the page yet) */
+.mv-show { position: absolute; inset: 0; pointer-events: none; }
+.mv-show > * { position: absolute; display: block; }
+.mv-show > .mv-new { object-fit: contain; }
+/* (over a ground the letters are hard to read on: web/frames.js frRim) */
+.mv-show > .mv-new.rim-l { filter: drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff) drop-shadow(0 0 1px #fff); }
+.mv-show > .mv-new.rim-d { filter: drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000) drop-shadow(0 0 1px #000); }
+.mv-show > i.mv-old { background: rgba(255, 255, 255, .82); }
+.rd-editing .mg-box.mv.wait { border-style: dashed; }
+/* the original beside it: dotted frames, where the letters were read; the text boxes are the translated page's alone */
+.rd-editing .mg-orig .mg-box:not(.keep) { border-style: dotted; }
+.rd-editing .mg-orig .mg-box.rd-sel { border-color: var(--ink); background: rgba(22, 22, 26, .06); }
+/* while a text is dragged its frame lifts */
+.fr-box.drag { box-shadow: 0 6px 22px rgba(22, 22, 26, .35); z-index: 5; }
+.rd-editing .mg-box.mv.drag { z-index: 5; }
+@media (pointer: coarse) {   /* a finger needs bigger handles */
+  .fr-h { width: 18px; height: 18px; }
+  .fr-h[data-h="nw"], .fr-h[data-h="sw"], .fr-h[data-h="w"] { left: -10px; }
+  .fr-h[data-h="ne"], .fr-h[data-h="se"], .fr-h[data-h="e"] { right: -10px; }
+  .fr-h[data-h="nw"], .fr-h[data-h="n"], .fr-h[data-h="ne"] { top: -10px; }
+  .fr-h[data-h="sw"], .fr-h[data-h="s"], .fr-h[data-h="se"] { bottom: -10px; }
+  .fr-h[data-h="n"], .fr-h[data-h="s"] { width: 32px; left: calc(50% - 16px); }
+  .fr-h[data-h="e"], .fr-h[data-h="w"] { height: 32px; top: calc(50% - 16px); }
+  .fr-u .fr-h[data-h="nw"], .fr-u .fr-h[data-h="w"], .fr-u .fr-h[data-h="sw"] { left: -21px; }
+  .fr-u .fr-h[data-h="ne"], .fr-u .fr-h[data-h="e"], .fr-u .fr-h[data-h="se"] { right: -21px; }
+  .fr-u .fr-h[data-h="nw"], .fr-u .fr-h[data-h="n"], .fr-u .fr-h[data-h="ne"] { top: -21px; }
+  .fr-u .fr-h[data-h="sw"], .fr-u .fr-h[data-h="s"], .fr-u .fr-h[data-h="se"] { bottom: -21px; }
+  .fr-u > .fr-auto { right: 20px; }
+}
+/* the ↺ button on a hand frame */
+.fr-auto { position: absolute; top: 6px; right: 6px; padding: 0 8px; min-height: 0; font-size: 12px; line-height: 20px;
+  border: none; border-radius: 999px; background: var(--ok); color: #fff; }
+.fr-auto:hover { background: #17603c; border: none; }
+/* the chosen frame's line in the line list */
+#mg-units .mg-unit.fr-sel { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+/* a 24 px hit area round the small handle dot (WCAG 2.5.8) */
+.fr-h::before { content: ""; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; }
+@media (pointer: coarse) {   /* (a finger's; on a short side less of it inside the box: the handles across it keep theirs, and the text can be taken hold of) */
+  .fr-u .fr-h::before { width: 40px; height: 40px; margin: -20px 0 0 -20px; }
+  .fr-u.thin-h .fr-h:is([data-h="nw"], [data-h="n"], [data-h="ne"])::before { height: 32px; }
+  .fr-u.thin-h .fr-h:is([data-h="sw"], [data-h="s"], [data-h="se"])::before { height: 32px; margin-top: -12px; }
+  .fr-u.thin-w .fr-h:is([data-h="nw"], [data-h="w"], [data-h="sw"])::before { width: 32px; }
+  .fr-u.thin-w .fr-h:is([data-h="ne"], [data-h="e"], [data-h="se"])::before { width: 32px; margin-left: -12px; }
+}

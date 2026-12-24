@@ -1,0 +1,26 @@
+Willtoon
+Copyright (C) 2026 the Willtoon authors
+SPDX-License-Identifier: AGPL-3.0-only
+
+The code of this repository is free software: you can redistribute it and/or modify it under the terms of the GNU
+Affero General Public License as published by the Free Software Foundation, version 3 of the License only
+(AGPL-3.0-only). It is distributed in the hope that it will be useful, but WITHOUT ANY WARRANTY; without even the
+implied warranty of MERCHANTABILITY or FITNESS FOR A PARTICULAR PURPOSE. See the GNU Affero General Public License for
+more details. Its full text is the file LICENSE.
+
+What this covers: the code of this repository (transapp/, web/, mcp/, tools/, tests/ and the scripts at its
+top level), except the parts named in THIRD_PARTY.md, "Code from other projects", which keep their own licence.
+
+What it does not cover, each under its own licence (THIRD_PARTY.md):
+- the models, fonts and programs that tools/install.py (install.sh, install.bat) fetch; they are not in this repository;
+- the fonts shipped in fonts/ (SIL Open Font License 1.1; texts in fonts/licences/);
+- the fonts of the page in web/uifonts/ (SIL Open Font License 1.1; texts beside the files: web/uifonts/OFL-*);
+- the comic pages of the README's pictures (docs/img/): our own work, all rights reserved; they are not under AGPL-3.0
+  and are included only as pictures of this app, their record in docs/img/meta.json (THIRD_PARTY.md);
+- the pictures in web/why/ (the "Why Willtoon?" window): pages of our own comic, all rights reserved; they are not
+  under AGPL-3.0 and are included only as pictures of this app (THIRD_PARTY.md);
+- the comic page in the pictures of the How to use page (web/howto/img/): other people's work, in the public domain
+  (THIRD_PARTY.md);
+- the Python and npm packages the app and its tests install.
+
+Contributions: there is no contributor agreement. A contribution is taken under the same licence, AGPL-3.0-only.

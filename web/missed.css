@@ -1,0 +1,140 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Missed text (web/missed.js): the "+ Text box" button, the card, the project head's line about the leftover spots, the
+   dashed boxes over them, the spot shown (its outline and flash) and its card. Positions come from script through the CSSOM (el.style): the site's Content-Security-Policy allows no
+   style="…" attribute. Uses the page's colours (style.css :root). */
+
+/* ---------------------------------------------------------------- the edit bar */
+.ms-ctl { display: inline-flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ms-hint { color: var(--ink3); font-size: 13px; margin: 0 0 8px; }
+.ms-hint[hidden] { display: none; }
+.ed > .ms-hint { pointer-events: none; }   /* (it lies over the page: a box may begin under it) */
+/* a phone: the hint stands under the view switch (web/reader.css .ed-tr), with 🔍 Find open too */
+html.ed-phone .ed > .ms-hint:not([hidden]) { top: calc(52px + 58px + 5px + 44px + 6px); }
+html.ed-phone .ed:has(> .fd:not([hidden])) > .ms-hint:not([hidden]) { top: calc(52px + max(58px, var(--fd-bar-h, 58px)) + 5px + 44px + 6px); }
+
+/* the head line under the project's state: "{n} spots may still be in <language> · Show the first" (a quiet line) */
+.ms-head { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 6px; margin: 4px 0 0; font-size: 14px; color: var(--ink2); }
+.ms-head .ico { color: var(--warn, #8a5a00); flex: none; }
+.ms-head .ms-dot { color: var(--ink3); }
+.ms-head .ms-show { font: inherit; font-weight: 600; }
+.ms-head .ms-show:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* the page's chip beside its page number: "{n} spots on this page · Show" ("{n} spots · Show" on a phone) */
+.ms-chip { display: inline-flex; align-items: center; gap: 6px; padding: 3px 6px 3px 10px; border-radius: 999px;
+  font-size: 13.5px; color: var(--ink2); background: rgba(184, 134, 11, .10); border: 1px solid rgba(184, 134, 11, .45); }
+.ms-chip .ico { color: var(--warn, #8a5a00); flex: none; width: 16px; height: 16px; }
+.ms-chip .ms-dot { color: var(--ink3); }
+.ms-chip .ms-show { font: inherit; font-weight: 600; padding: 2px 6px; }
+.ms-chip .ms-show:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ms-chip-short { display: none; }
+/* "Not counted again." and its Undo, in the page's toast (web/app.js #toast) */
+#toast div.ms-undo { display: flex; align-items: center; gap: 14px; width: max-content; max-width: min(560px, 88vw); box-sizing: border-box; }
+.ms-undo-btn { font: inherit; font-weight: 700; color: inherit; background: none; border: 0; padding: 4px 2px;
+  text-decoration: underline; text-underline-offset: 3px; cursor: pointer; }
+.ms-undo-btn:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+/* ---------------------------------------------------------------- the drag rectangle */
+/* the picture's wrapper is the positioning box; the rectangle maps the page's pixels to it through the CSSOM */
+.ms-rect { position: absolute; z-index: 4; pointer-events: none; border: 2px dashed var(--accent);
+  background: rgba(194, 56, 31, .10); border-radius: 2px; }
+/* while a box is being dragged the picture shows the crosshair, so it is clear the drag makes a box */
+#mg-stage.ms-adding .mg-imgwrap, #mg-stage.ms-adding .mg-imgwrap * { cursor: crosshair; }
+/* and there one finger draws it: the browser does not scroll with that drag (at any other time it does); two fingers scroll and zoom */
+#mg-stage.ms-adding .mg-imgwrap, #mg-stage.ms-adding .mg-imgwrap * { touch-action: pinch-zoom; }
+
+/* a box sent to the hosted GPU job and not lettered yet (web/missed.js msSentDraw): where it goes, taking no pointer */
+.ms-sent { position: absolute; pointer-events: none; border: 2px dashed var(--accent); background: rgba(194, 56, 31, .06);
+  border-radius: 2px; }
+
+/* ---------------------------------------------------------------- the dashed boxes over the leftover spots */
+/* the layer takes no pointer, only its flags do (as the frame layer: a finger beside a flag scrolls the page) */
+.ms-flags { position: absolute; inset: 1px; z-index: 3; pointer-events: none; line-height: 1; }
+.ms-flag { position: absolute; pointer-events: auto; margin: 0; padding: 0; cursor: pointer;
+  border: 2px dashed var(--warn, #b8860b); background: rgba(184, 134, 11, .10); border-radius: 3px;
+  -webkit-user-select: none; user-select: none; }
+.ms-flag:hover, .ms-flag:focus-visible { background: rgba(184, 134, 11, .22); outline: 3px solid var(--warn, #b8860b); outline-offset: 1px; }
+/* the spot shown (Show the first, a click, ‹ ›): a steady outline while it is chosen, a flash of 1.5 s when it is shown */
+.ms-flag.ms-cur { border-style: solid; background: rgba(184, 134, 11, .16); outline: 3px solid var(--warn, #b8860b); outline-offset: 2px; }
+.ms-flag.ms-pulse { animation: ms-pulse 1.5s ease-out 1 both; }
+@keyframes ms-pulse {
+  0%, 33%, 66% { box-shadow: 0 0 0 0 rgba(184, 134, 11, .75); outline-color: var(--accent, #c2381f); }
+  16%, 50%, 83% { box-shadow: 0 0 0 10px rgba(184, 134, 11, 0); outline-color: var(--warn, #b8860b); }
+  100% { box-shadow: none; outline-color: var(--warn, #b8860b); }
+}
+
+/* ---------------------------------------------------------------- the card */
+/* a column under the page's status bar: never over the picture's controls, and on a phone a sheet above the tab bar */
+.ms-card { display: flex; flex-direction: column; gap: 8px; margin: 10px 0; padding: 12px 14px; width: 100%; box-sizing: border-box;
+  background: var(--card, #fff); border: 1px solid var(--line, #ddd8cf); border-radius: 12px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, .10); max-width: 560px; }
+.ms-card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.ms-card-head > b { font-family: var(--head, inherit); font-size: 17px; }
+.ms-x { flex: none; }
+.ms-card-box { font-size: 12.5px; color: var(--ink3); }
+.ms-f { display: flex; flex-direction: column; gap: 4px; }
+.ms-f > span { font-size: 13px; color: var(--ink2); font-weight: 600; }
+.ms-card textarea { width: 100%; box-sizing: border-box; resize: vertical; padding: 6px 9px; font: inherit; font-size: 14px;
+  line-height: 1.4; color: var(--ink); background: var(--paper, #fff); border: 1px solid var(--ln-field, #ccc);
+  border-radius: 8px; }
+.ms-card textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.ms-card .ms-sfx { gap: 8px; }
+.ms-card-btns { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.ms-card-note { flex: none; min-height: 1.2em; font-size: 13px; color: var(--ink3); }   /* (a full card scrolls, its longer note is not squeezed) */
+.ms-card-note:empty { min-height: 0; }
+/* a low window and a phone have no room for the whole card, less with a screen keyboard: its note stands under its head */
+@media (max-height: 559.98px) { .ms-card-head { order: -2; } .ms-card-note { order: -1; } }
+html.ed-phone .ms-card-head { order: -2; }
+html.ed-phone .ms-card-note { order: -1; }
+/* the spot's card: what was read (in the source's own script), what it looks like, Fix it / Not a miss, 1 of N ‹ › */
+.ms-card-head > b:focus { outline: none; }
+.ms-card-head > b:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ms-found { font-size: 18px; line-height: 1.4; color: var(--ink); overflow-wrap: anywhere; }
+.ms-kind { font-size: 13px; color: var(--ink3); }
+.ms-step { display: flex; align-items: center; gap: 6px; font-size: 13.5px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.ms-step .ms-ic { min-width: 32px; justify-content: center; font-size: 17px; line-height: 1; }
+/* on a desk the spot's card (and the fix it opens) stands beside the page, as the line card does (reader.css .rd-card) */
+.rd-body > .ms-card { flex: 0 0 340px; max-width: 340px; margin: 0; position: sticky; top: calc(var(--top-h, 64px) + 12px); }
+
+/* a finger: 40 px to tap (phones: 44 px, below) */
+@media (pointer: coarse) {
+  .ms-card-btns button, .ms-card .ms-x, .ms-step .ms-ic, .ms-head .ms-show, .ms-chip .ms-show, .ms-undo-btn { min-height: 40px; }
+  .ms-card .ms-x, .ms-step .ms-ic { min-width: 40px; }
+}
+
+/* ---------------------------------------------------------------- phones: 320 px, 44 px targets, no cuts */
+@media (max-width: 520px) {
+  /* the card as a sheet above the tab bar, so the fields are never behind the keyboard or off the screen */
+  /* (the card is the surface being worked on: nothing of the page lies over it) */
+  .ms-card { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); z-index: 47; margin: 0;
+    max-width: none; max-height: min(60vh, 420px); overflow: auto; border-radius: 16px 16px 0 0;
+    padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .22); }
+  /* every control a thumb taps takes 44 px (the sweep's rule); the fields stay one line taller than that */
+  .ms-card-btns button, .ms-card .ms-x, .ms-step .ms-ic { min-height: 44px; }
+  .ms-step .ms-ic { min-width: 44px; }
+  .ms-card-btns button { flex: 1 1 auto; justify-content: center; }
+  .ms-card .ms-x { min-width: 44px; justify-content: center; }
+  .ms-card textarea { min-height: 56px; font-size: 16px; }   /* 16 px: iOS does not zoom the page for a field */
+  /* "+ Text box" and the hint */
+  #ms-add { min-height: 44px; }
+  /* the flags stay usable with a thumb: a small leftover box is grown to a tap target, never shrunk */
+  .ms-flag { min-width: 24px; min-height: 24px; }
+  /* the head line's Show is a thumb's target too; the spot's card is the sheet above (the .ms-card rule) */
+  .ms-head .ms-show { min-height: 44px; }
+  /* the chip: its short words, beside the page number (the first row of the bar, reader.css orders the rest after) */
+  #mg-viewer .mg-bar .ms-chip { order: 1; }
+  .ms-chip-long { display: none; }
+  .ms-chip-short { display: inline; }
+  .ms-chip .ms-show, .ms-undo-btn { min-height: 44px; }
+  /* while a spot's sheet is open, the toasts stand at the top, so "Not counted again. Undo" never covers its ‹ › */
+  body:has(#ms-card.ms-spot) #toast { bottom: auto; top: calc(var(--top-h, 64px) + 12px); }
+  .rd-body > .ms-card { flex: none; max-width: none; position: fixed; top: auto; }
+}
+
+/* a finger needs a slightly wider dashed line to see it */
+@media (pointer: coarse) { .ms-flag { border-width: 3px; } }
+
+/* reduced motion: no flash; the spot shown has a steady thick outline instead */
+@media (prefers-reduced-motion: reduce) {
+  .ms-card, .ms-flags, .ms-flag { transition: none !important; animation: none !important; }
+  .ms-flag.ms-cur { outline-width: 5px; }
+}

@@ -1,0 +1,529 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The project screen as a reader (web/reader.js): the bar with the page actions menu, page turning, the view switch,
+   the Reader mode and ✎ Edit mode buttons under the page; ✎ Edit mode's window with the text boxes as buttons and the
+   line card (a bottom sheet on a phone). Loaded after style.css. */
+
+/* form borders and the switch's off track: at least 3 : 1 against the paper and the card (the dark look's value: style.css) */
+:root { --rd-field: #8a867e; }
+/* the sticky top bar never covers the item that has the keyboard focus */
+html { scroll-padding-top: calc(var(--top-h, 64px) + 12px); }
+html.rd-sheet { scroll-padding-bottom: calc(56vh + 64px); }
+
+/* ---- the project's bar ---- */
+#mg-viewer .mg-head { align-items: center; }
+#mg-viewer .mg-head-l b#mg-title-view { font-family: var(--head); font-size: 20px; font-weight: 700; }
+#mg-viewer .mg-head-r { gap: 10px; }
+#mg-viewer .mg-bar { gap: 12px; }
+.rd-turn { display: inline-flex; align-items: center; gap: 4px; }
+.rd-turn button { min-height: 36px; }
+/* page turning and the page size: an icon beside the name */
+#mg-dir { gap: 7px; min-height: 36px; }
+#mg-viewer .mg-bar .ico { width: 18px; height: 18px; }
+#mg-dir.on .ico { transform: scaleX(-1); }   /* right to left: the arrow points left */
+.mg-fit button { flex-direction: row; gap: 6px; min-height: 30px; white-space: nowrap; }
+@media (max-width: 1000px) { #mg-fit { display: none; } }
+/* the bar keeps one row (web/reader.js rdBarFold): the names give way to the icons, the names stay for screen readers */
+#mg-viewer .mg-bar[data-fold] #mg-dir > span,
+#mg-viewer .mg-bar:is([data-fold="2"], [data-fold="3"]) #mg-fit button > span,
+#mg-viewer .mg-bar[data-fold="3"] .rd-turn button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+#mg-viewer .mg-bar[data-fold] #mg-dir { min-width: 40px; padding: 6px 10px; justify-content: center; }
+#mg-viewer .mg-bar:is([data-fold="2"], [data-fold="3"]) #mg-fit button { padding: 6px 9px; }
+#mg-viewer .mg-bar[data-fold="3"] .rd-turn button { min-width: 40px; padding: 6px 8px; justify-content: center; }
+
+/* ⋯ page and project actions */
+.rd-more-wrap { position: relative; }
+.rd-more { min-width: 40px; min-height: 36px; display: inline-grid; place-items: center; padding: 6px 10px; }
+.rd-more svg { width: 18px; height: 18px; fill: currentColor; }
+/* (its place and width: web/reader.js rdMenuPlace) */
+.rd-menu { position: fixed; left: 10px; top: 10px; z-index: 40; width: 270px; padding: 6px; overflow: auto; overscroll-behavior: contain; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh2); display: flex; flex-direction: column; }
+.rd-menu[hidden], .rd-menu [hidden] { display: none !important; }
+.rd-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
+.rd-menu hr + hr, .rd-menu hr:first-child, .rd-menu hr:last-child { display: none; }
+.rd-mi { display: flex; width: 100%; gap: 10px; align-items: center; border: 0; background: none; padding: 9px 10px; border-radius: 8px;
+  text-align: left; font-size: 15px; font-weight: 500; color: var(--ink); text-decoration: none; min-height: 40px; cursor: pointer; }
+.rd-mi:hover, .rd-mi:focus-visible { background: var(--paper2); }
+.rd-mi:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.rd-mi.danger { color: var(--accent); }
+.rd-mi:disabled { color: var(--ink3); cursor: not-allowed; }
+.rd-mi-type { margin-left: auto; font-size: 13px; font-weight: 400; color: var(--ink3); }
+
+/* ---- the page and the card beside it ---- */
+.rd-body { display: flex; gap: 24px; align-items: flex-start; }
+.rd-body > .rd-col { flex: 1; min-width: 0; }
+/* 📖 Reader mode: one big labelled button centred under the page (both pages in Side by side); a phone: the full width */
+.rd-read-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
+.rd-read-row[hidden] { display: none; }
+.rd-read { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 200px; min-height: 48px;
+  padding: 10px 28px; border-radius: 999px; font-size: 16px; font-weight: 700; white-space: nowrap; }
+.rd-read .ico { width: 20px; height: 20px; }
+.rd-read:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; }
+/* ✎ Edit mode beside it: the same red drawn as a line (an outline, no tick); the theme's own red, so the dark look
+   gets its lighter red */
+.rd-read.rd-edit { background: var(--card); color: var(--accent); border: 2px solid var(--accent); padding: 9px 27px; }
+.rd-read.rd-edit:hover { background: var(--accent-soft); color: var(--accent); }
+.rd-read.rd-edit:active { background: color-mix(in srgb, var(--accent) 20%, var(--card)); transform: translateY(1px); }
+/* the changes kept for later (Edit mode closed with "Keep for later"): one quiet line under the two buttons */
+.ed-kept { margin: 10px 0 0; text-align: center; font-size: 14px; color: var(--ink2); }
+.ed-kept[hidden] { display: none; }
+.ed-kept .link { font-weight: 700; }
+.rd-card { flex: 0 0 360px; max-width: 360px; position: sticky; top: calc(var(--top-h, 64px) + 12px); max-height: calc(100vh - var(--top-h, 64px) - 24px); max-height: calc(100dvh - var(--top-h, 64px) - 24px);
+  overflow: auto; background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh2); padding: 14px 16px 16px; }
+.rd-card[hidden] { display: none; }
+.rd-card-head { display: flex; align-items: center; gap: 4px; margin-bottom: 8px; }
+.rd-card-head h3 { flex: 1; margin: 0; font-family: var(--head); font-size: 18px; outline: none; }
+.rd-ic { width: 36px; height: 36px; padding: 0; display: inline-grid; place-items: center; }
+.rd-ic svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.rd-unit { display: flex; flex-direction: column; gap: 8px; }
+.rd-unit .mg-u-head { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 14px; }
+.rd-unit .mg-u-head b { display: none; }   /* (the card's title names the line) */
+.rd-unit .mg-u-src { background: var(--paper2); border-radius: 8px; padding: 8px 10px; font-size: 15px; line-height: 1.6; }
+.rd-unit .mg-u-tools { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.rd-lab { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); margin-top: 2px; }
+.rd-card textarea { width: 100%; min-height: 72px; resize: vertical; }
+.rd-card textarea, .rd-card select, .rd-card input[type="text"] { border-color: var(--rd-field); }
+.rd-card textarea:focus, .rd-card select:focus { outline: 3px solid var(--accent); outline-offset: 1px; }
+.rd-unit.skip textarea[data-tr] { opacity: .6; }
+
+/* ---- "Fit to screen" on a desk (web/reader.js rdFitRender / rdFitSize): the whole page in the window under the project's
+   bar. --rd-fit-h = the room from the stage's top to the window's bottom less the caption, --ar = the page's width / height;
+   the pages shrink further when the column is narrower (two pages side by side, or the card beside them) ---- */
+@media (min-width: 1001px) {
+  #mg-viewer.fit-page .mg-stage { display: flex; justify-content: center; align-items: flex-start; gap: 24px; }
+  #mg-viewer.fit-page .mg-fig { flex: 0 1 calc(var(--rd-fit-h, 80vh) * var(--ar, .7)); min-width: 0; }
+  #mg-viewer.fit-page .mg-imgwrap img { aspect-ratio: var(--ar, auto); }
+  #mg-viewer.fit-page .mg-wait { aspect-ratio: var(--ar, .7); }
+}
+/* the card open: the library column folds (wider screens have room for both) */
+@media (min-width: 1001px) and (max-width: 1599px) {
+  .mg-wrap:has(#mg-viewer.rd-carding:not([hidden])) { grid-template-columns: minmax(0, 1fr); }
+  .mg-wrap:has(#mg-viewer.rd-carding:not([hidden])) > .mg-side { display: none; }
+}
+/* the card stays whole in the window: no taller than the room under the bar (and than the window under the top bar) */
+@media (min-width: 521px) {
+  .rd-card { max-height: min(calc(100vh - var(--top-h, 64px) - 24px), max(var(--rd-room, 100vh), 320px));
+    max-height: min(calc(100dvh - var(--top-h, 64px) - 24px), max(var(--rd-room, 100dvh), 320px)); }
+}
+
+/* ---- ✎ Edit mode: the text boxes are buttons ---- */
+.rd-editing .mg-stage .mg-imgwrap img { cursor: default; }
+.rd-editing .mg-box { pointer-events: auto; cursor: pointer; }
+.rd-editing .mg-box:hover { background: rgba(194,56,31,.08); }
+/* (the boxes fit their letters closely: the number stands outside the corner, web/frames.js frNums gives it its place) */
+.rd-editing .mg-box span { min-width: 24px; height: 24px; top: -24px; left: -24px; padding: 0 6px; border-radius: 12px; font: 700 13px/24px var(--sans);
+  text-align: center; box-shadow: 0 0 0 2px #fff; }
+.rd-editing .mg-box:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* boxes of different lines can overlap: the one under the pointer or the focus comes on top */
+.rd-editing .mg-box:hover, .rd-editing .mg-box:focus-visible { z-index: 2; }
+/* the card's "correct the source" link: a 24 px target */
+#rd-card .mg-src-edit { min-height: 24px; display: inline-flex; align-items: center; }
+.mg-box.rd-sel { border-color: var(--accent); border-width: 3px; background: rgba(194,56,31,.10); box-shadow: 0 0 0 2px #fff; }
+.mg-box.rd-sel span { background: var(--ink); }
+/* back on the page after a jump (web/reader.js rdBack): the box flashes once */
+@keyframes rd-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px rgba(194,56,31,.28); } 100% { box-shadow: 0 0 0 2px #fff; } }
+.mg-box.rd-flash { animation: rd-flash 1.6s ease-out 1; }
+
+/* the polite line a row's number speaks (for screen readers only) */
+.rd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; margin: 0; }
+
+/* ---- phone: Side by side stacks; the card is a bottom sheet that leaves the chosen box in sight ---- */
+@media (max-width: 520px) {
+  /* all three views (Side by side = the two pages under each other), so one of them always shows as chosen */
+  #mg-view { display: flex; width: 100%; }
+  #mg-view button { flex: 1 1 0; min-width: 0; padding: 6px 8px; }
+  .mg-stage.v-side { grid-template-columns: minmax(0, 1fr); }
+  .rd-turn button, .rd-more, #mg-dir, #mg-view button { min-height: 44px; }
+  /* the page sooner in sight: the step times stay off the phone (the cover in the library has the total), Previous /
+     Next are their arrows (the names stay for screen readers) */
+  #mg-viewer .mg-times { display: none; }
+  .rd-turn button { min-width: 44px; justify-content: center; }
+  .rd-turn button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #mg-viewer .mg-bar { row-gap: 8px; margin: 10px 0 8px; }
+  #mg-viewer .mg-bar .rd-turn { order: 0; }
+  #mg-viewer .mg-bar #mg-dir { order: 2; }
+  #mg-viewer .mg-bar #mg-view { order: 3; }
+  /* the line card: a sheet over the page and above the tab bar, so the tabs stay in reach */
+  .rd-card { position: fixed; left: 0; right: 0; bottom: calc(64px + env(safe-area-inset-bottom)); top: auto; z-index: 45; max-width: none; max-height: 52vh; max-height: 52dvh;
+    border-radius: 20px 20px 0 0; padding: 8px 14px 14px; box-shadow: 0 -8px 30px rgba(0,0,0,.2); }
+  .rd-card::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--rd-field); margin: 0 auto 8px; }
+  .rd-ic { width: 44px; height: 44px; }
+  .rd-read-row { margin-top: 12px; }
+  .rd-read-row { flex-wrap: wrap; gap: 8px; }
+  .rd-read { flex: 1 1 0; min-width: min-content; padding: 10px 12px; white-space: normal; }
+  .rd-read.rd-edit { padding: 9px 11px; }
+  /* (a long one-word name, German Bearbeitungsmodus, is never broken: where it does not fit in half the row, each button has its own) */
+  .rd-read > span { min-width: min-content; overflow-wrap: break-word; }
+  html.rd-sheet body { padding-bottom: calc(56vh + 64px); }
+}
+
+/* ---- ✎ Edit mode (web/reader.js edOpen / edLayout): a full window over the app, in the theme's colours. The page comes
+   first: it gets Reader mode's size, and the lines take the width that is left. A desk (760 px wide or more and wider than
+   tall): ONE row on top (✎ · title · ‹ 7 / 24 › · page size · views · · · Apply · Undo · Redo · 🕘 | Close), the tools in
+   a 56 px rail at the left (+ Text box · Draw · Find · Lines, icon over word), the page area, the lines column at
+   the right (folded away when the page needs its room: .ed-folded). The sizes come from reader.js ED_SIZE / edLayout
+   through --ed-row (row 1), --ed-rail, --ed-col (the column, 0 folded), --ed-pw (a page's width), --ed-padx, --ed-gap.
+   A phone and any upright window (.ed-phone): two rows on top, one page fit to the width with an Original | Translated
+   switch, the lines as a sheet and the chosen line's card at the bottom. ---- */
+.ed[hidden] { display: none !important; }
+.ed { position: fixed; inset: 0; z-index: 40; background: var(--paper); color: var(--ink);
+  display: grid; grid-template-columns: var(--ed-rail, 56px) minmax(0, 1fr) var(--ed-col, 0px); grid-template-rows: var(--ed-row, 40px) minmax(0, 1fr); }
+.ed-body { display: contents; }
+.ed .ico { width: 18px; height: 18px; }
+.ed-sp { flex: 1 1 auto; min-width: 8px; }
+.ed-div { flex: none; width: 1px; align-self: stretch; margin: 8px 2px; background: var(--line); }
+.ed [hidden] { display: none !important; }
+.ed-lfold, .ed-grab { display: none; }
+.sr-ed { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html.ed-on, html.ed-on body { overflow: hidden; }
+
+/* row 1: one line that never wraps (reader.js edRowFold folds it: f1 the title, f2 the words of Undo / Redo, f3 the views'
+   language codes, f4 the word "Edit mode", f5 the page size switch, f6 Apply's word gives way with …). Close is always in
+   sight: at the row's end, over the rest if it must */
+.ed-top { grid-column: 1 / -1; grid-row: 1; display: flex; flex-wrap: nowrap; align-items: center; gap: 4px; min-width: 0; height: var(--ed-row, 40px);
+  padding: 0 8px 0 12px; overflow: hidden; background: var(--card); border-bottom: 1px solid var(--line); }
+.ed-top > * { flex: none; }
+.ed-top button, .ed-top .seg button { min-height: calc(var(--ed-row, 40px) - 8px); padding-top: 2px; padding-bottom: 2px; }
+.ed-label { display: inline-flex; align-items: center; gap: 6px; padding: 2px 6px; margin-left: -6px; border-radius: 6px; font-size: 15px; color: var(--accent); white-space: nowrap; outline: none; }
+.ed-label:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; border-radius: 4px; }
+.ed-title { flex: 0 1 auto; min-width: 0; max-width: 24vw; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 14px; color: var(--ink2); margin-right: 4px; }
+.ed-turn .rd-turn { gap: 0; }
+.ed-turn .rd-turn button { min-width: 32px; padding-left: 6px; padding-right: 6px; justify-content: center; }
+.ed-turn .rd-turn button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-turn :is(#mg-pageno, .ed-jump) { min-width: max(50px, calc(var(--ed-pd, 1) * 2ch + 1.5ch + 8px)); text-align: center; font-variant-numeric: tabular-nums; font-size: 14px; }
+/* the page number: a press makes its first number a field as wide as the last page's number (reader.js edJump), so nothing beside
+   it moves */
+.ed-turn #mg-pageno[role="button"], .ed-jump { display: inline-flex; align-items: center; justify-content: center; min-height: calc(var(--ed-row, 40px) - 8px); border-radius: 8px; white-space: pre; }
+.ed-turn #mg-pageno[role="button"] { cursor: pointer; }
+.ed-turn #mg-pageno[role="button"]:hover { background: var(--paper2); }
+.ed-jump { font-weight: 700; }
+.ed-jump input { width: calc(var(--ed-pd, 1) * 1ch + 8px); height: calc(var(--ed-row, 40px) - 8px); min-height: 0; margin: 0; padding: 0 3px; border: 1px solid var(--accent); border-radius: 6px;
+  background: var(--card); color: inherit; font: inherit; font-variant-numeric: inherit; text-align: right; }
+.ed-jump input:focus-visible { outline-offset: -1px; }
+.ed-tr { display: inline-flex; align-items: center; gap: 6px; margin-left: 4px; }
+.ed-tr .seg { padding: 2px; }
+.ed-tr .seg button { padding-left: 9px; padding-right: 9px; font-size: 13.5px; flex-direction: row; }
+.ed-tr .mg-view { margin-left: 0; }
+.ed-tr #mg-fit button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-grp { display: inline-flex; align-items: center; gap: 4px; }
+/* why Apply cannot be pressed now, beside it (the whole sentence is its tip, and read out). No room in the row, and on a
+   phone: a small line over the top of the page, both parts of it; it takes no press and moves nothing */
+.ed-why { margin-right: 6px; font-size: 13px; color: var(--ink2); white-space: nowrap; }
+.ed-why-f { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); }
+:is(.ed-top.fy, html.ed-phone .ed-top) .ed-why { position: absolute; z-index: 6; top: calc(var(--ed-row, 40px) + 56px); margin: 0; padding: 6px 12px; width: max-content;
+  left: calc(var(--ed-rail, 56px) + (100% - var(--ed-rail, 56px) - var(--ed-col, 0px)) / 2); transform: translateX(-50%); max-width: min(320px, calc(100% - 24px)); border: 1px solid var(--line);
+  border-radius: 10px; background: var(--card); box-shadow: var(--sh); white-space: normal; text-align: center; pointer-events: none; }
+html.ed-phone .ed-top .ed-why { left: 50%; top: 164px; }
+:is(.ed-top.fy, html.ed-phone .ed-top) .ed-why-f { display: block; position: static; width: auto; height: auto; overflow: visible; clip-path: none; }
+.ed .hi-ctl:not([hidden]) { display: inline-flex; }
+.ed .hi-ctl > button { min-width: 32px; padding-left: 8px; padding-right: 8px; gap: 6px; justify-content: center; }
+.ed #mg-apply { white-space: nowrap; }
+/* (the press is the button's, not its label's: leaving a line's field draws the label again between press and release) */
+#mg-apply > span { pointer-events: none; }
+.ed #mg-apply > span { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.ed-grp > .hi-ctl { flex: none; }
+.ed-top.f6 .ed-grp, .ed-top.f6 #mg-apply { flex: 0 1 auto; min-width: 0; }
+.ed-close { display: inline-flex; align-items: center; gap: 6px; font-weight: 600; position: sticky; right: 0; background: var(--card); }
+.ed-close svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; }
+.ed-top.f1 .ed-title { display: none; }
+.ed-top.f2 .hi-ctl > button > span, .ed-top.f4 #ed-label-w { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+.ed-top.f3 #mg-view button[data-short] { font-size: 0; }
+.ed-top.f3 #mg-view button[data-short]::after { content: attr(data-short); font-size: 13.5px; }
+.ed-top.f5 #mg-fit { display: none; }
+/* the window's count on Apply: the changes of this page (the table's own count of changed pages is for the project screen) */
+.ed #mg-apply[data-n]::after { display: none; }
+.ed #mg-apply[data-c]::after { content: attr(data-c); content: attr(data-c) / ""; display: inline-grid; place-items: center; min-width: 20px; height: 20px;
+  margin-left: 8px; padding: 0 6px; border-radius: 999px; background: #fff; color: var(--accent-fill); font-size: 12px; font-weight: 700; }
+.ed #mg-apply:disabled[data-c]::after { display: none; }
+
+/* the rail: the phone's row 2 turned upright, icon over word */
+.ed-tools { grid-column: 1; grid-row: 2; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 1px; min-height: 0;
+  overflow-x: hidden; overflow-y: auto; scrollbar-width: none; background: var(--card); border-right: 1px solid var(--line); }
+.ed-tl, .ed-tl .mg-edit-head, .ed-tl .ms-ctl { display: contents; }
+.ed-tl .ms-ctl #ms-add { order: 1; } .ed-tl .dr-ctl { order: 2; } .ed-tools #fd-open { order: 3; } .ed-tools .ed-lines-btn { order: 4; }
+.ed-tools :is(#ms-add, #dr-open, #fd-open, .ed-lines-btn) {
+  position: relative; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px; width: 100%; min-height: 54px;
+  padding: 6px 0; border: 0; border-radius: 8px; background: none; color: var(--ink2); font: inherit; font-size: var(--ed-rail-fs, 11px); font-weight: 500;
+  line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+/* (the longest word whole on one line: web/reader.js edRailFit; Japanese has no spaces to measure by) */
+html:not(.ed-phone) .ed-tools :is(#ms-add, #dr-open, #fd-open, .ed-lines-btn):lang(ja) { font-size: 10.5px; letter-spacing: -.01em; }
+/* (no break after the "+" inside the word; letter widths rounded to whole pixels: 10, not 11) */
+html:not(.ed-phone) .ed-tools #ms-add:lang(ja) { font-size: 10.4px; word-break: keep-all; }
+.ed-tools button:focus-visible { outline-offset: -3px; }
+.ed-tools :is(#ms-add, #dr-open, #fd-open, .ed-lines-btn):hover:not(:disabled) { background: var(--paper2); color: var(--ink); }
+.ed-tools :is(#fd-open, .ed-lines-btn) .ico { width: 20px; height: 20px; }
+.ed-tools #fd-open > span:not(.fd-dot) { position: static; width: auto; height: auto; overflow: visible; clip-path: none; white-space: normal; }
+.ed-tools :is(#ms-add[aria-pressed="true"], .ed-lines-btn[aria-expanded="true"], #fd-open[aria-expanded="true"]) {
+  background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.ed-tools :is(#ms-add, #dr-open)::before { content: ""; flex: none; width: 20px; height: 20px; background: currentColor;
+  -webkit-mask: var(--ed-i) center / contain no-repeat; mask: var(--ed-i) center / contain no-repeat; }
+.ed-tools #ms-add { --ed-i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round'%3E%3Crect x='3' y='5' width='18' height='14' rx='2'/%3E%3Cpath d='M12 9v6M9 12h6'/%3E%3C/svg%3E"); }
+.ed-tools #dr-open { --ed-i: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M4 20c3 0 4-2 4-4l9-9-3-3-9 9c-2 0-4 1-4 4z'/%3E%3C/svg%3E"); }
+.ed-tl .dr-ctl { position: relative; display: flex; }
+.ed-tl .dr-dot { position: absolute; top: 4px; right: 6px; }
+.ed-lines-n { position: absolute; top: 4px; right: 4px; min-width: 18px; height: 18px; padding: 0 4px; border-radius: 999px; background: var(--accent-fill);
+  color: #fff; font-size: 11px; line-height: 18px; text-align: center; }
+/* "Drag on the page …" while a text box is being added: a note at the top of the page area */
+.ed > .ms-hint:not([hidden]) { margin: 0; position: absolute; z-index: 7; left: calc(var(--ed-rail, 56px) + 12px); top: calc(var(--ed-row, 40px) + 10px);
+  max-width: min(520px, 50%); padding: 8px 12px; border-radius: 10px; background: var(--ink); color: var(--paper); font-size: 14px; box-shadow: var(--sh2); }
+
+/* the page area: the page(s) at the size reader.js sets, centred; only it scrolls (never the window); no scrollbar at
+   "Fit to screen" (it would shrink the page) */
+.ed-page { grid-column: 2; grid-row: 2; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; position: relative; isolation: isolate;
+  padding: var(--ed-vpad, 0px) var(--ed-padx, 8px) 0; background: var(--paper2); }
+#mg-viewer.ed-open.fit-page .ed-page { overflow: hidden; }
+.ed-page .rd-body { display: block; }
+.ed-page :is(.rd-read-row, .ed-kept) { display: none !important; }
+#mg-viewer.ed-open .mg-stage { display: flex; justify-content: center; align-items: flex-start; gap: var(--ed-gap, 12px); }
+#mg-viewer.ed-open .mg-fig { flex: none; width: var(--ed-pw, 100%); min-width: 0; }
+#mg-viewer.ed-open .mg-imgwrap img { border: 0; border-radius: 0; aspect-ratio: var(--ar, auto); box-shadow: 0 1px 6px rgba(0,0,0,.14); cursor: default; }
+#mg-viewer.ed-open .mg-wait { aspect-ratio: var(--ar, .7); }
+#mg-viewer.ed-open .mg-stage:not(.v-side) figcaption { display: none; }
+#mg-viewer.ed-open .mg-stage.v-side figcaption { margin: 0; height: 22px; line-height: 22px; font-size: 11px; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+/* the lines column: its own scroll, the head pinned on top (with the fold button), the ticked lines' bar at the foot */
+.ed-lines { grid-column: 3; grid-row: 2; min-width: 0; min-height: 0; overflow: auto; overscroll-behavior: contain; display: flex; flex-direction: column;
+  background: var(--card); border-left: 1px solid var(--line); outline: none; }
+.ed.ed-folded .ed-lines { display: none; }
+/* (overflow: not "hidden", which would make it the box the pinned head sticks to, and the head would scroll away) */
+.ed-lines > .mg-edit { flex: 1 0 auto; margin: 0; padding: 0; border: 0; border-radius: 0; box-shadow: none; background: none; overflow: visible; overflow: clip; }
+.ed-lines .ln-dhead { position: sticky; top: 0; z-index: 2; padding: 6px 8px 6px 14px; }
+.ed-lines .ln-dhead > b { font-size: 17px; }
+/* one row (web/reader.js edHeadFold); the changed pages never move the list: Apply shows their number too */
+.ed-lines .ln-pages { min-width: 0; overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+.ed-lines .ln-dhead.few .ln-count, .ed-lines .ln-dhead.fewer .ln-next:disabled { display: none; }
+.ed-lines .ln-dhead.slim .ln-count { flex: 1 1 0; min-width: 0; line-height: 1.2; }
+.ed-lines .ln-dhead.slim .ln-pages { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); }
+.ed-lines .ln-dhead.slim .ln-next:disabled, .ed-lines .ln-dhead.slim:is(:has(.ln-next:enabled:not([hidden])), :has(.who-ln:not([hidden]))) .ln-count { display: none; }
+.ed-lines .ln-dhead.slim .ln-next { margin-left: auto; }
+.ed-lines .ln-dhead.slim .ln-next:enabled ~ .ed-lfold { margin-left: 0; }
+.ed .ed-lfold { display: inline-grid; margin-left: auto; width: 32px; height: 32px; }
+#ed-lines #mg-units .ln-grid { grid-template-columns: 28px minmax(0, 1fr) auto; grid-template-areas: "n s c" "n t t"; gap: 6px 10px; }
+#ed-lines #mg-units.mk-on .ln-grid { grid-template-columns: 30px 28px minmax(0, 1fr) auto; grid-template-areas: "m n s c" "m n t t"; }
+#ed-lines .ln-grid .ln-mk { grid-area: m; } #ed-lines .ln-grid .ln-n { grid-area: n; } #ed-lines .ln-grid .mg-u-src { grid-area: s; }
+#ed-lines .ln-grid .ln-tr { grid-area: t; } #ed-lines .ln-grid .ln-st { grid-area: c; }
+#ed-lines .ln-ctl, #ed-lines .ln-mkbox { margin-left: 38px; }
+#ed-lines #mg-units.mk-on .ln-ctl, #ed-lines #mg-units.mk-on .ln-mkbox { margin-left: 68px; }
+#ed-lines #mg-units .mg-unit { padding: 10px 12px 10px 14px; scroll-margin: 60px 0 80px; }
+#ed-lines #mg-units .mg-unit:not(.sel) .ln-ctl { display: none; }
+.ed-lines .mk-all { margin: 6px 14px 0; }
+/* the page's spots after the last line (amber, as their dashed outlines on the page) */
+.ed-spots { margin: 4px 0 0; padding: 8px 10px 10px; border-top: 1px solid var(--line); }
+.ed-spots-h { margin: 0 4px 6px; font-size: 13px; font-weight: 600; color: var(--warn, #8a5a00); }
+.ed-spot-r { display: flex; align-items: center; gap: 8px; margin: 0 0 4px; }
+.ed-spot-fix { flex: none; max-width: 45%; }
+.ed-spot { flex: 1 1 auto; min-width: 0; display: flex; align-items: flex-start; gap: 10px; margin: 0; padding: 8px 10px; border: 1px dashed var(--warn, #b8860b);
+  border-radius: 8px; background: rgba(184, 134, 11, .08); color: var(--ink); font: inherit; font-size: 13.5px; text-align: left; cursor: pointer; }
+.ed-spot:hover, .ed-spot:focus-visible { background: rgba(184, 134, 11, .18); }
+.ed-spot.cur { border-style: solid; background: rgba(184, 134, 11, .2); }
+.ed-spot-n { flex: none; display: inline-grid; place-items: center; min-width: 22px; height: 22px; border-radius: 50%; background: var(--warn, #b8860b); color: #fff; font-size: 12px; }
+/* a text box just added: its row and its box in green */
+#ed-lines #mg-units .mg-unit.ed-added { background: var(--ok-soft); box-shadow: inset 3px 0 0 var(--ok); }
+#ed-lines .ed-added-w { display: block; margin: 4px 0 0 38px; font-size: 12px; color: var(--ok); }
+#mg-viewer.ed-open .mg-box.ed-added { outline: 2px solid var(--ok); outline-offset: 1px; }
+/* a spot's card: over the page area's top right corner (beside the page it would take the page's width) */
+/* a phone: a spot's card and "+ Text box"'s card docked at the window's bottom, as the line card */
+html.ed-phone #ed-page .rd-body > .ms-card { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 47; flex: none; width: auto; max-width: none;
+  margin: 0; max-height: calc(var(--ed-vh, 100dvh) * .6); overflow: auto; border-radius: 16px 16px 0 0;
+  padding: 12px 12px calc(12px + env(safe-area-inset-bottom)); box-shadow: 0 -8px 30px rgba(0, 0, 0, .22); }
+html.ed-on:not(.ed-phone) #ed-page .rd-body > .ms-card { position: fixed; top: calc(var(--ed-row, 40px) + 12px); right: calc(var(--ed-col, 0px) + 12px);
+  z-index: 7; width: 340px; max-width: calc(100vw - var(--ed-col, 0px) - 80px); max-height: calc(100% - var(--ed-row, 40px) - 24px); overflow: auto; box-shadow: var(--sh2); }
+/* (under the open 🔍 Find bar, which lies over the page area's top right corner while the column is folded) */
+html.ed-on:not(.ed-phone) .ed.ed-folded:has(> .fd:not([hidden])) #ed-page .rd-body > .ms-card { top: calc(var(--ed-row, 40px) + var(--fd-bar-h, 0px) + 12px);
+  max-height: calc(100% - var(--ed-row, 40px) - var(--fd-bar-h, 0px) - 24px); }
+.ed-foot { position: sticky; bottom: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; padding: 8px 14px;
+  background: var(--paper); border-top: 1px solid var(--line); box-shadow: 0 -4px 12px rgba(0,0,0,.06); }
+.ed-foot > b { font-size: 14px; margin-right: auto; }
+.ed-foot-b { display: contents; }
+.ed-foot-b > * { flex: none; }
+
+/* 🔍 Find: not a row; right-aligned under row 1, as wide as the lines column and at least 480 px; the lines' head moves
+   down by its height, the page does not (the column folded: it floats over the page area's top right corner) */
+.ed > .fd { position: absolute; top: var(--ed-row, 40px); right: 0; z-index: 8; width: max(480px, var(--ed-col, 0px));
+  max-width: calc(100% - var(--ed-rail, 56px)); margin: 0; border-radius: 0 0 0 12px; box-shadow: var(--sh2); }
+.ed:has(> .fd:not([hidden])) .ed-lines { margin-top: var(--fd-bar-h, 0px); }
+.ed > .fd .fd-drop { max-height: min(60vh, var(--fd-room, 100vh)); max-height: min(60dvh, var(--fd-room, 100dvh)); }
+
+/* the bar over the chosen box (placed by reader.js edBarDraw, in #ed's frame) */
+.ed-bb { position: absolute; left: 0; top: 0; z-index: 6; display: flex; align-items: center; gap: 2px; padding: 4px; border-radius: 10px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); box-shadow: var(--sh2); font-size: 13px; white-space: nowrap; }
+.ed-bb-n { padding: 0 6px 0 4px; font-size: 13px; }
+.ed-bb-d { width: 1px; align-self: stretch; margin: 4px 2px; background: var(--line); }
+.ed-bb-g { display: inline-flex; align-items: center; gap: 2px; }
+.ed-bb-b { min-width: 32px; min-height: 32px; padding: 4px 8px; border: 0; border-radius: 7px; background: none; color: var(--ink); font: inherit; font-weight: 600; cursor: pointer; }
+.ed-bb-b:hover:not(:disabled) { background: var(--paper2); }
+.ed-bb-b:focus-visible { outline: 3px solid var(--accent); outline-offset: -1px; }
+.ed-bb-pc { min-width: 46px; text-align: center; font-variant-numeric: tabular-nums; color: var(--ink2); }
+.ed-bb-auto span { font-weight: 500; }
+/* a note at the top centre of the page area ("Text box added as line n · Undo", "Translated") */
+.ed-note { position: absolute; z-index: 7; top: calc(var(--ed-row, 40px) + 12px); left: calc(var(--ed-rail, 56px) + (100% - var(--ed-rail, 56px) - var(--ed-col, 0px)) / 2);
+  transform: translateX(-50%); margin: 0; display: flex; align-items: center; gap: 10px; padding: 8px 14px; border-radius: 999px; background: var(--ink);
+  color: var(--paper); font-size: 14px; box-shadow: var(--sh2); white-space: nowrap; pointer-events: none; }   /* (it may lie on the handles of the box just moved) */
+.ed-note .link { color: inherit; font-weight: 700; text-decoration: underline; pointer-events: auto; }
+.ed-sel-pill { display: none; }
+/* the 🕘 history drawer and the marked lines panel over the column, under row 1 */
+html.ed-on .ed .hi-pop { top: var(--ed-row, 40px); width: max(380px, var(--ed-col, 0px)); max-width: calc(100vw - var(--ed-rail, 56px)); z-index: 46; }
+html.ed-on .mk-pop { top: var(--ed-row-px, 40px); }
+@media (max-width: 520px) { html.ed-on .mk-pop { top: auto; } }   /* (a phone: the sheet at the bottom, web/marks.css) */
+/* the question on closing / turning with changes not applied */
+.ed-ask-box { max-width: 460px; }
+.ed-ask-box p { margin: 4px 0 16px; color: var(--ink2); }
+.ed-ask-btns { display: flex; flex-wrap: wrap; gap: 8px; }
+.ed-ask-btns button { flex: 1 1 auto; min-height: 44px; }
+/* (a phone held sideways: the three buttons stay in sight with the longest words) */
+@media (max-height: 400px) { .overlay.ed-ask { padding-top: 8px; padding-bottom: 8px; } .ed-ask .ed-ask-box { padding: 12px 16px; } .ed-ask-box p { margin: 2px 0 10px; } }
+.ghost.danger { color: var(--accent); }
+/* a window under 560 px tall: no Side by side (the page fits the width) */
+@media (max-height: 559.98px) { .ed #mg-view button[data-v="side"] { display: none !important; } }
+/* under 1000 px wide the page stays at "Fit to screen" (no switch) */
+@media (max-width: 999.98px) { .ed-tr #mg-fit { display: none !important; } }
+
+/* the one-column layout (a phone, an upright window): row 1 = 7 / 24 · ↶ · ↷ · 🕘 · ✓ Apply n · ✕; row 2 = five equal
+   buttons, icon over word; the page fit to the width (an Original | Translated switch at its top left, round ‹ › at its
+   edges); the lines as a 90 % sheet; the chosen line's card docked at the bottom */
+html.ed-phone .ed { grid-template-columns: minmax(0, 1fr); grid-template-rows: 52px 58px minmax(0, 1fr);
+  top: var(--ed-vtop, 0px); bottom: auto; height: var(--ed-vh, 100dvh); }
+html.ed-phone .ed-top { grid-column: 1; height: 52px; padding: 0 4px 0 8px; gap: 2px; }
+html.ed-phone :is(.ed-label, .ed-title, .ed-div) { display: none; }
+html.ed-phone .ed-top button { min-height: 44px; }
+html.ed-phone .ed-close { min-width: 44px; margin-left: auto; padding: 0; justify-content: center; }
+html.ed-phone .ed-close span, html.ed-phone .ed .hi-ctl > button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html.ed-phone .ed .hi-ctl > button { min-width: 40px; }
+html.ed-phone .ed-top.wide .hi-ctl > button { min-width: 40px; }   /* (web/reader.js edRowFold: where Apply's word stays whole) */
+html.ed-phone .ed-grp { gap: 2px; flex: 0 1 auto; min-width: 0; }
+/* Apply takes the room that is left before Close; its count is a small round on its corner, which takes no width */
+html.ed-phone .ed-grp #mg-apply { order: 2; margin: 0 4px; flex: 0 1 auto; min-width: 0; position: relative; }
+html.ed-phone .ed #mg-apply[data-c]::after { box-sizing: border-box; position: absolute; top: -4px; right: -5px; min-width: 18px; height: 17px; margin: 0; padding: 0 3px;
+  border: 1.5px solid var(--accent-fill); font-size: 11px; line-height: 1; }
+@media (max-width: 520px) { html.ed-phone .ed #mg-apply { padding: 0 9px; } }
+@media (max-width: 374.98px) {
+  html.ed-phone .ed .hi-ctl > button { min-width: 34px; padding-left: 6px; padding-right: 6px; }
+  html.ed-phone .ed .hi-ctl, html.ed-phone .ed-grp { gap: 0; }
+  html.ed-phone .ed-top > .ed-sp { min-width: 0; }
+  html.ed-phone .ed #mg-apply { padding: 0 7px; font-size: 13.5px; }
+}
+@media (max-width: 359.98px) {
+  html.ed-phone .ed-top { padding: 0 2px 0 4px; }
+  html.ed-phone .ed .hi-ctl > button { min-width: 30px; padding-left: 4px; padding-right: 4px; }
+}
+/* the page number alone on top; the arrows round at the page's edges */
+html.ed-phone .ed-turn .rd-turn button { position: absolute; z-index: 4; top: calc((110px + var(--ed-vh, 100dvh) - var(--ed-card-h, 0px)) / 2); width: 44px; height: 44px; min-width: 0; padding: 0;
+  border-radius: 50%; background: var(--card); border: 1px solid var(--line); box-shadow: var(--sh); transform: translateY(-50%); }
+html.ed-phone .ed-turn #mg-prev { left: 6px; } html.ed-phone .ed-turn #mg-next { right: 6px; }
+/* a line's card open: its box stands in the middle of the page area, so the arrows go down to the card's edge; one that
+   would still lie over the box or its bar steps aside (web/reader.js edArrows) */
+html.ed-phone .ed.ed-carded .ed-turn .rd-turn button { top: calc(var(--ed-vh, 100dvh) - var(--ed-card-h, 0px) - 30px); }
+html.ed-phone .ed-turn .rd-turn button.under { visibility: hidden; }
+html.ed-phone .ed-turn #mg-pageno { font-size: 15px; min-width: 0; min-height: 44px; padding: 0 6px; }
+/* (16 px: with less an iPhone zooms the page to the field) */
+html.ed-phone .ed-jump { font-size: 15px; min-width: 0; padding: 0 2px; }
+html.ed-phone .ed-jump input { width: calc(var(--ed-pd, 1) * 1ch + 14px); min-width: 40px; height: 44px; padding: 0 6px; font-size: 16px; text-align: center; }
+@media (max-width: 359.98px) { html.ed-phone .ed-turn #mg-pageno { font-size: 14px; padding: 0 2px; } }
+/* Original | Translated at the page's top left (no Side by side, no page size) */
+html.ed-phone .ed-tr { position: absolute; z-index: 4; left: 8px; top: calc(52px + 58px + 2px); margin: 0; }
+html.ed-phone .ed-tr #mg-fit, html.ed-phone .ed-tr #mg-view button[data-v="side"] { display: none !important; }
+html.ed-phone .ed-tr .seg { box-shadow: var(--sh); background: var(--card); }
+html.ed-phone .ed-tr #mg-view button { min-height: 40px; }
+html.ed-phone .ed-tools { grid-column: 1; grid-row: 2; flex-direction: row; gap: 2px; padding: 2px 4px; overflow: hidden; border-right: 0; border-bottom: 1px solid var(--line); }
+html.ed-phone .ed-tools :is(#ms-add, #dr-open, #fd-open, .ed-lines-btn), html.ed-phone .ed-tl .dr-ctl {
+  flex: 1 1 0; min-width: 0; width: auto; min-height: 52px; }
+html.ed-phone .ed-page { grid-column: 1; grid-row: 3; padding: var(--ed-sw, 48px) 0 calc(8px + var(--ed-card-h, 0px)); }
+html.ed-phone .ed .mg-fig figcaption { display: none; }
+/* (the handles of a box at the page's edge reach past it: they make no room to scroll sideways) */
+html.ed-phone .ed:not(.ed-beside) #mg-stage { overflow-x: clip; }
+html.ed-phone .ed .ed-lfold { display: none; }
+/* the lines: a sheet from the bottom up to the tool row, whose Lines button stays free (a second press closes the sheet) */
+html.ed-phone .ed { --ed-head: 110px; }
+html.ed-phone .ed.ed-kb { --ed-head: 52px; }
+html.ed-phone .ed:has(> .fd:not([hidden])) { --ed-head: calc(52px + max(58px, var(--fd-bar-h, 58px))); }
+html.ed-phone .ed:has(> .fd:not([hidden])) .ed-lines { margin-top: 0; }
+html.ed-phone .ed-lines { position: fixed; left: 0; right: 0; top: calc(var(--ed-vtop, 0px) + var(--ed-head)); height: calc(var(--ed-vh, 100dvh) - var(--ed-head)); z-index: 47; border: 0; display: flex;
+  border-radius: 20px 20px 0 0; box-shadow: 0 -2px 12px rgba(0,0,0,.18); transform: translateY(105%); visibility: hidden;
+  transition: transform .22s ease-out, visibility 0s .22s; }
+html.ed-phone .ed.ed-sheet .ed-lines { transform: none; visibility: visible; transition: transform .22s ease-out; }
+/* its grey handle, in the pinned head (web/reader.js edGrabWire: a tap or a pull down closes the sheet) */
+html.ed-phone .ed-lines .ln-dhead { padding-top: 0; touch-action: none; }
+html.ed-phone .ed-grab { display: block; flex: 0 0 calc(100% + 22px); height: 22px; margin: 0 -8px -5px -14px; padding-top: 8px; box-sizing: border-box; cursor: pointer; }
+html.ed-phone .ed-lines .ln-dhead { -webkit-user-select: none; user-select: none; }   /* (it is pulled, not read out with a mouse) */
+html.ed-phone .ed-grab::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--rd-field); margin: 0 auto; }
+/* a phone held sideways: a low head; with the keyboard up it scrolls away with the lines, so the field has the room */
+@media (max-height: 480px) {
+  html.ed-phone .ed-lines .ln-dhead { padding-bottom: 2px; }
+  html.ed-phone .ed-grab { height: 16px; padding-top: 5px; }
+  html.ed-phone .ed.ed-kb :is(.ln-dhead, .ed-foot) { position: static; }
+}
+html.ed-phone .ed > .fd { left: 0; right: 0; top: 52px; width: auto; max-width: none; border-radius: 0; }
+/* 🔍 Find open: its bar takes the tool row's place and the page starts under it, so a hit gone to is never under the bar */
+html.ed-phone .ed:has(> .fd:not([hidden])) { grid-template-rows: 52px max(58px, var(--fd-bar-h, 58px)) minmax(120px, 1fr); }
+html.ed-phone .ed:has(> .fd:not([hidden])) .ed-tr { top: calc(52px + max(58px, var(--fd-bar-h, 58px)) + 2px); }
+/* the chosen line's card, docked at the bottom (at most 45 % of the height) */
+html.ed-phone .ed .rd-card { position: fixed; left: 0; right: 0; bottom: 0; top: auto; z-index: 45; max-width: none;
+  max-height: calc(var(--ed-vh, 100dvh) * .45); border-radius: 16px 16px 0 0; padding: 8px 12px calc(10px + env(safe-area-inset-bottom)); }
+html.ed-phone .ed .rd-card::before { display: none; }
+/* a phone held sideways (web/reader.js edVv): the card stands beside the page area, 326 px of it stay free (the chosen box's bar
+   is 314 px wide). The page keeps its width and scrolls sideways under the card's edge; a text box's card has the same place */
+html.ed-phone .ed.ed-beside { --ed-card-w: min(320px, calc(100vw - 326px)); }
+html.ed-phone .ed.ed-beside .rd-card, html.ed-phone .ed.ed-beside #ed-page .rd-body > .ms-card { left: auto; top: 110px; width: var(--ed-card-w); max-height: none;
+  border-radius: 16px 0 0 0; }
+html.ed-phone .ed.ed-beside:has(> .fd:not([hidden])) .rd-card, html.ed-phone .ed.ed-beside:has(> .fd:not([hidden])) #ed-page .rd-body > .ms-card {
+  top: calc(52px + max(58px, var(--fd-bar-h, 58px))); }
+html.ed-phone .ed.ed-beside:is(.ed-carded, :has(#ms-card)) #mg-stage { width: calc(var(--ed-pw, 100%) + var(--ed-card-w)); justify-content: flex-start; }
+html.ed-phone .ed.ed-beside:is(.ed-carded, :has(#ms-card)) .ed-page { padding-bottom: 64px; scroll-padding: var(--ed-sw, 48px) var(--ed-card-w) 0 0; }
+html.ed-phone .ed.ed-beside:is(.ed-carded, :has(#ms-card)) .ed-turn #mg-next { right: calc(6px + var(--ed-card-w)); }
+html.ed-phone .ed.ed-beside.ed-carded .ed-sel-pill { right: calc(10px + var(--ed-card-w)); }
+html.ed-phone .ed.ed-beside:is(.ed-carded, :has(#ms-card)) .ed-note { left: calc(50% - var(--ed-card-w) / 2); max-width: calc(100% - var(--ed-card-w) - 24px); }
+/* ... and Original | Translated stands at the end of the tool row, not over the page: so low a page area has room for the chosen
+   box, its handles and its bar only without it (while Find has that row, the switch stays over the page) */
+html.ed-phone .ed.ed-beside:not(:has(> .fd:not([hidden]))) { --ed-sw: 8px; }
+html.ed-phone .ed.ed-beside:not(:has(> .fd:not([hidden]))) .ed-tr { left: auto; right: 6px; top: 59px; }
+html.ed-phone .ed.ed-beside:not(:has(> .fd:not([hidden]))) .ed-tools { padding-right: 200px; }
+html.ed-phone .ed.ed-beside:not(:has(> .fd:not([hidden]))) > .ms-hint:not([hidden]) { top: 118px; }
+html.ed-phone .ed-sel-pill:not([hidden]) { display: inline-flex; position: absolute; right: 10px; bottom: calc(12px + var(--ed-card-h, 0px)); z-index: 6;
+  align-items: center; min-height: 40px; padding: 0 14px; border: 0; border-radius: 999px; background: var(--ink); color: var(--paper); font: inherit;
+  font-size: 14px; font-weight: 700; box-shadow: var(--sh2); }
+html.ed-phone .ed-note { left: 50%; top: 122px; white-space: normal; max-width: calc(100% - 24px); }
+html.ed-phone .ed > .ms-hint:not([hidden]) { left: 12px; top: 122px; max-width: calc(100% - 24px); }
+html.ed-phone .ed-bb-b { min-width: 40px; min-height: 40px; }
+/* (the card under it says which line, and has the ↺) */
+html.ed-phone :is(.ed-bb-n, .ed-bb-n + .ed-bb-d, .ed-bb-auto, .ed-bb-autod) { display: none !important; }
+@media (max-width: 359.98px) { html.ed-phone .ed-bb-b { min-width: 36px; padding: 4px; } }
+html.ed-phone .rd-card-foot { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+html.ed-phone .rd-card-foot span { font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; }
+html.ed-phone .ed.ed-kb .rd-card-foot { display: none; }
+html.ed-phone .ed .hi-pop { top: auto; left: 0; right: 0; width: auto; max-width: none; height: 72vh; height: 72dvh; z-index: 50; border-left: 0; border-radius: 20px 20px 0 0; }
+/* the keyboard up: row 2 goes, the card shows its head and the field */
+html.ed-phone .ed.ed-kb { grid-template-rows: 52px 0 minmax(0, 1fr); }
+html.ed-phone .ed.ed-kb .ed-tools, html.ed-phone .ed.ed-kb .ed-tr { display: none; }
+/* (the page keeps 120 px over the card; a phone held sideways has no room for both: the card's 110 px come first, and with
+   less than 100 px of the page left its arrows and the chosen box's bar go) */
+html.ed-phone .ed.ed-kb .rd-card { max-height: max(min(110px, calc(var(--ed-vh, 100dvh) - 52px)), calc(var(--ed-vh, 100dvh) - 52px - 120px)); }
+html.ed-phone .ed.ed-tight .ed-turn .rd-turn button, html.ed-phone .ed.ed-tight .ed-bb { display: none; }
+
+/* a finger: nothing to press is under 40 px in the window's frame, the line's card and the chosen line's tools */
+@media (pointer: coarse) {
+  .ed .rd-ic, .ed .ed-lfold { width: 40px; height: 40px; }
+  html.ed-phone .ed .rd-ic { width: 44px; height: 44px; }
+  .ed :is(.rd-card, .ed-spots, .ed-foot, .ed-note) button, #ed-lines .mg-unit.sel .ln-ctl button { min-height: 40px; min-width: 40px; }
+  .ed :is(.rd-card, .ln-ctl) select { min-height: 40px; }
+  .ed-bb-b { min-width: 40px; min-height: 40px; }
+  .ed .ed-top button { min-width: 40px; }
+  /* (the row is as low as its buttons there, so the page keeps 95 % of Reader mode's size) */
+  html:not(.ed-phone) .ed .ed-top { border-bottom: 0; box-shadow: inset 0 -1px 0 var(--line); }
+  html:not(.ed-phone) .ed .ed-top button { min-height: 40px; }
+  html:not(.ed-phone) .ed .ed-top .seg { padding-top: 0; padding-bottom: 0; }
+  html:not(.ed-phone) .ed .ed-top button:focus-visible { outline-offset: -3px; }
+  .ed #rd-card .mg-src-edit { min-height: 40px; }
+}
+
+/* no movement for those who asked their system for less */
+@media (prefers-reduced-motion: reduce) {
+  .mgr-bar, .mgr-nav { transition: none !important; }
+  html.ed-phone .ed-lines { transition: none !important; }
+  .mg-box.rd-flash { animation: none; }
+  html { scroll-behavior: auto; }
+}
+
+/* The ⋯ menu's rows (web/reader.css owns `.rd-mi`) are 40 px; the floor in style.css loses to this file. On a phone
+   each row is a thing a thumb taps, so it gets 44. */
+@media (max-width: 520px) {
+  .rd-mi { min-height: 44px; }
+}

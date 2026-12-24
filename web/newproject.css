@@ -1,0 +1,150 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Now button in the top bar (a ring with the running project's progress), its popover, and the new-project form's
+   drop zone (web/newproject.js). Tokens come from style.css :root. */
+.now-pill { display: inline-flex; align-items: center; gap: 8px; border: 1px solid var(--line); background: var(--card);
+  border-radius: 999px; padding: 5px 12px 5px 6px; font-size: 14px; font-weight: 600; color: var(--ink); cursor: pointer; }
+.now-pill:hover { border-color: var(--ink3); }
+.now-pill:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.now-ring { --p: 0; width: 22px; height: 22px; border-radius: 50%; display: grid; place-items: center;
+  background: conic-gradient(var(--ink) calc(var(--p) * 1%), var(--line) 0); }
+.now-ring::after { content: ""; width: 14px; height: 14px; border-radius: 50%; background: var(--card); }
+.now-pill:not(.busy) .now-ring { background: var(--line); }
+.now-num:empty { display: none; }
+.now-num { color: var(--ink2); font-variant-numeric: tabular-nums; }
+
+/* in the page's parts it looks like the other tabs, its ring as the icon */
+.topnav .now-pill { border-color: transparent; background: none; border-radius: 999px; padding: 8px 12px; gap: 7px; font-size: 15px; font-weight: 400;
+  color: var(--ink2); white-space: nowrap; }
+.topnav .now-pill:hover { background: var(--paper2); color: var(--ink); border-color: transparent; }
+.topnav .now-pill[aria-expanded="true"] { background: var(--paper2); color: var(--ink); font-weight: 600; }
+.topnav .now-ring { width: 18px; height: 18px; }
+.topnav .now-ring::after { width: 12px; height: 12px; }
+.topnav .now-num { font-size: 13px; font-weight: 600; }
+.now-pop { position: fixed; top: calc(var(--top-h, 64px) + 6px); right: 16px; width: 360px; max-width: calc(100vw - 20px);
+  max-height: 70vh; max-height: 70dvh; overflow: auto; z-index: 60; background: var(--card); border: 1px solid var(--line);
+  border-radius: var(--r); box-shadow: var(--sh2); padding: 16px 18px; }
+.now-pop-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.now-pop-head b { font-family: var(--head); font-size: 19px; }
+.now-pop-lab { font-size: 12px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); margin: 12px 0 4px; }
+.now-pop-run .now-pop-lab { margin-top: 0; }
+.now-pop-t { font-weight: 600; font-size: 15px; overflow-wrap: break-word; word-break: normal; }
+.now-pop-t .hint { font-weight: 400; }
+.now-pop-s { font-size: 14px; color: var(--ink2); margin: 4px 0 8px; }
+.now-pop-acts { display: flex; justify-content: space-between; gap: 8px; margin-top: 12px; }
+.now-pop-stop { color: var(--accent); }
+.now-pop-idle { font-size: 14px; color: var(--ink3); }
+.now-pop-list { list-style: none; margin: 0; padding: 0; }
+.now-pop-list li { display: flex; gap: 8px; align-items: baseline; justify-content: space-between; padding: 6px 0; border-top: 1px solid var(--line); font-size: 14px; }
+.now-pop-list li:first-child { border-top: 0; }
+.now-pop-list button { min-width: 0; text-align: start; overflow-wrap: break-word; word-break: normal; }
+.now-pop-list .hint { flex: none; max-width: 50%; font-size: 13px; text-align: end; overflow-wrap: break-word; }
+
+/* the Now panel: one mark per page of the open running project: a small circle until the page is really finished (turning
+   while it is the one being worked on), then a filled page */
+.now-pages { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 3px; margin: 2px 0 4px; }
+.now-pg { width: 10px; height: 10px; margin: 2px 0; border-radius: 50%; border: 2px solid var(--line); }
+.now-pg.on { border-top-color: var(--accent); animation: now-turn 1s linear infinite; }
+.now-pg.done { height: 14px; margin: 0; border-radius: 3px; background: var(--ink2); border: 0; }
+@keyframes now-turn { to { transform: rotate(360deg); } }
+/* the bar at work: a quiet light through its filled part, also while the number stands still */
+.mg-now-bar.run { position: relative; overflow: hidden; }
+.mg-now-bar.run::after { content: ""; position: absolute; inset: 0; background: linear-gradient(90deg, transparent, var(--paper), transparent); opacity: .4;
+  transform: translateX(-100%); animation: now-light 2.6s ease-in-out infinite; animation-delay: inherit; }
+@keyframes now-light { 70%, 100% { transform: translateX(100%); } }
+
+/* the "Add a project" screen: shown while no project is open, or after New project (.mg-wrap.nc-on); it takes the place of
+   the open project, and of the empty-page note */
+.nc-screen { display: none; min-width: 0; }
+.mg-wrap.nc-on .nc-screen, .mg-wrap.nc-ready .mg-main:has(> #mg-viewer[hidden]) .nc-screen { display: flex; flex-direction: column; gap: 14px; }
+.mg-wrap.nc-on #mg-viewer { display: none !important; }
+/* (until the server answered, the empty-page note stays: it says when there is no server) */
+.mg-wrap.nc-ready #mg-noview { display: none; }
+.nc-head { display: flex; align-items: center; gap: 12px; }
+.nc-title { margin: 0; flex: 1; font-family: var(--head); font-size: 36px; line-height: 1.1; letter-spacing: -.01em; }
+.nc-title:focus { outline: none; }
+.nc-lede { margin: 0; font-size: 17px; color: var(--ink2); max-width: 640px; }
+.nc-card { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh); padding: 20px 22px;
+  display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.nc-card label { font-weight: 600; font-size: 12.5px; margin-top: 6px; color: var(--ink3); text-transform: uppercase; letter-spacing: .05em; }
+.nc-card label.inline { font-weight: 500; color: var(--ink2); text-transform: none; letter-spacing: 0; font-size: 14px; }
+.nc-card label .hint { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.nc-card h2 { margin: 0 0 2px; font-size: 22px; line-height: 1.2; }
+.nc-pick { align-self: center; }
+/* control borders at least 3 : 1 against the card and the paper (#8c877d: 3.57 on white, 3.17 on --paper2; the dark look's
+   value: style.css) */
+:root { --nc-field: #8c877d; }
+.nc-screen select, .nc-screen input[type="text"], .nc-screen textarea { border-color: var(--nc-field); }
+.nc-screen .dropzone { border-color: var(--nc-field); padding: 32px 20px; font-size: 15px; min-height: 120px; }
+.nc-screen .dropzone:hover, .nc-screen .dropzone.drag { border-color: var(--accent); }
+/* one quiet line under the drop field; empty it keeps its height, so nothing moves when the number comes */
+.nc-limit { margin: 0; min-height: 1.4em; font-size: 14px; line-height: 1.4; color: var(--ink2); text-align: center; }
+.nc-screen input[type="checkbox"] { width: 18px; height: 18px; }
+.nc-screen label.inline { min-height: 24px; display: inline-flex; align-items: center; gap: 6px; }
+#mg-go { min-height: 44px; }
+
+/* pointer targets of at least 24 px; a visible focus ring */
+.now-pop button, .mg-now-x, .mg-now-fold, .nc-close, .nc-pick { min-height: 24px; min-width: 24px; }
+.now-pop button:focus-visible, .mg-now-x:focus-visible, .mg-now-fold:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+/* the polite live region for the running step: read out, not shown */
+.nc-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (prefers-reduced-motion: reduce) {
+  .mg-now-bar, .now-pill { transition: none; }
+  .mg-now-bar.ind { animation: none; margin-left: 0; }
+  .mg-now-bar.run::after { content: none; }
+  .now-pg.on { animation: none; border-color: var(--accent); }
+}
+
+@media (max-width: 720px) {
+  .nc-title { font-size: 28px; }
+  .nc-card { padding: 16px; }
+  .now-pop { left: 10px !important; right: 10px !important; width: auto; }
+}
+/* the smallest phones: the heading stays on one line beside Close (the Japanese heading broke inside the word at 28 px) */
+@media (max-width: 360px) {
+  .nc-title { font-size: 24px; }
+}
+/* phone: a tab of the tab bar at the bottom (ring over the word; the count as a small badge) */
+@media (max-width: 520px) {
+  .topnav .now-pill { flex-direction: column; gap: 2px; padding: 6px 4px; font-size: 12px; border-radius: 10px; justify-content: center; position: relative; }
+  .topnav .now-ring { width: 22px; height: 22px; }
+  .topnav .now-ring::after { width: 15px; height: 15px; }
+  .topnav .now-num { position: absolute; top: 2px; font-size: 10px; line-height: 16px; padding: 0 5px; border-radius: 8px;
+    background: var(--ink); color: var(--paper); }
+  /* its list opens above the tab bar, next to the thumb */
+  .now-pop { top: auto; bottom: calc(72px + env(safe-area-inset-bottom)); max-height: calc(100vh - var(--top-h, 56px) - 90px); max-height: calc(100dvh - var(--top-h, 56px) - 90px); }
+}
+
+/* The Now pill is one of the phone's three tabs, each a third of the bar (web/style.css .topnav a). Its word must be able
+   to wrap and the pill must be able to shrink, or the bar's content is wider than the screen and the whole document scrolls sideways: in Traditional Chinese
+   the two tabs (媒體庫 / 新專案) plus the pill made a 320 px phone 391 px wide. This file loads after style.css, so the
+   rule lives here. */
+@media (max-width: 520px) {
+  .topnav .now-pill { flex: 1 1 0; min-width: 0; min-height: 44px; border: 0; white-space: normal; overflow-wrap: anywhere; }
+  /* its number is one word beside the ring; 54px = the room of the longest one ("99 % +12"), which stays on the screen at 320 px */
+  .topnav .now-num { left: min(50% + 10px, 100% - 54px); white-space: nowrap; overflow-wrap: normal; }
+}
+
+/* The 44 px floor (web/exports.css's rule, repeated in web/style.css) has to be asked for here too: `.nc-screen
+   label.inline { min-height: 24px }` above is (0,2,1) in this file, which loads after style.css, so the floor in
+   style.css loses and the add-a-project screen kept 24 px labels. */
+@media (max-width: 520px) {
+  .nc-screen label.inline { min-height: 44px; }
+}
+
+/* The form's pickers (language, reading order, font, size, strip, honorifics) measured 41 px at 320-430 px — one under
+   the floor the rest of the app now keeps. 44 px on a phone, nothing above 520 px. */
+@media (max-width: 520px) {
+  .nc-screen select, #mg-src, #mg-dst, #mg-order, #mg-font, #mg-size, #mg-strip, #mg-honorifics { min-height: 44px; }
+}
+
+/* 🖼 Text on the artwork (index.html #mg-atx, web/newproject.js mgAtx*): who.css's choice cards, two in a row, one under
+   the other on a narrow phone (the long second choice must not be cut); the sound-effects switch greyed while it has
+   nothing to do. Two classes, so who.css (loaded after this file) does not turn it into four columns. */
+.atx-form { margin: 14px 0 6px; }
+.who-opts.atx-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.atx-hint { margin: 6px 0 0; }
+.nc-screen label.atx-dim { opacity: .55; cursor: not-allowed; }
+@media (max-width: 400px) {
+  .who-opts.atx-opts { grid-template-columns: minmax(0, 1fr); }
+}

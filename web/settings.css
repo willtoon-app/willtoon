@@ -1,0 +1,121 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Settings screen: its parts as cards, one row per setting (label and help on the left, the control in a column of
+   its own on the right: at most 300 px, so the words beside it keep their room; under the label on a narrow screen), and
+   the defaults per language as a From → Into pair with the two halves it shows. */
+/* borders of fields and the outline of the language and light / dark buttons: 3.5 : 1 on paper, 3.7 : 1 on white (the dark
+   look's value: style.css) */
+:root { --set-field-line: #8a857c; }
+.set-box { width: min(880px, 100%); background: var(--paper); }
+/* the head stays in sight while the sections scroll (the box scrolls inside the dialog's paper) */
+#settings { scroll-padding-top: 104px; }
+.set-box > .overlay-head { position: sticky; top: -6vh; z-index: 3; background: var(--paper); margin: -22px -26px 6px; padding: 16px 26px 10px;
+  border-radius: 16px 16px 0 0; border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.set-box > .overlay-head h2 { min-width: 0; }
+/* type per language: each word in its own language's font list (style.css :lang rules: the page's faces for the page's
+   language, the device's fonts for a word in another language, e.g. 日本語 / 한국어 among the page languages) */
+.set-box:lang(ja), .set-box [lang="ja"] { font-family: var(--sans); line-break: strict; }
+.set-box:lang(ko), .set-box [lang="ko"] { font-family: var(--sans); word-break: keep-all; }
+.set-box [lang="en"] { font-family: var(--sans); }
+.set-box:lang(ja) .set-k small, .set-box:lang(ko) .set-k small, .set-box:lang(ja) .set-hint, .set-box:lang(ko) .set-hint { line-height: 1.6; }
+
+.set-sec { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh); padding: 6px 22px 14px; margin: 16px 0; scroll-margin-top: 12px; }
+.set-sec > h3 { font-family: var(--head); font-size: 19px; margin: 12px 0 4px; }
+.set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, max-content); align-items: center; gap: 8px 24px; padding: 12px 0; border-bottom: 1px solid var(--line); }
+.set-row:last-child { border-bottom: 0; }
+/* the last row shown in its card (hidden rows may follow it): no line under it either */
+.set-sec > .set-row:not(:has(~ :not([hidden]))) { border-bottom: 0; }
+.set-row[hidden] { display: none; }
+.set-k { min-width: 0; }
+.set-k b, .set-k > label { display: block; font-weight: 600; }
+.set-k small { display: block; color: var(--ink3); font-size: 13px; }
+/* the control's column: right-aligned, never wider than 300 px (a list box fills it) */
+.set-row > :not(.set-k) { justify-self: end; max-width: 300px; min-width: 0; }
+.set-v { display: flex; justify-content: flex-end; }
+.set-v select { width: 300px; max-width: 100%; }
+.set-links { display: flex; }
+
+/* the light / dark buttons: an outlined group; the one in use lifted, bold and ringed in the accent colour (not by colour
+   alone) */
+#set-theme { border: 1px solid var(--set-field-line); flex: none; max-width: 100%; }
+#set-theme button { min-width: 56px; min-height: 32px; }
+#set-theme button[aria-pressed="true"] { background: var(--seg-on); color: var(--ink); font-weight: 600; box-shadow: inset 0 0 0 2px var(--accent); }
+
+/* who translates new projects (web/who.js fills the row: its label, its list box), its explanation under the label */
+.set-who { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+.set-row.set-who > * { justify-self: stretch; max-width: none; }
+.set-box .who-set-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 300px); align-items: center; gap: 8px 24px; margin: 0; }
+.set-box .who-set-row > label { font-weight: 600; }
+.set-box .who-set-row select { width: 100%; }
+.set-row.set-who > .set-who-hint { display: block; color: var(--ink3); font-size: 13px; max-width: calc(100% - 324px); }
+.set-who-hint:empty { display: none; }
+
+/* the pair: From and Into side by side, an arrow between them */
+.set-pair { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px 14px; margin: 12px 0 6px; padding: 12px 14px; background: var(--paper2); border-radius: 10px; }
+.set-pick { display: flex; flex-direction: column; gap: 4px; flex: 1 1 220px; min-width: 0; }
+.set-pick label { font-weight: 600; font-size: 14px; }
+.set-pick select { width: 100%; }
+.set-arrow { align-self: flex-end; padding-bottom: 8px; color: var(--ink3); font-size: 20px; }
+/* the two halves: side by side where both fit, else one under the other */
+.set-halves { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px; margin: 10px 0 4px; align-items: start; }
+.set-half { display: flex; flex-direction: column; gap: 10px; margin: 0; border: 1px solid var(--line); border-radius: var(--r); padding: 8px 14px 14px; min-width: 0; background: var(--card); }
+.set-half legend { font-family: var(--head); font-weight: 700; font-size: 16px; padding: 0 6px; }
+.set-fld { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink3); min-width: 0; }
+.set-fld select { width: 100%; }
+.set-half .hint { margin: 0; }
+/* "changed": a word, not a colour alone */
+.set-tag { display: inline-block; margin-inline-start: 8px; padding: 0 6px; border-radius: 6px; font-family: var(--sans); font-size: 12px; font-weight: 700; color: var(--accent); background: var(--accent-soft, var(--paper2)); vertical-align: middle; }
+.set-chg { font-size: 13px; color: var(--ink2); margin: 12px 0 0; }
+.set-chg[hidden] { display: none; }
+.set-chg button.link { font-size: 13px; color: var(--accent); }
+
+/* fields: borders that can be seen (3 : 1), targets at least 24 px */
+.set-box select, .set-box textarea, .set-box input[type=password] { border-color: var(--set-field-line); min-height: 32px; }
+.set-box input[type=checkbox] { width: 18px; height: 18px; accent-color: var(--accent); }
+.set-box label.inline { min-height: 28px; align-items: center; }
+.set-links { flex-wrap: wrap; gap: 8px 18px; }
+.set-links a, .set-links button { display: inline-flex; align-items: center; min-height: 28px; }
+.set-box .set-key { background: var(--card); box-shadow: var(--sh); scroll-margin-top: 12px; }
+
+/* the focus always shows: a 3 px ring in the accent colour */
+.set-box :focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.set-box h3:focus { outline: none; }
+.set-box h3:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+
+@media (prefers-reduced-motion: reduce) {
+  #settings, #settings * { transition: none !important; animation: none !important; scroll-behavior: auto !important; }
+}
+@media (max-width: 700px) {
+  /* every control under its label, the full width */
+  .set-row, .set-box .who-set-row { grid-template-columns: minmax(0, 1fr); align-items: stretch; gap: 10px; }
+  .set-row > :not(.set-k) { justify-self: stretch; max-width: none; }
+  .set-v { justify-content: stretch; }
+  .set-v select, .set-v .seg { width: 100%; }
+  .set-row.set-who > .set-who-hint { max-width: none; }
+  .set-sec { padding: 4px 14px 12px; }
+  #set-theme button { min-height: 44px; }
+  .set-box > .overlay-head { margin: -18px -16px 6px; padding: 12px 16px 8px; }
+  #set-theme { width: 100%; flex-wrap: nowrap; }
+  /* each choice as wide as its words (German "Dem System folgen" beside "Hell"), sharing what is left */
+  #set-theme button { flex: 1 1 auto; min-width: 0; padding: 5px 6px; white-space: normal; text-align: center; }
+  .set-arrow { display: none; }
+  .set-halves { grid-template-columns: minmax(0, 1fr); }
+}
+
+/* Same story as web/newproject.css: `.set-box label.inline { min-height: 28px }` and `.set-links a, .set-links button`
+   above outrank the floor in style.css (this file loads later and is more specific), so Settings kept 28 px rows. */
+@media (max-width: 520px) {
+  .set-box label.inline, .set-links a, .set-links button, .set-chg button.link { min-height: 44px; }
+  .set-box select, .set-box button, .set-box input:not([type="checkbox"]):not([type="radio"]) { min-height: 44px; }
+  .set-box .si-row .primary.sm, .set-box .si-row .ghost.sm { min-height: 44px; }
+  /* the head on a phone: the title whole in every language ("Einstellungen", "Налаштування"): Close keeps its × only
+     (its word stays for screen readers); a title still too long puts Save and Close on a line of their own */
+  .set-box > .overlay-head h2 { flex: 1 1 auto; }
+  #set-save { margin-left: auto; }
+  #set-close { min-width: 44px; justify-content: center; }
+  @media (max-width: 360px) {   /* title, Save and × on one row in German and Russian too */
+    .set-box > .overlay-head { gap: 4px; }
+    .set-box > .overlay-head h2 { font-size: 17px; }
+    #set-save { padding-inline: 9px; }
+  }
+  #set-close span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+}

@@ -1,0 +1,754 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""Lettering (typeset + letter_h, CPU only) on made-up projects: dst ko, en (caps on / off), ja horizontal. Checks: every line
+inside its balloon mask, whole words (ko / en), kinsoku (ja), fonts load and cover their language, per-line scale 0.7 / 1.5
+/ 2.0 as in the Manga tab's size test, per-line font, unknown font key = the project's font, project size 1.3 > 1.0, `tr` and
+the old `ko` key both read, label stripping, direction choice. No model, no real page. Run:
+python tests/test_worker_letter.py"""
+import importlib.util
+import os
+import random
+import sys
+import time
+
+import numpy as np
+from PIL import Image
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pagekit  # noqa: E402
+from pagekit import Checker  # noqa: E402
+
+from transapp import langs  # noqa: E402
+from transapp.worker import fonts, letter_h, typeset as ts  # noqa: E402
+
+check = Checker()
+SRC = "あいうえおかきく"
+HAS_V = importlib.util.find_spec("transapp.worker.letter_v") is not None
+HAS_BREAK = importlib.util.find_spec("transapp.worker.cjk_break") is not None
+print(f"   letter_v present: {HAS_V}; cjk_break present: {HAS_BREAK}")
+
+# ---- fonts load and cover their language (every offered key of every target, the new languages too)
+SAMPLES = {"ko": "안녕하세요! 정말 반가워요, 친구야?", "ja": "そんなこと、言われても困るよ！「待って」…ラーメン食べたい？",
+           "en": "Hello, World! What's up? I'm 100% sure... (OK)",
+           "es": "¡Hola! ¿Qué tal, señor? Mañana será otro día, corazón.",
+           "pt": "Olá! Você está bem? Ação, coração, não, pão, irmã.",
+           "de": "Grüß dich! Straße, Äpfel, Übung, größer, Mädchen.",
+           "ru": "Привет! Как дела? Ёжик в тумане, съешь ещё этих мягких булок.",
+           "zh-hans": "我饿了。你吃了吗？那我们一起吃饭吧！他说：“明天见。”",
+           "zh-hant": "我餓了。你吃了嗎？那我們一起吃飯吧！他說：「明天見。」",
+           # the six new targets: every letter their own alphabet adds to the Latin / Cyrillic base, in a made-up line
+           "fr": "Bonjour ! Ça va ? Où est l'œuvre, s'il vous plaît ? Noël, déjà ? « Très bien. »",
+           "id": "Halo! Apa kabar? Jangan khawatir, kita bertemu besok di Jakarta, ya.",
+           "it": "Ciao! Come stai? Perché non vieni più? È così, però: città, più, qual è.",
+           "pl": "Cześć! Jak się masz? Źle, że źdźbło łódki ń urągałoby źródłu: ą ć ę ł ń ó ś ź ż.",
+           "uk": "Привіт! Як справи? Ґанок, їжак, єнот, м'ята, п'ять; ґ є і ї ’ — усе на місці.",
+           "vi": "Chào bạn! Bạn khỏe không? Tôi ăn phở, uống cà phê, và đi Đà Nẵng: ạ ả ấ ầ ẩ ẫ ậ ắ ằ ẳ ẵ ặ."}
+OLD_LANGS = ("en", "ja", "ko")   # the three languages of the base: their checks are exactly the base's
+for lang, t in langs.TARGETS.items():
+    for k in t.fonts:
+        if not fonts.installed(k):
+            if lang in OLD_LANGS:
+                check(False, f"{lang} font {k}: its file is not on this machine")   # a shipped key is always there
+            else:
+                print(f"   ({lang} key {k}: its file is not on this machine, skipped)")
+            continue
+        f = fonts.font(k, 30, lang)
+        if lang in OLD_LANGS:
+            # the base check, unchanged: the key's OWN font draws the whole sample, no fallback, no skip
+            check(f is not None and fonts.cover(SAMPLES[lang], k, lang) == SAMPLES[lang],
+                  f"{lang} font {k} ({os.path.basename(fonts.font_file(k, lang)[0])}): loads, its own file draws every "
+                  f"sample character ({fonts.missing(SAMPLES[lang], k, lang)!r} missing)")
+            continue
+        # a new target: a shipped key holds its sample itself; a face from this machine may borrow a covering font, so
+        # a character it lacks is replaced for the line, never dropped or a box
+        cov = fonts.cover(SAMPLES[lang], k, lang)
+        kc = fonts.covering(SAMPLES[lang], k, lang)
+        check(f is not None and fonts.missing(SAMPLES[lang], kc, lang) == "" and cov
+              and (kc != k or fonts.missing(SAMPLES[lang], k, lang) == ""),
+              f"{lang} font {k} ({os.path.basename(fonts.font_file(k, lang)[0])}): loads, every sample character drawn "
+              f"(line lettered in {kc}" + (f", {fonts.missing(SAMPLES[lang], k, lang)!r} replaced)" if kc != k else ")"))
+    check(langs.default_font(lang) in t.fonts and fonts.missing(SAMPLES[lang], langs.default_font(lang), lang) == "",
+          f"{lang}: the default font ({langs.default_font(lang)}) holds every character of a made-up line")
+
+# ---- a font that lacks a character of the line: the line goes to one that has them all (never a dropped letter)
+RARE = "뷁 똠방각하"   # syllables outside the 2,350 of KS X 1001
+if fonts.installed("hand"):
+    check(fonts.missing("안녕하세요", "hand", "ko") == "" and fonts.covering("안녕하세요", "hand", "ko") == "hand",
+          "hand (Gaegu) keeps a line it can draw")
+    check(set(fonts.missing(RARE, "hand", "ko")) == {"뷁", "똠"}, f"hand lacks the rare syllables ({fonts.missing(RARE, 'hand', 'ko')!r})")
+    k2 = fonts.covering(RARE, "hand", "ko", langs.TARGETS["ko"].fonts)
+    check(k2 == fonts.FALLBACK["ko"] and fonts.missing(RARE, k2, "ko") == "" and fonts.cover(RARE, k2, "ko") == RARE,
+          f"the line with rare syllables is lettered in {k2}, complete")
+else:
+    print("   (Gaegu not installed: fallback checks skipped)")
+check(fonts.covering("abc", "no_such_font", "en") in langs.TARGETS["en"].fonts, "an unknown key falls back to an installed font")
+check(fonts.css("en_comic_italic")[2] == "italic" and fonts.css("round")[2] == "normal" and len(fonts.css("nope")) == 3, "css: family, weight, style")
+check(langs.default_font("ja") in langs.offered_fonts("ja") and all(fonts.installed(k) for k in langs.offered_fonts("ja")),
+      f"default font = the first installed ({langs.default_font('ja')}, {langs.default_font('ko')}, {langs.default_font('en')})")
+
+# ---- labels stripped in every language
+for raw, want in (("[sfx] 쾅", "쾅"), ("【キャプション】そして朝", "そして朝"), ("Caption: and then morning", "and then morning"),
+                  ("<narration>Later.</narration>", "Later."), ("［效果］x", "［效果］x"), ("(효과음) 쿵", "쿵"), ("セリフ：はい", "はい")):
+    check(ts.strip_tag(raw) == want, f"strip_tag {raw!r} -> {ts.strip_tag(raw)!r}")
+
+# ---- capture what typeset letters (the fit of every drawn unit, in unit order)
+captured = []
+_orig_draw = letter_h.draw
+
+
+def _rec(d, fit, x0, y0, *a, **kw):
+    captured.append((fit, x0, y0))
+    return _orig_draw(d, fit, x0, y0, *a, **kw)
+
+
+letter_h.draw = _rec
+
+
+def run(job):
+    captured.clear()
+    ts.typeset(job, [])
+    return pagekit.read_fit(job), list(captured)
+
+
+def letters_inside(job, page, uid_modes):
+    """Every new letter pixel (out vs clean) lies inside a balloon (2 px of anti-aliasing allowed) for units lettered fit /
+    loose / small; -> (ok, stray pixel count)."""
+    out = np.array(Image.open(os.path.join(job, "out", "001.png")).convert("RGB")).astype(int)
+    clean = np.array(Image.open(os.path.join(job, "clean", "001.png")).convert("RGB")).astype(int)
+    new = np.abs(out - clean).sum(axis=2) > 60
+    allowed = np.zeros(new.shape, bool)
+    for uid, m in page.balloon_masks.items():
+        if uid_modes.get(uid) in ("fit", "loose", "small"):
+            allowed |= m
+        else:
+            allowed |= np.ones(new.shape, bool)
+    from transapp.worker.common import dilate
+    stray = int((new & ~dilate(allowed, 2)).sum())
+    return stray == 0, stray, int(new.sum())
+
+
+def words_whole(text, lines):
+    return " ".join(lines) == " ".join(text.split())
+
+
+# =========================================================================== text outside balloons stays in its panel
+def new_pixels(job):
+    out = np.array(Image.open(os.path.join(job, "out", "001.png")).convert("RGB")).astype(int)
+    clean = np.array(Image.open(os.path.join(job, "clean", "001.png")).convert("RGB")).astype(int)
+    return np.abs(out - clean).sum(axis=2) > 60
+
+
+job = pagekit.new_job("letter_panel", {"src": "ja", "dst": "ko", "font": "round"})
+page = pagekit.six_balloons(rx=120)       # narrower balloons: art between the balloon and the panel's right edge
+PANEL = [520, 20, 990, 440]               # the top right panel; its balloon is unit 2
+page.panels = [[10, 20, 500, 440], PANEL, [10, 460, 990, 1380]]
+col = page.caption([930, 40, 975, 420])   # a narration column at the panel's right edge (as vertical Japanese sits)
+page.write(job)
+pagekit.write_trans(job, {**{i: {"src": SRC, "tr": "안녕 반가워"} for i in range(1, 7)},
+                          col: {"src": "一日平均睡眠時間八時間", "tr": "하루 평균 수면 시간 8시간"}})
+fit, cap = run(job)
+new = new_pixels(job)
+new[page.balloon_masks[2]] = False         # the balloon's own lettering
+band = new[:450, 505:]                    # right of the gutter: the left panel's balloon is not looked at
+ys, xs = np.nonzero(band)
+xs = xs + 505
+check(len(xs) > 200 and xs.max() < PANEL[2] and xs.min() > PANEL[0] and ys.max() < PANEL[3] and ys.min() > PANEL[1],
+      f"ko: a narration column at a panel's edge, lettered in lines, stays inside the panel (x {xs.min()}–{xs.max()}, panel {PANEL[0]}–{PANEL[2]})")
+check(fit[col]["mode"] in ("fit", "loose", "small") and fit[col]["size"] >= 14, f"… readable ({fit[col]['size']} px, {fit[col]['mode']})")
+page.panels = []
+page.write(job)
+fit, cap = run(job)
+check(fit[col]["size"] >= 14, "no panel found around the piece: lettered as before (the page is the limit)")
+
+# =========================================================================== a hyphenated word may break after its hyphen
+tk, _j = letter_h.tokens_of("DING-DONG went the well-known bell, W-wait, a U-2!", "en")
+check([t.lstrip(letter_h.GLUE) for t in tk] == ["DING-", "DONG", "went", "the", "well-", "known", "bell,", "W-wait,", "a U-2!"]
+      and [t.startswith(letter_h.GLUE) for t in tk] == [False, True, False, False, False, True, False, False, False],
+      "en: a hyphenated word gives a break after the hyphen; a stutter and U-2 stay whole ('a' held to the next word; "
+      "'the well-known' is longer than HOLD_MAX)")
+narrow = np.ones((200, 100), bool)
+fh = letter_h.fit("DING-DONG", narrow, "en_comic", "en", 26, phases=((False, 26),))
+fw = letter_h.fit("DINGADONG", narrow, "en_comic", "en", 26, phases=((False, 26),))
+check(fh is not None and fh["lines"] == ["DING-", "DONG"] and fw is None, f"en: DING-DONG in a narrow balloon breaks after the hyphen ({fh and fh['lines']}); a word without one is never broken")
+fl = letter_h.fit("DING-DONG", np.ones((200, 400), bool), "en_comic", "en", 26)
+
+# the row counts that cannot hold the text are left out before they are tried (_least_rows): the same setting, sooner
+rnd, bad, many = random.Random(429), [], 0
+SOME = {"en": "I it the of you Together AWAY! don't W-wait twenty-five Tonight, To Yes... AVATAR Ta. fifty".split(),
+        "ko": "그래 어서 와요! 정말? 같이 가자. 아니야... 오늘은 비가 온다 12시".split(), "ja": list("これは本ですか？ピカッ！カタカナ、東京へ行くよ…"),
+        "ru": "Да нет Почему? Тогда Идём Ты".split(), "de": "Donaudampfschifffahrt ja Straßenbahn Wir gehen! Tür".split()}
+least_rows = letter_h._least_rows
+for i in range(60):
+    lang = rnd.choice(list(SOME))
+    t = ("" if lang == "ja" else " ").join(rnd.choice(SOME[lang]) for _ in range(rnd.choice((1, 2, 4, 8, 16, 30))))
+    if rnd.random() < 0.2:
+        t = t.replace(" ", "\n", 1)
+    h, w = rnd.randrange(40, 300), rnd.randrange(30, 300)
+    yy, xx = np.mgrid[0:h, 0:w]
+    room = (np.ones((h, w), bool), ((yy - h / 2) / (h / 2)) ** 2 + ((xx - w / 2) / (w / 2)) ** 2 <= 1, xx > w * 0.3 * np.abs(np.sin(yy / 40.0 + i)))[i % 3]
+    kw = dict(phases=rnd.choice((None, ((False, 14), (False, 9), (True, 9)))), hyph=rnd.random() < 0.5, rows=rnd.choice((None, 2, 5)))
+    size, key = rnd.choice((20, 36)), lang if lang in ("ko", "ja") else "en"
+    got = letter_h.fit(t, room, key, lang, size, 9, **kw)
+    letter_h._least_rows = lambda *a: 1
+    plain = letter_h.fit(t, room, key, lang, size, 9, **kw)
+    letter_h._least_rows = least_rows
+    many += bool(got)
+    if repr(got) != repr(plain):
+        bad.append((lang, len(t), h, w))
+check(not bad and many > 30, f"60 texts are set as when every number of rows is tried ({many} fit, differ: {bad})")
+tight = letter_h.fit("YI-YI-YI-YI-YI-YI-YI-YI!", np.ones((30, 251), bool), "en_comic", "en", 24, 9)
+check(tight and tight["size"] == 24, f"a stutter that just fits keeps its size: letters stand closer after a hyphen ({tight and tight['size']})")
+t0 = time.perf_counter()
+long_fit = letter_h.fit("word of it " * 180, np.ones((900, 700), bool), "en", "en", 48, 9, phases=((False, 9), (True, 9)))
+took = time.perf_counter() - t0
+check(long_fit and took < 20, f"a line of 2,000 letters is set in seconds, not minutes ({took:.1f} s)")
+check(fl["lines"] == ["DING-DONG"], "en: with room the hyphenated word stays on one line, without a space")
+check(letter_h.tokens_of("민수-씨 안녕", "ko")[0] == ["민수-", letter_h.GLUE + "씨", "안녕"] or letter_h.tokens_of("민수-씨 안녕", "ko")[0] == ["민수-씨", "안녕"],
+      "ko: tokens stay words")
+
+# =========================================================================== dst = ko (from ja)
+short_ko = "안녕 반가워"
+long_ko = "이건 꽤 긴 문장이라서 큰 글씨로는 말풍선 안에 다 들어가지 않을 수도 있어요 정말로요"
+job = pagekit.new_job("letter_ko", {"src": "ja", "dst": "ko", "font": "round"})
+page = pagekit.six_balloons()
+page.write(job)
+scale = {1: None, 2: None, 3: 0.7, 4: 1.5, 5: 2.0, 6: None}
+text = {1: short_ko, 2: short_ko, 3: short_ko, 4: short_ko, 5: long_ko, 6: long_ko}
+pagekit.write_trans(job, {i: {"src": SRC, "tr": text[i], "keep": False, **({"scale": scale[i]} if scale[i] else {})} for i in range(1, 7)})
+fit, cap = run(job)
+print("   ko sizes:", {k: (v["size"], v["mode"], v.get("scale")) for k, v in fit.items()})
+auto = fit[1]["size"]
+check(fit[2]["size"] == auto, f"ko: auto lines get the same size ({auto} px)")
+check(abs(fit[3]["size"] - 0.7 * auto) <= 2, f"ko: 70 % -> {fit[3]['size']} px (~ {0.7 * auto:.0f})")
+check(fit[4]["size"] >= 1.3 * auto, f"ko: 150 % on a short line -> {fit[4]['size']} px (>= 1.3 x auto)")
+check(not fit[5].get("overflow") and fit[5]["size"] >= fit[6]["size"] and fit[5]["mode"] in ("fit", "loose"),
+      f"ko: 200 % on a long line: {fit[5]['size']} px, {fit[5]['mode']}, not smaller than auto ({fit[6]['size']} px)")
+check(all(v["dir"] == "h" for v in fit.values()), "ko: every line horizontal (dir h in the fit report)")
+check(all(words_whole(text[i + 1], c[0]["lines"]) for i, c in enumerate(cap)), "ko: words whole: " +
+      " | ".join("/".join(c[0]["lines"]) for c in cap[4:6]))
+ok, stray, tot = letters_inside(job, page, {k: v["mode"] for k, v in fit.items()})
+check(ok and tot > 1000, f"ko: every letter inside its balloon ({tot} letter pixels, {stray} outside)")
+check(fit[3].get("scale") == 0.7 and fit[4].get("scale") == 1.5 and "scale" not in fit[1], "ko: the fit report carries the scale")
+
+# a line too long even at auto: 200 % behaves exactly like auto
+pagekit.write_trans(job, {**{i: {"src": SRC, "tr": "짧게"} for i in range(1, 7)},
+                          5: {"src": SRC, "tr": long_ko * 3, "scale": 2.0}, 6: {"src": SRC, "tr": long_ko * 3}})
+fit2, _ = run(job)
+check((fit2[5]["size"], fit2[5]["mode"]) == (fit2[6]["size"], fit2[6]["mode"]),
+      f"ko: too long even at auto: 200 % = auto ({fit2[5]['size']} px {fit2[5]['mode']} / {fit2[6]['size']} px {fit2[6]['mode']})")
+
+# per-line font, unknown key, the old `ko` key, `tr` wins over `ko`
+fonts_ = {1: None, 2: "heavy", 3: "soft", 4: "nope", 5: "en_comic", 6: None}
+units = {i: {"src": SRC, "tr": short_ko, **({"font": fonts_[i]} if fonts_[i] else {})} for i in range(1, 7)}
+units[6] = {"src": SRC, "ko": short_ko}   # a project copied from the Manga tab
+pagekit.write_trans(job, units)
+fit3, cap3 = run(job)
+check("font" not in fit3[1] and fit3[2].get("font") == "heavy" and fit3[3].get("font") == "soft",
+      "ko: the fit report names the line's font (none for the project's)")
+check("font" not in fit3[4] and "font" not in fit3[5], "ko: an unknown key and another language's key fall back to the project's font")
+out = np.array(Image.open(os.path.join(job, "out", "001.png")).convert("L"))
+ink = {}
+for i in range(6):
+    cx, cy = 250 + 500 * (i % 2), 230 + 460 * (i // 2)
+    ink[i + 1] = int((out[cy - 150:cy + 150, cx - 150:cx + 150] < 128).sum())
+print("   ko ink per balloon:", ink)
+check(ink[2] > ink[1] > ink[3] > 0, f"ko: very bold > round > thin ({ink[2]} > {ink[1]} > {ink[3]} dark pixels)")
+check(abs(ink[4] - ink[1]) <= ink[1] * 0.02 and abs(ink[5] - ink[1]) <= ink[1] * 0.02, "ko: the fallback keys look like the project's font")
+check(6 in fit3 and abs(ink[6] - ink[1]) <= ink[1] * 0.02, "ko: the old `ko` key is lettered like `tr`")
+pagekit.write_trans(job, {i: {"src": SRC, "tr": short_ko, "ko": "다른 글"} for i in range(1, 7)})
+_, cap4 = run(job)
+check(all(c[0]["lines"] == ["안녕 반가워"] for c in cap4), "ko: `tr` wins over the old `ko` key")
+
+# project size 1.3 vs 1.0
+pagekit.write_trans(job, {i: {"src": SRC, "tr": short_ko} for i in range(1, 7)})
+fa, _ = run(job)
+pagekit.set_options(job, {"src": "ja", "dst": "ko", "font": "round", "size": 1.3})
+fb, _ = run(job)
+pagekit.set_options(job, {"src": "ja", "dst": "ko", "font": "round", "size": 0.7})
+fc, _ = run(job)
+print(f"   ko project size 1.0 / 1.3 / 0.7: {fa[1]['size']} / {fb[1]['size']} / {fc[1]['size']} px")
+check(fb[1]["size"] >= 1.2 * fa[1]["size"] and fb[1]["mode"] == "fit", f"ko: project size 1.3 -> {fb[1]['size']} px vs {fa[1]['size']} px")
+check(abs(fc[1]["size"] - 0.7 * fa[1]["size"]) <= 2, f"ko: project size 0.7 -> {fc[1]['size']} px")
+check(fb[1].get("target") and fb[1]["target"] == round(fa[1]["target"] * 1.3), "ko: the fit report's target is the scaled one")
+
+# =========================================================================== dst = en (caps off / on)
+short_en = "Hi there!"
+long_en = "This is quite a long sentence, so it may not fit inside the balloon at a big size at all, really."
+text_en = {1: short_en, 2: short_en, 3: short_en, 4: short_en, 5: long_en, 6: long_en}
+for caps in (False, True):
+    job = pagekit.new_job("letter_en", {"src": "ja", "dst": "en", "font": "en_comic", "caps": caps})
+    page = pagekit.six_balloons()
+    page.write(job)
+    pagekit.write_trans(job, {i: {"src": SRC, "tr": text_en[i], **({"scale": scale[i]} if scale[i] else {})} for i in range(1, 7)})
+    fit, cap = run(job)
+    tag = f"en caps {'on' if caps else 'off'}"
+    print(f"   {tag} sizes:", {k: (v["size"], v["mode"]) for k, v in fit.items()}, "| long:", " / ".join(cap[5][0]["lines"]))
+    auto = fit[1]["size"]
+    check(fit[2]["size"] == auto and abs(fit[3]["size"] - 0.7 * auto) <= 2 and fit[4]["size"] >= 1.3 * auto,
+          f"{tag}: auto {auto}, 70 % {fit[3]['size']}, 150 % {fit[4]['size']} px")
+    check(not fit[5].get("overflow") and fit[5]["size"] >= fit[6]["size"], f"{tag}: 200 % long line {fit[5]['size']} px {fit[5]['mode']}")
+    want = {i: (text_en[i].upper() if caps else text_en[i]) for i in text_en}
+    check(all(words_whole(want[i + 1], c[0]["lines"]) for i, c in enumerate(cap)), f"{tag}: words whole, text as wanted")
+    check(caps == all(c[0]["lines"][0].isupper() for c in cap), f"{tag}: capitals only when the project asks")
+    ok, stray, tot = letters_inside(job, page, {k: v["mode"] for k, v in fit.items()})
+    check(ok and tot > 1000, f"{tag}: every letter inside its balloon ({tot} letter pixels, {stray} outside)")
+    check("font" not in fit[1], f"{tag}: project font en_comic is not reported per line")
+    check(all(v["dir"] == "h" for v in fit.values()), f"{tag}: horizontal")
+# en project with no font option: the target's first font
+job = pagekit.new_job("letter_en_nofont", {"src": "ko", "dst": "en"})
+p = pagekit.six_balloons(src="ko", src_text="안녕하세요 반가워요")
+p.write(job)
+pagekit.write_trans(job, {1: {"tr": "Hello", "font": "en_heavy"}, 2: {"tr": "Hello"}, 3: {"tr": "Hello", "font": "round"}})
+fit, _ = run(job)
+check(fit[1].get("font") == "en_heavy" and "font" not in fit[2] and "font" not in fit[3],
+      "en: no project font -> the target's first; a Korean key on an English line -> the project's")
+
+# =========================================================================== dst = ja, horizontal (from ko)
+ja_long = "そんなこと、言われても困るよ！「ちょっと待って」って言ったでしょ？ぜったいにゆるさないからね…っ"
+ja_short = "ありがとう！"
+job = pagekit.new_job("letter_ja_h", {"src": "ko", "dst": "ja", "direction": "horizontal"})
+page = pagekit.six_balloons(src="ko", src_text="안녕하세요 반가워요")
+page.write(job)
+tx = {1: ja_short, 2: ja_short, 3: ja_long, 4: ja_long, 5: ja_long, 6: ja_short}
+pagekit.write_trans(job, {1: {"tr": tx[1]}, 2: {"tr": tx[2], "font": "ja_mincho"}, 3: {"tr": tx[3]}, 4: {"tr": tx[4], "scale": 0.7},
+                          5: {"tr": tx[5], "font": "ja_heavy"}, 6: {"tr": tx[6], "dir": "h"}})
+fit, cap = run(job)
+print("   ja-h sizes:", {k: (v["size"], v["mode"], v["lines"]) for k, v in fit.items()})
+print("   ja-h long lines:", " | ".join(cap[2][0]["lines"]))
+check(all(v["dir"] == "h" for v in fit.values()), "ja horizontal (project direction): every line horizontal")
+check(all("".join(c[0]["lines"]) == tx[i + 1].replace(" ", "") for i, c in enumerate(cap)), "ja: lines joined without spaces give the text back")
+bad = [ln for c in cap for ln in c[0]["lines"] if ln[0] in letter_h.NO_START or ln[-1] in letter_h.NO_END]
+check(not bad and max(len(c[0]["lines"]) for c in cap) >= 3, f"ja: kinsoku kept on multi-line text (bad lines: {bad})")
+ok, stray, tot = letters_inside(job, page, {k: v["mode"] for k, v in fit.items()})
+check(ok and tot > 1000, f"ja: every letter inside its balloon ({tot} letter pixels, {stray} outside)")
+check(fit[2].get("font") == "ja_mincho" and fit[5].get("font") == "ja_heavy" and "font" not in fit[1], "ja: per-line fonts reported")
+check(fit[4]["size"] < fit[3]["size"], f"ja: 70 % line smaller ({fit[4]['size']} < {fit[3]['size']} px)")
+
+# fallback chunker on its own (whatever cjk_break does)
+ch = letter_h._cjk_fallback("「えっ、ほんと？」ＯＫだよー　OK!")
+check("".join(ch).replace(" ", "") == "「えっ、ほんと？」ＯＫだよーOK!" and not any(c[0] in letter_h.NO_START for c in ch[1:] if c.strip())
+      and not any(c[-1] in letter_h.NO_END for c in ch), f"cjk fallback chunks: {ch}")
+check("ＯＫ" in ch and "OK!" in ch, "cjk fallback: a Latin run stays one chunk")
+
+# a short Japanese line breaks between its words before inside them, and inside a word only for clearly bigger letters
+if HAS_BREAK:
+    narrow, flat = np.ones((200, 60), bool), np.ones((40, 100), bool)
+    f_n = letter_h.fit("ネコです！", narrow, langs.default_font("ja"), "ja", 40)
+    f_f = letter_h.fit("ピカン！", flat, langs.default_font("ja"), "ja", 40)
+    check(f_n and f_n["lines"] == ["ネコ", "です！"], f"ja: a narrow box breaks between words ({f_n and f_n['lines']})")
+    check(f_f and f_f["lines"] == ["ピカン！"], f"ja: a low box keeps a short word whole ({f_f and (f_f['lines'], f_f['size'])})")
+
+# =========================================================================== direction choice
+U_wide, U_tall = {"bbox": [0, 0, 400, 100]}, {"bbox": [0, 0, 100, 300]}
+check(ts.pick_direction(U_tall, {}, {}, "ko") == ("h", False) and ts.pick_direction(U_tall, {"dir": "v"}, {"direction": "vertical"}, "en") == ("h", False),
+      "ko / en: always horizontal")
+check(ts.pick_direction(U_tall, {}, {"direction": "auto"}, "ja") == ("v", True) and ts.pick_direction(U_wide, {}, {}, "ja") == ("h", True),
+      "ja auto: tall box vertical, box wider than 1.6 x its height horizontal")
+check(ts.pick_direction(U_tall, {"dir": "h"}, {"direction": "vertical"}, "ja") == ("h", False)
+      and ts.pick_direction(U_wide, {}, {"direction": "vertical"}, "ja") == ("v", False), "ja: line dir > project direction > auto")
+job = pagekit.new_job("letter_ja_auto", {"src": "ko", "dst": "ja"})
+page = pagekit.six_balloons(src="ko", src_text="안녕하세요 반가워요", rx=140, ry=200)   # clearly taller than wide
+page.write(job)
+pagekit.write_trans(job, {i: {"tr": ja_short} for i in range(1, 7)})
+fit, _ = run(job)
+if HAS_V:
+    print("   ja auto with letter_v:", {k: (v["size"], v["mode"], v["dir"]) for k, v in fit.items()})
+    check(all(v["dir"] == "v" for v in fit.values()), "ja auto with letter_v: tall balloons lettered vertically")
+    ok, stray, tot = letters_inside(job, page, {k: v["mode"] for k, v in fit.items()})
+    check(ok and tot > 1000, f"ja vertical: every letter inside its balloon ({tot} letter pixels, {stray} outside)")
+# without letter_v (simulated): horizontal, marked dir_fallback
+_orig_lm = ts.letter_module
+ts.letter_module = lambda d: (letter_h, d == "v")
+fit, _ = run(job)
+ts.letter_module = _orig_lm
+check(all(v["dir"] == "h" and v.get("dir_fallback") for v in fit.values()), "ja auto without letter_v: horizontal, marked dir_fallback")
+# a wide balloon goes horizontal by the auto rule; a line's dir "h" wins
+job = pagekit.new_job("letter_ja_wide", {"src": "en", "dst": "ja"})
+page = pagekit.Page(1000, 600, "en")
+for i in range(6):
+    page.balloon(250 + 500 * (i % 2), 100 + 200 * (i // 2), 220, 34, src="HELLO THERE", vertical=False)
+page.write(job)
+pagekit.write_trans(job, {i: {"tr": ja_short, **({"dir": "v"} if i == 6 else {})} for i in range(1, 7)})
+fit, _ = run(job)
+check(all(fit[i]["dir"] == "h" for i in range(1, 6)), f"ja auto: balloons too flat for columns lettered horizontally {fit}")
+# the project's rule for balloons: columns only in a balloon taller than wide whose columns hold MIN_CELLS letters; lines
+# in a wide oval (however tall), a chat-app bubble, and (a source written in lines) a balloon only a little taller than wide
+def ellipse(w, h):
+    m = np.zeros((h, w), bool)
+    yy, xx = np.ogrid[:h, :w]
+    m[((xx - w / 2) / (w / 2)) ** 2 + ((yy - h / 2) / (h / 2)) ** 2 <= 1] = True
+    return m
+
+
+oval, tall, roundish = ellipse(400, 200), ellipse(200, 400), ellipse(220, 250)
+chat = np.zeros((120, 400), bool)
+chat[5:115, 5:395] = True
+check(ts.balloon_dir(oval, oval, 30) == "h" and ts.balloon_dir(tall, tall, 30) == "v" and ts.balloon_dir(tall, tall, 100) == "h"
+      and ts.balloon_dir(chat, chat, 20) == "h",
+      "balloon_dir: a wide oval: horizontal; a tall oval: vertical, unless its columns hold under 4 letters; a chat bubble: horizontal")
+check(ts.balloon_dir(roundish, roundish, 30) == "v" and ts.balloon_dir(roundish, roundish, 30, True) == "h"
+      and ts.balloon_dir(tall, tall, 30, True) == "v",
+      "balloon_dir: a balloon a little taller than wide keeps columns on a page written in columns, lines on a page written "
+      "in lines; a clearly tall one keeps columns on both")
+# columns a letterer would not set: words broken across columns, or several columns of under 4 letters each
+check(ts.poor_columns({"dir": "v", "cols": [{"cells": list("ab")}, {"cells": list("cd")}, {"cells": list("e")}]})
+      and ts.poor_columns({"dir": "v", "fine": True, "cols": [{"cells": list("abcde")}, {"cells": list("fg")}]})
+      and not ts.poor_columns({"dir": "v", "cols": [{"cells": list("abc")}]})
+      and not ts.poor_columns({"dir": "v", "cols": [{"cells": list("abcde")}, {"cells": list("fg")}]})
+      and not ts.poor_columns({"dir": "h", "lines": ["ab", "cd"]}), "poor_columns: split words / short columns only")
+if HAS_V:
+    check(fit[6]["dir"] == "v" or fit[6]["mode"] != "below", f"ja: a line's dir v is kept ({fit[6]})")
+
+# columns are the rule for ja balloons, but lines win when the columns' letters are under DIR_RATIO x the lines' size
+if HAS_V:
+    job = pagekit.new_job("letter_ja_ratio", {"src": "ko", "dst": "ja"})
+    page = pagekit.six_balloons(src="ko", src_text="안녕하세요 반가워요", rx=140, ry=200)
+    page.write(job)
+    pagekit.write_trans(job, {i: {"tr": ja_short} for i in range(1, 7)})
+    fit_r, _ = run(job)
+    saved = ts.DIR_RATIO
+    ts.DIR_RATIO = 1.5   # any column fit counts as "much smaller": every rule-led balloon switches to lines
+    pagekit.write_trans(job, {i: {"tr": ja_short, **({"dir": "v"} if i == 1 else {})} for i in range(1, 7)})
+    fit_s, _ = run(job)
+    ts.DIR_RATIO = saved
+    check(all(v["dir"] == "v" for v in fit_r.values()) and fit_s[1]["dir"] == "v"
+          and all(fit_s[i]["dir"] == "h" and "mixed_dir" in (fit_s[i].get("faults") or []) for i in range(2, 7)),
+          f"ja: columns kept at DIR_RATIO {saved}; columns much smaller than lines -> lines, flagged mixed_dir "
+          f"({[(v['dir'], v['size']) for v in fit_s.values()]})")
+
+# the same page of balloons a little taller than wide: a page written in columns keeps its columns, a page written in
+# lines is lettered in lines throughout (no columns of a few letters next to lines on one page)
+if HAS_V:
+    ja_mid = "そんなこと言われても困るよ！"
+    dirs = {}
+    for s in ("ja", "ko"):
+        job = pagekit.new_job("letter_ja_lean_" + s, {"src": s, "dst": "ja"})
+        page = pagekit.six_balloons(src=s, src_text="あいうえおかきく" if s == "ja" else "안녕하세요 반가워요")
+        page.write(job)
+        pagekit.write_trans(job, {i: {"tr": ja_mid} for i in range(1, 7)})
+        fit_l, _ = run(job)
+        dirs[s] = [v["dir"] for v in fit_l.values()]
+        if s == "ja":
+            ok, stray, tot = letters_inside(job, page, {k: v["mode"] for k, v in fit_l.items()})
+            check(ok and all(v["mode"] == "fit" for v in fit_l.values()), f"ja columns: inside, at the normal size ({stray} outside)")
+    check(dirs["ja"] == ["v"] * 6 and dirs["ko"] == ["h"] * 6, f"ja auto: columns on a page written in columns, lines on a page "
+          f"written in lines ({dirs})")
+
+# a title on a drawn prop (a yellow board on white paper, hardly bigger than the old title) with a long translation: the
+# letters stay on the board (smaller), never past its edge onto the paper around it (they had: mode loose, 13 px, about 700 px outside)
+job = pagekit.new_job("letter_prop", {"src": "ko", "dst": "ja"})
+page = pagekit.Page(1000, 1000, "ko")
+for i in range(6):   # balloons for the project's normal size
+    page.balloon(150 + 350 * (i % 3), 150 + 300 * (i // 3), 120, 90, src="안녕하세요", vertical=False)
+page.dr.rectangle([392, 727, 548, 793], fill=(250, 220, 120))
+uid = page.caption([400, 735, 540, 785], src="우리 집 이야기", vertical=False)
+page.write(job)
+pagekit.write_trans(job, {**{i: {"tr": "はい"} for i in range(1, 7)}, uid: {"tr": ("わたしたちの家のとても長いお話をしよう" * 4)[:70]}})
+fit_p, _ = run(job)
+out = np.array(Image.open(os.path.join(job, "out", "001.png")).convert("L")).astype(int)
+was = np.array(Image.open(os.path.join(job, "clean", "001.png")).convert("L")).astype(int)
+new = np.abs(out - was) > 60
+board = np.zeros(new.shape, bool)
+board[727:794, 392:549] = True
+check(new[700:820, 360:580].sum() > 100 and not (new[700:820, 360:580] & ~board[700:820, 360:580]).any(),
+      f"a title on a drawn board stays on the board ({fit_p[uid]['mode']}, {fit_p[uid]['size']} px, "
+      f"{int((new[700:820, 360:580] & ~board[700:820, 360:580]).sum())} px outside)")
+
+# a short piece outside balloons boxed in by other text, at the right end of a wide panel (a whole row of the page taken as
+# one panel), with a long translation: its letters stay near the piece, never at the far side of the panel
+job = pagekit.new_job("letter_near", {"src": "en", "dst": "en"})
+page = pagekit.Page(1000, 1000, "en")
+for i in range(6):
+    page.balloon(150 + 350 * (i % 3), 560 + 220 * (i // 3), 120, 80, src="HELLO THERE", vertical=False)
+page.panels = [[10, 10, 990, 420]]
+near = page.caption([880, 300, 920, 330], src="EH!", vertical=False)
+others = [page.caption(b, src="AH", vertical=False) for b in ([815, 290, 872, 340], [928, 290, 985, 340],
+                                                               [865, 245, 935, 293], [865, 337, 935, 385])]
+page.write(job)
+pagekit.write_trans(job, {**{i: {"tr": "HI"} for i in range(1, 7)}, **{o: {"tr": "AH"} for o in others},
+                          near: {"tr": "WAIT, THIS CANNOT BE HAPPENING TO ALL OF US RIGHT NOW!"}})
+fit_n, _ = run(job)
+new = new_pixels(job)[:430]
+xs = np.nonzero(new)[1]
+check(len(xs) > 50 and xs.min() >= 600, f"a boxed-in piece at a wide panel's end is lettered near it ({fit_n[near]['mode']}, "
+      f"letters from x {xs.min() if len(xs) else None}; piece at 880)")
+
+# a caption outside balloons whose box measures big (several signs taken as one piece) is lettered near the size of its
+# source letters, not at the size its box suggests
+job = pagekit.new_job("letter_cap", {"src": "en", "dst": "ja"})
+page = pagekit.Page(1000, 1000, "en")
+for i in range(6):
+    page.balloon(150 + 350 * (i % 3), 150 + 220 * (i // 3), 120, 80, src="HELLO THERE", vertical=False)
+f40 = fonts.font("en_comic", 40, "en")
+for k, line in enumerate(("BIG SALE", "FRESH FISH", "OPEN LATE")):   # three signs, 40 px letters, far apart
+    page.dr.text((115 + 245 * k, 610 + 70 * k), line, font=f40, fill="black")
+cap = page.caption([105, 600, 985, 820], src="BIG SALE FRESH FISH OPEN LATE", vertical=False)
+page.write(job)
+pagekit.write_trans(job, {**{i: {"tr": "はい"} for i in range(1, 7)}, cap: {"tr": "今日は大売り出し、新鮮な魚"}})
+fit_c, _ = run(job)
+lh = ts.letter_height(np.array(Image.open(os.path.join(job, "src", "001.png")).convert("RGB")), [105, 600, 985, 820])
+check(lh and 22 <= lh <= 40 and fit_c[cap]["size"] <= ts.LETTER_CAP * lh + 1,
+      f"a big caption box is lettered near its source letters (letters {lh} px, lettered {fit_c[cap]['size']} px)")
+
+# Japanese in small balloons of a scan lettered small: inside the balloon a little under the readable size (either
+# direction) rather than whole lines past the outline
+job = pagekit.new_job("letter_ja_tight", {"src": "en", "dst": "ja"})
+page = pagekit.Page(660, 900, "en")
+for i in range(6):
+    page.balloon(120 + 210 * (i % 3), 150 + 300 * (i // 3), 70, 30, src="HI THERE", vertical=False)
+page.write(job)
+pagekit.write_trans(job, {i: {"tr": "そんなに急がなくても大丈夫だよ、また明日ね！"} for i in range(1, 7)})
+fit_t, _ = run(job)
+ok, stray, tot = letters_inside(job, page, {k: "fit" for k in fit_t})
+check(ok and tot > 500 and all(v["mode"] != "over" for v in fit_t.values()),
+      f"ja in small balloons: inside, never `over` ({[(v['mode'], v['size']) for v in fit_t.values()]}, {stray} px outside)")
+
+# Korean: a name keeps its title (카터 씨), a negation its verb (안 돼)
+tk, _j = letter_h.tokens_of("그래요, 민수 씨! 아,안 돼!", "ko")
+check("민수 씨!" in tk and "아,안 돼!" in tk, f"ko: 민수 씨 and 안 돼 stay together ({tk})")
+
+# ja auto, a low balloon (not wide enough for the 1.6 rule) with a line too long for it either way: both directions are laid
+# out and the one with less ink outside the balloon is used; a project set to vertical stays vertical
+if HAS_V:
+    import numpy as np
+    from PIL import Image
+    # (five times: a balloon's letters shrink down to the smallest readable size inside it before going past its
+    # outline)
+    ja_long = "これはとても長いせりふで、縦書きではこの低い吹き出しに" * 8
+
+    def low_balloons(direction):
+        job = pagekit.new_job("letter_ja_low_" + direction, {"src": "en", "dst": "ja", "direction": direction})
+        page = pagekit.Page(1000, 900, "en")
+        for i in range(6):
+            page.balloon(250 + 500 * (i % 2), 150 + 300 * (i // 2), 120, 80, src="HEY YOU", vertical=False)
+        page.write(job)
+        pagekit.write_trans(job, {i: {"tr": ja_long} for i in range(1, 7)})
+        fit, _ = run(job)
+        inside = np.zeros((900, 1000), bool)
+        for m in page.balloon_masks.values():
+            inside |= m
+        out = np.array(Image.open(os.path.join(job, "out", "001.png")).convert("L")).astype(int)
+        was = np.array(Image.open(os.path.join(job, "clean", "001.png")).convert("L")).astype(int)
+        return fit, int(((np.abs(out - was) > 60) & ~inside).sum())
+
+    fit_a, out_a = low_balloons("auto")
+    fit_v, out_v = low_balloons("vertical")
+    print("   ja low balloons: auto", {k: (v["mode"], v["dir"]) for k, v in fit_a.items()}, out_a, "px outside | vertical",
+          {k: (v["mode"], v["dir"]) for k, v in fit_v.items()}, out_v, "px outside")
+    check(all(v["dir"] == "v" for v in fit_v.values()), "ja project direction vertical: stays vertical even when it does not fit")
+    check(out_a <= out_v and all(set(v.get("faults") or []) & {"over", "small", "below"} for v in fit_a.values()),
+          f"ja auto: the direction with less ink outside the balloon is used ({out_a} px outside, vertical {out_v}); "
+          f"the fit that gave way is named")
+
+# =========================================================================== text drawn in the picture (a post, a phone)
+# a made-up post with three small left-aligned lines (one grey), a tilted label and a whisper with room, on a page whose
+# six balloons give the project's dialogue size (about 28 px)
+from PIL import ImageDraw  # noqa: E402
+
+job = pagekit.new_job("letter_picture", {"src": "ko", "dst": "en", "font": "en_comic", "caps": True})
+page = pagekit.Page(1000, 1400, "ko")
+for i in range(6):
+    page.balloon(250 + 450 * (i % 2), 500 + 300 * (i // 2), 150, 100, src="안녕하세요 반가워요", vertical=False)
+page.dr.rectangle((100, 60, 560, 220), outline="black", width=2)    # the post's frame
+erased = page.im.copy()                                              # the erased page: the art without the small text
+F12, F14 = fonts.font("round", 12, "ko"), fonts.font("round", 14, "ko")
+rows = []
+for k, (s, col) in enumerate((("댓글 모두 보기", (150, 150, 150)), ("민수 정말 멋져요", (0, 0, 0)), ("세 시간 전", (0, 0, 0)))):
+    xy = (120, 100 + 22 * k)
+    page.dr.text(xy, s, font=F12, fill=col, anchor="lt")
+    rows.append((page.caption(page.dr.textbbox(xy, s, font=F12, anchor="lt"), src=s, vertical=False), xy))
+layer = Image.new("L", (90, 30), 0)                                  # a label on a prop drawn at an angle
+ImageDraw.Draw(layer).text((45, 15), "사진 보기", font=F14, fill=255, anchor="mm")
+layer = layer.rotate(17, expand=True, resample=Image.BICUBIC)
+page.im.paste((0, 0, 0), (700, 80), layer)
+lb = layer.getbbox()
+tilt = page.caption([700 + lb[0], 80 + lb[1], 700 + lb[2], 80 + lb[3]], src="사진 보기", vertical=False)
+page.blocks[-1]["angle"] = -17.0
+page.dr.text((640, 300), "저기요", font=F14, fill="black", anchor="lt")   # a whisper with room around it
+wb = page.dr.textbbox((640, 300), "저기요", font=F14, anchor="lt")
+whisper = page.caption([wb[0] - 9, wb[1] - 4, wb[2] + 9, wb[3] + 4], src="저기요", vertical=False)
+page.write(job, clean=False)
+erased.save(os.path.join(job, "clean", "001.png"))
+long_line = "MINSU YOU LOOK REALLY GREAT"
+pagekit.write_trans(job, {**{i: {"tr": "Hello there"} for i in range(1, 7)}, rows[0][0]: {"tr": "VIEW ALL COMMENTS"},
+                          rows[1][0]: {"tr": long_line}, rows[2][0]: {"tr": "THREE HOURS AGO"}, tilt: {"tr": "PHOTOS"},
+                          whisper: {"tr": "HEY"}})
+fit, cap = run(job)
+norm = ts.project_norm(job, "ko")
+out = np.array(Image.open(os.path.join(job, "out", "001.png")).convert("RGB")).astype(int)
+new = np.abs(out - np.array(erased.convert("RGB")).astype(int)).sum(axis=2) > 60
+sizes = [fit[u]["size"] for u, _xy in rows]
+print(f"   picture text: project size {norm:.1f}; post lines {sizes} px {[fit[u]['mode'] for u, _xy in rows]}, tilted label "
+      f"{fit[tilt]['size']} px (target {fit[tilt].get('target')}), whisper {fit[whisper]['size']} px {fit[whisper]['mode']}")
+check(all(10 <= s <= 15 for s in sizes), f"lines of a drawn post (12 px in the source, dialogue {norm:.0f} px) keep about their size: {sizes}")
+lefts = []
+for u, (x, y) in rows:
+    ys, xs = np.nonzero(new[y - 6:y + 18, 100:560])
+    lefts.append(int(xs.min()) + 100 if len(xs) else -1)
+check(all(abs(lx - 120) <= 3 for lx in lefts), f"… and start at the source's left edge, x 120 ({lefts}), also the line longer than its source")
+check(not any("small" in (fit[u].get("faults") or []) for u, _xy in rows), "… without a `small` fault: they are as big as the source's letters")
+band = out[94:118, 100:560][new[94:118, 100:560]]
+check(len(band) > 40 and band.mean(axis=1).min() > 90, f"… the grey line is lettered grey, not black (darkest new pixel {band.mean(axis=1).min():.0f})")
+check(not any(line.endswith("-") for c in cap[6:9] for line in c[0]["lines"]), "… no word of them is broken with a hyphen")
+check(10 <= fit[tilt]["size"] <= 17, f"a tilted label of 14 px letters is not lifted to the dialogue size although its slanted box "
+      f"would hold that ({fit[tilt]['size']} px)")
+check(fit[whisper]["size"] >= round(0.82 * norm) - 1 and fit[whisper]["mode"] == "fit",
+      f"a whisper whose lifted size fits its own box keeps the lift ({fit[whisper]['size']} px, {fit[whisper]['mode']})")
+
+# ---- a balloon written in columns, the last one the longest: its letters side by side are no left-aligned rows
+job = pagekit.new_job("letter_columns", {"src": "ja", "dst": "en", "font": "en_comic", "caps": True})
+page = pagekit.Page(700, 700, "ja")
+J30, cols, text_box = fonts.font("ja_gothic", 30, "ja"), ((372, "いろ"), (328, "はにほへ")), [308, 262, 392, 440]
+cu = page.balloon(350, 350, 120, 160, text_box=text_box, src="いろはにほへ", vertical=True)
+erased = page.im.copy()
+for x, col in cols:
+    for k, ch in enumerate(col):
+        page.dr.text((x, 285 + 42 * k), ch, font=J30, fill="black", anchor="mm")
+page.write(job, clean=False)
+erased.save(os.path.join(job, "clean", "001.png"))
+pagekit.write_trans(job, {cu: {"tr": "HEAVE HO!"}})
+run(job)
+new = np.abs(np.array(Image.open(os.path.join(job, "out", "001.png")).convert("RGB")).astype(int) - np.array(erased.convert("RGB")).astype(int)).sum(axis=2) > 60
+rows_on = np.flatnonzero(new.any(axis=1))
+mids = [float(np.flatnonzero(new[r[0]:r[-1] + 1].any(axis=0))[[0, -1]].mean()) for r in np.split(rows_on, np.flatnonzero(np.diff(rows_on) > 3) + 1)]
+check(max(abs(m - 350) for m in mids) <= 5, f"a balloon written in columns, the last one the longest: the new lines stand in its middle, x 350 ({mids})")
+
+# ---- `small` is not a fault at the source's own letter size
+u0 = {"id": 1, "blocks": [], "bubble": None}
+check(ts.piece_faults(u0, "small", None, (0, 0, 10, 10), None, None, {}, "ko", 12.0, 12, 12.4) == []
+      and ts.piece_faults(u0, "small", None, (0, 0, 10, 10), None, None, {}, "ko", 12.0, 9, 12.4) == ["small"]
+      and ts.piece_faults(u0, "small", None, (0, 0, 10, 10), None, None, {}, "ko", 12.0) == ["small"],
+      "piece_faults: mode small at the source's letter size (within 5 %) is no fault; smaller than the source is")
+
+# ---- rows in a bumpy balloon share one centre line; a row at a bulge moves only as far as it must
+bumpy = np.ones((160, 300), bool)
+bumpy[:40, :120] = False        # the top left corner bulges in
+words = "AMAZING EXTRAORDINARILY MAGNIFICENT"
+fb = letter_h.fit(words, bumpy, "en_comic", "en", 30, phases=((False, 30),))
+fnt = fonts.font("en_comic", 30, "en")
+check(fb is not None and len(fb["lines"]) == 3, f"bumpy balloon: three lines at 30 px ({fb and fb['lines']})")
+if fb and len(fb["lines"]) == 3:
+    cs, w0 = fb["centres"], fnt.getlength(fb["lines"][0])
+    check(max(cs[1:]) - min(cs[1:]) < 0.01, f"… the lines clear of the bulge share one centre line ({[round(c, 1) for c in cs]})")
+    check(abs((cs[0] - w0 / 2) - 120) <= 1.0 and cs[1] < cs[0] < 205,
+          f"… the line beside the bulge moves only as far as it must (starts at x {cs[0] - w0 / 2:.1f}, the bulge ends at 120), "
+          f"not to the middle of its own rows (x 210)")
+oval = np.zeros((200, 300), bool)
+yy, xx = np.ogrid[:200, :300]
+oval[((xx - 150) / 150.0) ** 2 + ((yy - 100) / 100.0) ** 2 <= 1] = True
+fo = letter_h.fit("ONE TWO THREE FOUR FIVE SIX SEVEN", oval, "en_comic", "en", 30, phases=((False, 20),))
+check(fo is not None and max(fo["centres"]) - min(fo["centres"]) < 0.01, f"an oval balloon: every line on one centre line ({fo and fo['centres']})")
+
+# ---- ink_left: a hairline drawn in a paper region is no leftover lettering, a lone capital I is
+paper = Image.new("RGB", (200, 120), "white")
+dr = ImageDraw.Draw(paper)
+dr.line((60, 40, 76, 52), fill="black", width=1)
+sin = np.ones((120, 200), bool)
+n_hair = ts.ink_left(np.array(paper), sin, (20, 20, 180, 100), 24.0)
+dr.text((130, 60), "I", font=fonts.font("en_comic", 24, "en"), fill="black", anchor="mm")
+n_both = ts.ink_left(np.array(paper), sin, (20, 20, 180, 100), 24.0)
+check(n_hair == 0 and n_both == 1, f"ink_left: a 1 px hairline of letter length is not counted ({n_hair}), a capital I of 24 px letters is ({n_both})")
+
+# ---- the hyphen break keeps a moved line's px, and never beats a whole word in a grown frame
+# A moved line keeps its letter size (`px`). Whole words are tried through the growth of the frame first (up to 30 %);
+# only then is the size tried once more with a word broken where `hyphenate` allows. So a line that fits whole in a
+# slightly grown frame keeps its words, and a line that only fits with a break (likelier in German) keeps its size
+# instead of shrinking. `hyphenate` knows English prefixes and endings, which reaches German -tion words:
+# "Kommunikation" breaks as "Kommunika-tion"; "UNDERSTANDING" as "UNDER-STANDING".
+import json  # noqa: E402
+import shutil  # noqa: E402
+
+
+def _moved_px(dst, text, box, px, first=None):
+    """Letter one made-up moved line in a hand frame; -> its report entry (size / lines / mode / area)."""
+    job = pagekit.new_job("pxhyph", {"dst": dst})
+    page = pagekit.Page(900, 1300, "ja")
+    page.balloon(450, 300, 180, 150, text_box=[410, 220, 490, 380], src=SRC)
+    page.write(job)
+    if first is not None:   # case C: first lettered whole at that size, in a wider frame
+        pagekit.write_trans(job, {1: {"src": SRC, "tr": text, "box": first, "px": px}})
+        ts.typeset(job, [])
+    pagekit.write_trans(job, {1: {"src": SRC, "tr": text, "box": box, "px": px}})
+    ts.typeset(job, [])
+    out = pagekit.read_fit(job)[1]
+    shutil.rmtree(job, ignore_errors=True)
+    return out
+
+
+DE, EN_W = "Kommunikation", "UNDERSTANDING"
+_fd, _fe = fonts.font("en_comic", 34, "de"), fonts.font("en_comic", 34, "en")
+check(_fd.getlength(DE) > 196 > _fd.getlength("Kommunika-"),
+      f"the made-up German line needs the break only in a narrow frame at 34 px (whole {_fd.getlength(DE):.0f}, "
+      f"break {_fd.getlength('Kommunika-'):.0f})")
+# B: a new frame mid-page, 196 .. 222 px wide: the whole word fits once the frame has grown, so 1 line at 34 px
+for _w in (196, 200, 206, 212, 218, 222):
+    _f = _moved_px("de", DE, [350, 150, 350 + _w, 350], 34)
+    check(_f["size"] == 34 and _f["lines"] == 1,
+          f"B: a {_w} px frame mid-page sets the whole German word, 1 line at 34 px (got {_f['size']}, {_f['lines']})")
+    check(_f.get("area") and _f["area"][2] - _f["area"][0] > _w,
+          f"B: the {_w} px frame grew to keep it ({_f.get('area')})")
+# C: a moved line that was lettered whole keeps its one line when the frame is made narrower
+_f = _moved_px("de", DE, [350, 150, 556, 350], 34, first=[350, 150, 590, 350])
+check(_f["size"] == 34 and _f["lines"] == 1,
+      f"C: a moved line lettered whole keeps 1 line at 34 px (got {_f['size']}, {_f['lines']})")
+# D: the same for an English word (the hyphen table's home ground), frame 16 px too narrow for the whole word
+check(_fe.getlength(EN_W) > 245,
+      f"the made-up English word is wider than its frame at 34 px ({_fe.getlength(EN_W):.0f} > 245)")
+_f = _moved_px("en", EN_W, [300, 150, 545, 350], 34)
+check(_f["size"] == 34 and _f["lines"] == 1,
+      f"D: en {EN_W} keeps 1 line at 34 px in a grown frame (got {_f['size']}, {_f['lines']})")
+# A: at the page's right edge the growth is clamped, so only the break fits — the size is kept by hyphenating
+_f = _moved_px("de", DE, [710, 150, 900, 330], 34)
+check(_f["size"] == 34 and _f["lines"] == 2,
+      f"A: at the page edge the break keeps 34 px in 2 lines (got {_f['size']}, {_f['lines']})")
+# and a line that fits whole without growth is still set whole, with no hyphen
+_f = _moved_px("de", DE, [710, 150, 900, 330], 18)
+check(_f["size"] == 18 and _f["lines"] == 1,
+      f"a line that fits whole is still set whole, with no hyphen ({_f['lines']} line(s) at {_f['size']})")
+
+# ---- a long word in a narrow drawn box no balloon was found for (worker/paper_box.py: "taken"): broken before the letters get small
+_B = letter_h.between
+for _w, _want in (("GOODBYE!", ("GOOD", "BYE!")), ("BUTTERFLY,", ("BUTTER", "FLY,")), ("UNPLEASANT", ("UNPLEAS", "ANT")), ("SOMETHING", ("SOME", "THING")),
+                  ("YESTERDAY", ("YESTER", "DAY")), ("KINGDOM", ("KING", "DOM")), ("MERCHANT", ("MERCH", "ANT")), ("DOWNSTAIRS", ("DOWN", "STAIRS"))):
+    check(_B(_w, "en") == _want, f"en: {_w} breaks as {'-'.join(_want)} ({_B(_w, 'en')})")
+for _w in ("BRANCHES...", "UPSTAIRS", "ACTUALLY", "STRANGE", "TRAPPED", "TOGETHER", "POCKETS", "LITTLE", "HOUSE", "U-2", "W-WAIT", "12345678", ""):
+    check(_B(_w, "en") is None, f"en: {_w!r} stays whole ({_B(_w, 'en')})")
+for _l, _w, _want in (("de", "SCHMETTERLING", ("SCHMET", "TERLING")), ("es", "ENCONTRAR", ("ENCON", "TRAR")), ("pt", "PASSARINHO", ("PAS", "SARINHO")),
+                      ("ru", "МАЛЬЧИК", ("МАЛЬ", "ЧИК")), ("es", "MUCHACHO", None), ("pt", "TRABALHO", None), ("es", "DESARROLLO", None), ("ru", "СЕМЬЯМИ", None),
+                      ("fr", "PARLENT", None), ("it", "MONTAGNA", ("MON", "TAGNA"))):
+    check(_B(_w, _l) == _want, f"{_l}: {_w} -> {_want} ({_B(_w, _l)})")
+_long = [w for w in "GOODBYE BUTTERFLY UNPLEASANT IMPORTANT DIFFERENT ADVENTURE IMMEDIATELY UNDERSTAND EXCITED ALREADY SCHMETTERLING BRANCHES".split()]
+check(all(min(len(x) for x in _B(w, _l)) >= 3 for w in _long for _l in ("en", "de", "es") if _B(w, _l)), "never fewer than three letters on a side")
+
+
+def _boxed(text, w, h, taken):
+    """Letter one made-up drawn box (w x h px) between six balloons, as a box that was taken for one or as a balloon -> its report entry."""
+    job = pagekit.new_job("boxhyph", {"dst": "en"})
+    page = pagekit.six_balloons(W=1300, rx=150)
+    x0, y0 = 1130 - w // 2, 700 - h // 2
+    page.balloon(1130, 700, w // 2, h // 2, src=SRC)
+    page.dr.rectangle((x0, y0, x0 + w, y0 + h), outline="black", width=3, fill="white")
+    page.blab[page.blab == 7] = 0
+    page.blab[y0 + 2:y0 + h - 1, x0 + 2:x0 + w - 1] = 7
+    page.write(job)
+    lp = os.path.join(job, "layout", "001.json")
+    lay = json.load(open(lp, encoding="utf-8"))
+    if taken:
+        lay["bubbles"][-1]["taken"] = True
+        json.dump(lay, open(lp, "w", encoding="utf-8"))
+    uid = lay["units"][-1]["id"]
+    pagekit.write_trans(job, {uid: {"src": SRC, "tr": text}})
+    ts.typeset(job, [])
+    out = pagekit.read_fit(job)[uid]
+    shutil.rmtree(job, ignore_errors=True)
+    return out
+
+
+for _t, _w, _h in (("Yes, goodbye!", 60, 120), ("It is a big butterfly, but slow.", 70, 240), ("It is a big butterfly, but slow.", 112, 260)):
+    _a, _b = _boxed(_t, _w, _h, False), _boxed(_t, _w, _h, True)
+    check(_b["size"] >= 1.15 * _a["size"] and _b["lines"] > _a["lines"], f"{_t!r} in a narrow drawn box: the word is broken, the letters bigger (balloon {_a['size']} px in {_a['lines']}, box {_b['size']} px in {_b['lines']})")
+_a, _b = _boxed("Yes, goodbye!", 260, 200, False), _boxed("Yes, goodbye!", 260, 200, True)
+check(_a == _b, f"with room the box is lettered as a balloon is ({_a['size']}, {_b['size']})")
+_a, _b = _boxed("It is a big butterfly, but slow.", 124, 260, False), _boxed("It is a big butterfly, but slow.", 124, 260, True)
+check(_a == _b, f"a word is not broken for a little: whole words of a good size stay whole ({_a}, {_b})")
+
+check.done()

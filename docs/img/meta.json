@@ -1,0 +1,27 @@
+{
+  "about": "The record of the comic pages in the README's pictures (docs/img/*.jpg)",
+  "work": "Willtoon's own comic, pages 1 to 3 of its first episode",
+  "src": "ko",
+  "langs": [
+    "en"
+  ],
+  "licence": {
+    "kind": "own",
+    "holder": "Willtoon",
+    "scope": "all rights reserved; not under AGPL-3.0; included only as pictures of this app"
+  },
+  "attribution": {
+    "short": "Willtoon's own comic. All rights reserved.",
+    "changes": "The Korean pages are the original; the English pages were translated and lettered with Willtoon, then corrected in its editor by an AI agent."
+  },
+  "pictures": {
+    "half-ko-en.jpg": "page 2, its left half Korean, its right half English",
+    "before-after.jpg": "page 3, Korean and English",
+    "edit-mode.jpg": "the app's Edit mode with page 1 in English"
+  },
+  "files": {
+    "half-ko-en.jpg": "65010b496519482f1e58ddf71b0fdc6a2060ee665e2f12b8e4420fc88948edeb",
+    "before-after.jpg": "052a246d68335f4ecf80f41950e8cf94b0bd54af5d96fe49d43f7f2eff6d012b",
+    "edit-mode.jpg": "06a7d3f88f9a6637a845f54fcd10f1199876b3127ea651c14c05fb169023b000"
+  }
+}

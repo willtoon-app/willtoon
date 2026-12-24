@@ -1,0 +1,673 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<!-- the icon: the Willtoon mark without its letters (favicon.svg; the PNGs for browsers and phones without SVG icons) -->
+<link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
+<title>Willtoon · comic translator</title>
+<meta name="description" content="Translate comic and webtoon pages between many languages, in any direction · マンガを多くの言語のあいだで翻訳 · 만화를 다양한 언어 사이에서 번역 · Traduce cómics entre muchos idiomas · Traduza quadrinhos entre muitos idiomas · Comics zwischen vielen Sprachen übersetzen · Перевод комиксов между многими языками · 把漫画翻译成多种语言 · 把漫畫翻譯成多種語言 · Traduisez des BD entre de nombreuses langues · Terjemahkan komik di antara banyak bahasa · Traduci fumetti tra molte lingue · Tłumacz komiksy między wieloma językami · Переклад коміксів між багатьма мовами · Dịch truyện tranh giữa nhiều ngôn ngữ">
+<!-- the API server when this page is served from another host (a static site): content="https://api.example.com"; empty = this host -->
+<meta name="transapp-api" content="">
+<link rel="stylesheet" href="/static/uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
+<link rel="stylesheet" href="/static/style.css" integrity="sha384-knVH2+7lAAaCASP99et/XOS7Y7gkMjiJRXyg8q4Aasf6L04UuGgCdCuKT03RPzN7" crossorigin="anonymous">
+<!-- the top bar's menu: its words (web/layout_i18n.js; they join the dictionary once the page has loaded) -->
+<script src="/static/layout_i18n.js" integrity="sha384-ZsE6m1TCZpvZaRJKAuVLKly71d8+wdhh4+Xnmws8QB9Dl/TekZslV2YQFGMF1QEp" crossorigin="anonymous"></script>
+<!-- access key: the words and the code of a server that asks for one (web/access_i18n.js, web/access.js; the key goes in a
+     header only, never in an address) -->
+<script src="/static/access_i18n.js" integrity="sha384-BYrZ9+cRIM3qKAwa7t55DNLzD6gZCXH0Ad9RQ3cISp23BFpAoN96ph9ZOogirzMH" crossorigin="anonymous"></script>
+<script src="/static/access.js" integrity="sha384-EDnsObFPZFL8tYIwgXWtLPHNrWaSdRxGp4605R3QW/kQEmk6ngjQxs16IpqJKKF6" crossorigin="anonymous"></script>
+<!-- /access key -->
+<!-- Export: the script and its way back, the cleaned pages, the layered PSDs (web/exports.js, its words web/exports_i18n.js,
+     its looks web/exports.css; the box #ex below) -->
+<link rel="stylesheet" href="/static/exports.css" integrity="sha384-T06imWicQprls+ZWpgJWu1TSPfagKS2pIS/5JPnBO1Pzxz22E/1jvNN8gGWd2NW9" crossorigin="anonymous">
+<script src="/static/exports_i18n.js" integrity="sha384-gZS2bpxdayPdMULTj4fg5K4IslbzMAnBVqn7HkbEj3m+wTNKMvSeu/MYwdbLyOde" crossorigin="anonymous"></script>
+<script src="/static/exports.js" integrity="sha384-Sa9sJTguG45RDuQTwYHhWmoArIlCTiTTxJljOHDlUqWXX6/0o/NC/eAI3r24ZYec" crossorigin="anonymous"></script>
+<!-- /Export -->
+<!-- the language packs (de, es, fr, id, it, pl, pt, ru, uk, vi, zh-hans, zh-hant; web/i18n.js i18nLoadPack): type="text/plain" means a browser never
+     fetches or runs them; tools/update_sri.py still writes each integrity below, and i18nLoadPack copies it onto the real
+     <script> it adds when the visitor chooses that language, so a visitor never downloads a language they do not use. -->
+<script type="text/plain" data-lang-pack="de" src="/static/i18n/de.js" integrity="sha384-vjs1M/Tz/X6ILpf0V/BkTDLt0BuKXb1G81BVAuhyfLkdUqsJ2tw0Ny/ZYmqN8c2D" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="es" src="/static/i18n/es.js" integrity="sha384-Ii5fYywPHr0clAxrcwV3NQHz2jpke48+JD7Vfa2y2NQqpsI12ZyjfTiiUxBGnlr8" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="fr" src="/static/i18n/fr.js" integrity="sha384-WeuXR3OVsmV1Jn9qUPk66uzMtOcGxI5pNt+Ndvzvzb5DhAlzV977Y1L3djy5r7mF" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="id" src="/static/i18n/id.js" integrity="sha384-BJ8CC0j0IJHW7SF/Pz4xqA5f3FpXeQHKBQzmfQIqEWksabwbAXY4MvfHLPjkr3km" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="it" src="/static/i18n/it.js" integrity="sha384-feUW1Nn8SUp7XBHMT8ncCLPtGSbwC5kfM5//oZV8DyCpZCznRoX6IM1JchkShlVi" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pl" src="/static/i18n/pl.js" integrity="sha384-l3oiE5n+1+x1hcRP9mv0vrdygkTnfzBmDsmhdur1e3/R3efRNSRrnzaWkxU+nfFE" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pt" src="/static/i18n/pt.js" integrity="sha384-PbUYjkRuFeDnp+P5uFSv5IQdOFYP1spGMaKq9JsdkQFeDbBKEBi006HdHAZEi/CK" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="ru" src="/static/i18n/ru.js" integrity="sha384-oJdNSTHO/zDNr3nAj5yA5eiltFsmC1mRwWHqlWe4kA1Wg8jh74igKBFW9ADAnZN9" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="uk" src="/static/i18n/uk.js" integrity="sha384-qYUVu0bxX4/QP9+ZfZcleOpxo3FxMJtd4qxCaW5brrS8VCYAUei+5/eWPTEtGhVj" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="vi" src="/static/i18n/vi.js" integrity="sha384-QQy720UMti9QJEt5QKGWgvbWFr1GJYMfAiHjUlbXGxS5gWfaCwpssEaRZJe/RVZR" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hans" src="/static/i18n/zh-hans.js" integrity="sha384-g0ePqg5GlQL4GAjgY+qr44Ia387mxhdauGTVdsdMqIZkDyouh+AoxRMg2yzhtPcs" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hant" src="/static/i18n/zh-hant.js" integrity="sha384-mzg63FTYAK3b5DuhO3WNan7xB/ieRRBYa+cLL6wtswQJbvO6mk9jMgDalGaX0fNg" crossorigin="anonymous"></script>
+<!-- /language packs -->
+<!-- page language before the first paint (web/lang_boot.js) -->
+<script src="/static/lang_boot.js" integrity="sha384-Nk/S74fku+TZIH6+OS2gHZgQTLbd3dU3Pi2RLUnJ+NV8b9++Lv8O66JmpoUjtAbp" crossorigin="anonymous"></script>
+<!-- /page language -->
+<!-- light or dark look before the first paint (web/theme_boot.js) -->
+<script src="/static/theme_boot.js" integrity="sha384-sx45LVVBz+oEvgIS6wm9lgtz39DI8mfxwJaCOTjRWualVRNE4CVi5eRY69MMvZ/5" crossorigin="anonymous"></script>
+<!-- /light or dark look -->
+</head>
+<body>
+<!-- icons: drawn by <svg class="ico" aria-hidden="true"><use href="#i-…"/></svg> beside a word -->
+<svg class="sprite" hidden aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+  <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 2.5v3M12 18.5v3M2.5 12h3M18.5 12h3M5.3 5.3l2.1 2.1M16.6 16.6l2.1 2.1M5.3 18.7l2.1-2.1M16.6 7.4l2.1-2.1"/></symbol>
+  <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 14 4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 0 1 0 11H11"/></symbol>
+  <symbol id="i-missed" viewBox="0 0 24 24"><rect x="3.5" y="6.5" width="17" height="11" rx="1.5" stroke-dasharray="3 2.2"/></symbol>
+  <symbol id="i-redo" viewBox="0 0 24 24"><path d="m15 14 5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 0 0 0 11H13"/></symbol>
+  <symbol id="i-trash" viewBox="0 0 24 24"><path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="11" width="14" height="10" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-close" viewBox="0 0 24 24"><path d="M6 6l12 12M18 6 6 18"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path d="M8 5v14l11-7z"/></symbol>
+  <symbol id="i-stop" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="1.5"/></symbol>
+  <symbol id="i-pause" viewBox="0 0 24 24"><path d="M9 5v14M15 5v14"/></symbol>
+  <symbol id="i-chev-left" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7"/></symbol>
+  <symbol id="i-chev-right" viewBox="0 0 24 24"><path d="m9 5 7 7-7 7"/></symbol>
+  <symbol id="i-chev-down" viewBox="0 0 24 24"><path d="m5 9 7 7 7-7"/></symbol>
+  <symbol id="i-pencil" viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16v4zM13.5 6.5l4 4"/></symbol>
+  <symbol id="i-star" viewBox="0 0 24 24"><path d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+  <symbol id="i-star-fill" viewBox="0 0 24 24"><path fill="currentColor" d="m12 3.5 2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z"/></symbol>
+  <symbol id="i-expand" viewBox="0 0 24 24"><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5"/></symbol>
+  <symbol id="i-keyboard" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h.01M11 10h.01M15 10h.01M7 14h10"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 3v5M15 3v5M7 8h10v3a5 5 0 0 1-10 0V8zM12 16v5"/></symbol>
+  <symbol id="i-clock" viewBox="0 0 24 24"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></symbol>
+  <symbol id="i-card" viewBox="0 0 24 24"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M3 10h18M7 15h4"/></symbol>
+  <symbol id="i-fit-page" viewBox="0 0 24 24"><rect x="6" y="3" width="12" height="18" rx="1.5"/><path d="M12 7.5v9M9.8 9.7 12 7.5l2.2 2.2M9.8 14.3l2.2 2.2 2.2-2.2"/></symbol>
+  <symbol id="i-fit-width" viewBox="0 0 24 24"><path d="M3.5 5v14M20.5 5v14M7 12h10M9.2 9.8 7 12l2.2 2.2M14.8 9.8 17 12l-2.2 2.2"/></symbol>
+  <symbol id="i-strip" viewBox="0 0 24 24"><rect x="7" y="2.5" width="10" height="5.4" rx="1.2"/><rect x="7" y="9.3" width="10" height="5.4" rx="1.2"/><rect x="7" y="16.1" width="10" height="5.4" rx="1.2"/></symbol>
+<symbol id="i-turn" viewBox="0 0 24 24"><path d="M4 5v14M8 12h12M15.5 7.5 20 12l-4.5 4.5"/></symbol>
+  <symbol id="i-book" viewBox="0 0 24 24"><path d="M12 6.5c-2-1.6-5-2.1-8.5-1.6v13.2c3.5-.5 6.5 0 8.5 1.6 2-1.6 5-2.1 8.5-1.6V4.9c-3.5-.5-6.5 0-8.5 1.6zM12 6.5v13.2"/></symbol>
+  <!-- light / dark: a filled moon and a filled sun with short rays (apart from the gear's outline) -->
+  <symbol id="i-moon" viewBox="0 0 24 24"><path fill="currentColor" d="M19.5 14.6A8 8 0 0 1 9.4 4.5a8 8 0 1 0 10.1 10.1z"/></symbol>
+  <symbol id="i-search" viewBox="0 0 24 24"><circle cx="11" cy="11" r="6.5"/><path d="m16 16 4.5 4.5"/></symbol>
+  <symbol id="i-tag" viewBox="0 0 24 24"><path d="M4 4h7.5l8.5 8.5-7.5 7.5L4 11.5V4z"/><path d="M8.5 8.5h.01"/></symbol>
+  <!-- ✎ Edit mode's tool row on a phone (web/reader.js): the lines list, the pen, Apply's tick -->
+  <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
+  <symbol id="i-brush" viewBox="0 0 24 24"><path d="M14.5 4.5 19.5 9.5 11 18l-5-5zM6 13l-2.5 6.5L10 17"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
+  <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
+</svg>
+<!-- /icons -->
+<!-- texts: data-i18n* name keys of web/i18n.js (English, Japanese, Korean); the English text stays here as it is -->
+<header>
+  <!-- the logo: ink name on the light look, light name on the dark look (style.css shows one) -->
+  <div class="brand"><span class="brand-mark" role="img" data-i18n-aria="brand" aria-label="Willtoon"><img class="logo-l" src="/static/logo.svg" width="141" height="44" alt=""><img class="logo-d" src="/static/logo-dark.svg" width="141" height="44" alt=""></span></div>
+  <!-- the page's parts: the project list, a new project, what runs now (a tab bar at the bottom on a phone) -->
+  <nav class="topnav" data-i18n-aria="shell.navAria" aria-label="Parts of the page">
+    <a href="#mg-lib"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="16" rx="1.5"/></svg><span data-i18n="shell.library">Library</span></a>
+    <a href="#manga"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="shell.new">New project</span></a>
+    <a href="#mg-now"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7.5V12l3 2"/></svg><span data-i18n="shell.now">Now</span></a>
+  </nav>
+  <span class="spacer"></span>
+  <div class="actions">
+    <!-- the bar's tools: on a desk Settings and the agent in the bar, the translator behind ⋯; on narrow
+         screens all of them behind it (web/app.js topMenu) -->
+    <div class="top-menu" id="top-menu">
+      <button class="ghost sm" id="btn-settings" data-i18n-title="top.settingsTitle" title="Defaults per language: font, letter size, direction, reading direction"><svg class="ico" aria-hidden="true"><use href="#i-gear"/></svg><span data-i18n="top.settings">Settings</span></button>
+      <!-- My AI Agent + its state label: one button (web/agent_status.js sets its words and state;
+           a click opens Settings at Agent connection) -->
+      <button id="agent-btn" class="ghost sm" type="button" hidden title="My AI Agent: Not connected" aria-label="My AI Agent: Not connected"><span class="as-ico" aria-hidden="true">🤖</span><span class="as-lab" aria-hidden="true">My AI Agent</span><span class="as-dot" aria-hidden="true"><svg class="as-gl" viewBox="0 0 12 12" aria-hidden="true" focusable="false"><path class="as-ck" d="M2.6 6.3l2.2 2.2 4.6-4.8"/><path class="as-ds" d="M3.2 6h5.6"/></svg><span class="as-st">Not connected</span></span></button>
+      <!-- the light / dark toggle in this list: shown only when the tools are behind ⋯ (in the bar it is #theme-btn) -->
+      <button class="ghost sm" id="theme-item" type="button" aria-pressed="false" title="Switch to dark mode"><svg class="ico" aria-hidden="true"><use href="#i-moon"/></svg><span data-i18n="lay.dark">Dark mode</span></button>
+      <div class="top-more-items" id="top-more-items" tabindex="-1">
+        <span class="chip" id="llm-chip" data-i18n="llm.resting" data-i18n-title="llm.chipTitle" title="The translator model is loaded when a project needs it and rests after a while without work">Translator: resting</span>
+        <button class="ghost sm" id="llm-stop" hidden data-i18n="llm.stop" data-i18n-title="llm.stopTitle" title="Stop the translator model now and free its graphics memory (it starts again by itself when needed)">Free memory</button>
+      </div>
+    </div>
+    <button type="button" class="ghost sm top-more" id="top-more" aria-expanded="false" aria-controls="top-menu" data-i18n-aria="lay.more" data-i18n-title="lay.moreTitle" aria-label="More" title="More: the translator model, its memory and the other page tools"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+    <!-- light / dark: one click shows the other look (web/app.js themeStart); a sun or a moon = the look a click gives -->
+    <button type="button" class="ghost sm theme-btn" id="theme-btn" aria-pressed="false" data-i18n-aria="lay.dark" aria-label="Dark mode" title="Switch to dark mode"><svg class="ico th-moon" aria-hidden="true"><use href="#i-moon"/></svg><svg class="ico th-sun" aria-hidden="true"><use href="#i-sun"/></svg></button>
+    <!-- the page's language: one control, the globe drawn inside the menu's pill -->
+    <span class="lang-switch"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.5 2.5 2.5 14.5 0 17M12 3.5c-2.5 2.5-2.5 14.5 0 17"/></svg><select id="ui-lang" data-i18n-title="top.uiLang" data-i18n-aria="top.uiLang" title="Language of this page" aria-label="Language of this page"><option value="en" lang="en">English</option><option value="de" lang="de">Deutsch</option><option value="es" lang="es">Español</option><option value="fr" lang="fr">Français</option><option value="id" lang="id">Bahasa Indonesia</option><option value="it" lang="it">Italiano</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="pl" lang="pl">Polski</option><option value="pt" lang="pt">Português</option><option value="ru" lang="ru">Русский</option><option value="uk" lang="uk">Українська</option><option value="vi" lang="vi">Tiếng Việt</option><option value="zh-hans" lang="zh-hans">简体中文</option><option value="zh-hant" lang="zh-hant">繁體中文</option></select></span>
+  </div>
+</header>
+<main>
+  <section class="panel" id="manga">
+    <div class="mg-wrap">
+      <aside class="mg-side">
+        <h2 class="mg-h2" id="mg-lib" tabindex="-1" data-i18n="list.h2">Projects</h2>
+        <ul id="mg-jobs" class="mg-jobs"></ul>
+        <!-- shown while the list is empty: back to the drop zone above -->
+        <button class="primary mg-new" id="mg-new" type="button" hidden><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 5v14M5 12h14"/></svg><span data-i18n="shell.new">New project</span></button>
+        <div id="mg-now" class="mg-now">
+          <div class="mg-now-head"><b data-i18n="now.title">Now</b> <span id="mg-now-count" class="hint"></span>
+            <button class="link mg-now-fold" id="mg-now-fold" hidden aria-expanded="false" data-i18n-title="now.foldTitle" title="Show or hide the waiting and recently ended projects"></button></div>
+          <div id="mg-now-body"></div>
+        </div>
+      </aside>
+      <div class="mg-main">
+        <!-- new project: the "Add a project" screen (web/newproject.js, newproject.css); shown while no project is open or after New project -->
+        <section class="nc-screen" id="nc-screen" aria-labelledby="nc-title">
+          <div class="nc-head"><h1 class="nc-title" id="nc-title">Add a project</h1><button class="ghost sm nc-close" id="nc-close" type="button" hidden>Close</button></div>
+          <p class="nc-lede" id="nc-lede"></p>
+          <div class="mg-missing" id="mg-missing" hidden><span data-i18n="form.missing">Translating is not available right now: this server is not set up yet.</span>
+            <details class="mg-admin"><summary data-i18n="form.missingMore">For the administrator</summary>
+              <div data-i18n-html="form.missingAdmin">The reading / erasing models or the translator model are not installed (see <code>README.md</code>:
+                <code>models/</code> and the <code>[llm]</code> part of <code>config.toml</code>).</div></details></div>
+          <div class="nc-card nc-files">
+          <div class="dropzone" id="mg-drop" tabindex="0" role="button" aria-describedby="nc-limit" data-i18n="form.drop">Drop page pictures / a .zip, .cbz or .pdf here (click or Enter to choose)</div>
+          <!-- how many pages one project can have (web/newproject.js mgPagesLine) -->
+          <p class="nc-limit" id="nc-limit" hidden></p>
+          <input type="file" id="mg-file" multiple accept="image/*,.zip,.cbz,.rar,.cbr,.7z,.cb7,.epub,.pdf,.tif,.tiff,.psd,.psb" hidden>
+            <button class="ghost nc-pick" id="nc-pick" type="button">Choose files</button>
+          <!-- the tools hint (web/about.js): opens the "Useful external tools" box only; nothing is fetched or started from here -->
+          <p class="ab-hint" id="ab-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span data-ab="hint.have">Have a link?</span> <button type="button" class="link" id="ab-hint-btn" data-about="tools" aria-haspopup="dialog" data-ab="hint.see">See useful tools</button></p>
+          <div class="mg-files"><span id="mg-files"></span> <button class="ghost sm" id="mg-clear-files" hidden data-i18n="form.clear">Clear</button></div>
+          <div id="mg-links-part">
+            <label for="mg-urls" data-i18n-html="form.linksLabel">…or a link to the project <small class="hint">(one per line)</small></label>
+            <textarea id="mg-urls" rows="2" data-i18n-placeholder="form.urlsPh" placeholder="https://… a picture link, or a .zip / .cbz / .pdf link"></textarea>
+          </div>
+          </div>
+          <div class="nc-card nc-opts">
+          <h2 data-i18n="form.h2">Translate a comic project</h2>
+          <div class="mg-langs">
+            <div><label for="mg-src" data-i18n="form.from">From</label><select id="mg-src"></select></div>
+            <div class="arrow">→</div>
+            <div><label for="mg-dst" data-i18n="form.into">Into</label><select id="mg-dst"></select></div>
+          </div>
+          <!-- the two directions always in sight under From / Into, not in the fold -->
+          <div class="mg-dirs">
+            <div><label for="mg-order" data-i18n="form.order">Reading direction</label>
+              <select id="mg-order"><option value="rtl" data-i18n="dir.rtl">Right to left (manga)</option><option value="ltr" data-i18n="dir.ltr">Left to right</option></select></div>
+            <div id="mg-direction-row"><label for="mg-direction" data-i18n="form.direction">Direction of the lettering</label><select id="mg-direction"></select></div>
+          </div>
+          <p class="mg-hint mg-fixed" data-i18n="form.fixedLater">The languages and the order of the balloons cannot be changed later. To change them, add the pages again as a new project.</p>
+          <div class="mg-note" id="mg-ocr-note" hidden></div>
+          <!-- 🤖 / ✍ who translates: the start choice and the style note (web/who.js; hidden without features.who) -->
+          <div class="who-form" id="who-form" hidden></div>
+          <!-- 🖼 text on the artwork (transapp/art_text.py; web/newproject.js mgAtx*): every build, local + hosted -->
+          <div class="atx-form" id="mg-atx-row"><fieldset class="who-pick atx-pick" id="mg-atx">
+            <legend id="mg-atx-legend" data-i18n="form.artText">Text on the artwork</legend>
+            <div class="who-opts atx-opts" role="radiogroup" aria-labelledby="mg-atx-legend" aria-describedby="mg-atx-hint">
+              <label class="who-opt atx-opt on" data-atx="all"><input type="radio" name="mg-atx" value="all" checked><span class="who-ico" aria-hidden="true">🖼</span><span data-i18n="form.artTextAll">Translate everything</span></label>
+              <label class="who-opt atx-opt" data-atx="narration"><input type="radio" name="mg-atx" value="narration"><span class="who-ico" aria-hidden="true">💬</span><span data-i18n="form.artTextNarration">Speech bubbles and narration only</span></label>
+            </div>
+            <p class="mg-hint atx-hint" id="mg-atx-hint">Signs, clothes and screens drawn in the art are translated and lettered to match.</p>
+          </fieldset>
+          </div>
+          <label for="mg-title" data-i18n-html="form.titleLabel">Name <small class="hint">(optional, for the list and the download)</small></label>
+          <input type="text" id="mg-title" data-i18n-placeholder="form.titlePh" placeholder="e.g. Episode 1" aria-describedby="mg-new-room">
+          <small class="hint name-room" id="mg-new-room" hidden></small>
+          <label for="mg-font" data-i18n="form.font">Lettering</label>
+          <select id="mg-font"></select>
+          <details class="mg-more"><summary data-i18n="form.more">More for this project</summary><div>
+            <label for="mg-size" data-i18n="form.size">Letter size of the project</label>
+            <select id="mg-size"><option value="0.7">70 %</option><option value="0.8">80 %</option><option value="0.9">90 %</option><option value="1" data-i18n="form.size100">100 % (the original lettering's size)</option><option value="1.1">110 %</option><option value="1.2">120 %</option><option value="1.3">130 %</option></select>
+            <label for="mg-strip" data-i18n="form.strip">Page layout</label>
+            <select id="mg-strip"><option value="" data-i18n="strip.auto">Automatic (from the pictures' shape)</option><option value="strip" data-i18n="strip.yes">Vertical scroll (webtoon)</option><option value="pages" data-i18n="strip.no">Separate pages</option></select>
+            <p class="mg-hint mg-fixed" data-i18n="form.stripFixed">This cannot be changed later.</p>
+            <div id="mg-en-row">
+              <label class="inline" id="mg-caps-group"><input type="checkbox" id="mg-caps"> <span data-i18n="form.caps">ALL CAPS lettering (comic style)</span></label>
+              <span id="mg-hon-group">
+                <label for="mg-honorifics" data-i18n="form.honorifics">Honorifics (-san, 씨, 선배 …)</label>
+                <select id="mg-honorifics"><option value="drop" data-i18n="hon.drop">Turn into the natural forms of the language</option><option value="keep" data-i18n="hon.keep">Keep (-san, -kun, oppa …)</option></select>
+              </span>
+            </div>
+            <div id="mg-model-row"><label for="mg-model" data-i18n="form.model">Translator model</label><select id="mg-model"></select></div>
+          <label class="inline"><input type="checkbox" id="mg-picture" checked> <span data-i18n="form.picture">Show the translator each page picture</span></label>
+          <label class="inline"><input type="checkbox" id="mg-sfx"> <span data-i18n="form.sfx">Also translate sound effects</span></label>
+          <!-- 🔍 finder (transapp/worker/finder.py): every build; its default is ⚙ Settings > New projects -->
+          <label class="inline" id="mg-finder-row"><input type="checkbox" id="mg-finder" checked aria-describedby="mg-finder-hint"> <span data-i18n="form.finder">Find text outside balloons too (signs, clothes, sound effects)</span></label>
+          <div class="mg-hint" id="mg-finder-hint" data-i18n="form.finderHint">Slower: a second model looks at every page.</div>
+          <div class="mg-hint" id="mg-finder-missing" hidden data-i18n="form.finderMissing">This machine does not have the text finder's model files, so the pages are read the usual way.</div>
+          <!-- 👀 skip_plain (transapp/looks.py): the local app only; the hosted service has no such option -->
+          <label class="inline" id="mg-skip-row"><input type="checkbox" id="mg-skip" aria-describedby="mg-skip-hint"> <span data-i18n="form.skipPlain">Leave blank and text-only pages out of the reading</span></label>
+          <div class="mg-hint" id="mg-skip-hint" data-i18n="form.skipPlainHint">Such pages stay as they came, untranslated.</div>
+          </div></details>
+          <button class="primary big" id="mg-go" data-i18n="form.go">Translate</button>
+          </div>
+        </section>
+        <!-- /new project -->
+        <div id="mg-noview" class="mg-empty" data-i18n="view.empty">Choose the languages, drop pages, then press Translate.</div>
+        <div id="mg-viewer" hidden>
+          <!-- reader: the project's bar (name, state, Stop / Continue, page actions menu), page turning, views,
+               the page and the line card beside it (web/reader.js, reader_i18n.js, reader.css) -->
+          <div class="mg-head">
+            <div class="mg-head-l">
+              <div class="mg-title-row"><b id="mg-title-view" data-i18n-title="view.titleDbl" title="Double-click to change the name"></b>
+                <input type="text" id="mg-title-input" hidden data-i18n-aria="view.titleAria" aria-label="Project name" aria-describedby="mg-title-room">
+                <small class="hint name-room" id="mg-title-room" hidden></small>
+                <span class="mg-pair" id="mg-pair"></span></div>
+              <div class="mg-source" id="mg-source-row">
+                <button class="link mg-source-toggle" id="mg-source-toggle" aria-expanded="false" data-i18n-title="view.sourceTitle" title="Show or hide where this project came from"></button>
+                <div class="mg-source-box" id="mg-source-box" hidden>
+                  <div id="mg-source"></div>
+                  <input type="text" id="mg-links-input" hidden data-i18n-placeholder="view.linksPh" data-i18n-aria="view.linksAria" placeholder="https://… (several links: put a space between them; empty = no link)" aria-label="Source links">
+                  <button class="ghost sm" id="mg-links-edit" data-i18n-title="view.linksEditTitle" title="Add, change or remove this project's source link (Enter saves, Esc cancels)"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg><span data-i18n="view.edit">Edit</span></button>
+                </div></div>
+              <div id="mg-state" class="mg-state"></div></div>
+            <div class="mg-head-r">
+              <button class="ghost sm" id="mg-stop"><svg class="ico" aria-hidden="true"><use href="#i-stop"/></svg><span data-i18n="view.stop">Stop</span></button>
+              <button class="ghost sm" id="mg-resume" data-i18n-title="view.resumeTitle" title="Continue where it stopped (finished pages are kept)"><svg class="ico" aria-hidden="true"><use href="#i-play"/></svg><span data-i18n="view.resume">Continue</span></button>
+              <div class="rd-more-wrap">
+                <button type="button" class="ghost sm rd-more" id="rd-more" aria-expanded="false" aria-controls="rd-menu" aria-label="Page and project actions"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="19" cy="12" r="2"/></svg></button>
+                <div class="rd-menu" id="rd-menu" hidden>
+                  <button class="rd-mi" id="mg-rename" data-i18n="view.rename" data-i18n-title="view.renameTitle" title="Change this project's name (Enter saves, Esc cancels)">Rename</button>
+                  <button type="button" class="rd-mi" id="rd-m-source">Source links</button>
+                  <hr>
+                  <button class="rd-mi" id="mg-reread" data-i18n="edit.reread" data-i18n-title="edit.rereadTitle" title="Find and read this page's text again, then translate, erase and letter it">Re-read page</button>
+                  <button class="rd-mi" id="mg-retranslate" data-i18n="edit.retranslate" data-i18n-title="edit.retranslateTitle" title="Ask the translator model again for this page">Re-translate page</button>
+                  <!-- the open page out of the reader and every download (reversible), or its files removed (asks first): projects.js mgPageHide / mgPageDelete -->
+                  <button type="button" class="rd-mi" id="mg-hide" data-i18n="pgact.hide" data-i18n-title="pgact.hideTitle" title="Leave this page out of the reader, the .cbz and every export; its files stay in the project, and Show again brings it back">Hide this page</button>
+                  <button type="button" class="rd-mi danger" id="mg-page-delete" data-i18n="pgact.delete" data-i18n-title="pgact.deleteTitle" title="Remove this page and all its files from the project; this cannot be undone">Delete this page for good</button>
+                  <hr>
+                  <a class="rd-mi" id="mg-download" download data-i18n="view.download" data-i18n-title="view.downloadTitle" title="All translated pages as one .cbz file (a zip of PNG pages; comic readers open it)">Download .cbz</a>
+                  <!-- the script, the cleaned pages and the layered PSDs: opens the #ex box (web/exports.js; shown as the .cbz is, never in the cloud) -->
+                  <button type="button" class="rd-mi" id="ex-open" hidden aria-haspopup="dialog" aria-controls="ex" data-i18n="ex.open" data-i18n-title="ex.openTitle" title="The script, the cleaned pages and layered Photoshop files of this project">Export</button>
+                  <!-- the whole project as one .willtoon file (web/projfile.js; its words are set there) -->
+                  <button type="button" class="rd-mi" id="mg-save-file" hidden><span></span><small class="rd-mi-type">.willtoon</small></button>
+                  <hr>
+                  <button class="rd-mi danger" id="mg-delete" data-i18n-title="view.deleteTitle" data-i18n-aria="view.deleteTitle" title="Delete this project" aria-label="Delete this project"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="view.deleteTitle">Delete this project</span></button>
+                </div>
+              </div>
+            </div>
+          </div>
+          <!-- 👀 the comic check (transapp/looks.py, projects.js mgLooksRender): a project that does not look like a comic,
+               and the pages skip_plain left out (each a button to that page) -->
+          <div class="mg-looks" id="mg-looks" role="note" hidden><p id="mg-looks-text"></p><div class="mg-looks-left" id="mg-looks-left" hidden></div></div>
+          <!-- the pages hidden by "Hide this page" (job.json hidden; projects.js mgHiddenRender), each with "Show again" -->
+          <div class="mg-hidden" id="mg-hidden" role="group" aria-labelledby="mg-hidden-head" hidden><span id="mg-hidden-head"></span><ul class="mg-hidden-list" id="mg-hidden-list"></ul></div>
+          <!-- 🈯 the question on the page language, with its two buttons (web/lang_ask.js) -->
+          <div class="langq" id="langq" role="group" aria-labelledby="langq-ask" aria-live="polite" hidden></div>
+          <!-- 🤖 / ✍ who translates: the waiting lines, Copy the request, the page grid, the style note (web/who.js) -->
+          <div class="who-box" id="who-box" hidden></div>
+          <div class="mg-bar">
+            <div class="rd-turn">
+              <button class="ghost sm" id="mg-prev"><svg class="ico" aria-hidden="true"><use href="#i-chev-left"/></svg><span data-i18n="nav.leftNext">Next</span></button>
+              <b id="mg-pageno">–</b>
+              <button class="ghost sm" id="mg-next"><span data-i18n="nav.rightPrev">Previous</span><svg class="ico" aria-hidden="true"><use href="#i-chev-right"/></svg></button>
+            </div>
+            <button class="ghost sm mgr-dir" id="mg-dir" data-i18n-title="view.dirTitle" title="Page turning of this project (also in the reader; D key there). Right to left = like a printed Japanese manga book: the left button and the ← key go to the next page. Left to right = the right button and → go to the next page. This changes only the page turning: the order of the balloons (and of the lines below) was set by Reading direction when the project was added; add the project again to change that."><svg class="ico" aria-hidden="true"><use href="#i-turn"/></svg><span data-i18n="turn.rtl">Page turning: right to left</span></button>
+            <div class="seg mg-view" id="mg-view" role="group" aria-label="View">
+              <button data-v="side" class="on" aria-pressed="true" data-i18n="view.side">Side by side</button><button data-v="src" aria-pressed="false" data-i18n="view.src">Original</button><button data-v="tr" aria-pressed="false" data-i18n="view.tr">Translated</button>
+            </div>
+            <!-- page size on a desk: the whole page in the window, or as wide as the column (web/reader.js rdFitRender) -->
+            <div class="seg mg-fit" id="mg-fit" role="group" data-i18n-aria="lay.fit" aria-label="Page size">
+              <button type="button" data-f="page" class="on" aria-pressed="true" data-i18n-title="lay.fitPageTitle" title="The whole page in the window, without scrolling"><svg class="ico" aria-hidden="true"><use href="#i-fit-page"/></svg><span data-i18n="lay.fitPage">Fit to screen</span></button><button type="button" data-f="width" aria-pressed="false" data-i18n-title="lay.fitWidthTitle" title="The page as wide as the column (scroll down to read it)"><svg class="ico" aria-hidden="true"><use href="#i-fit-width"/></svg><span data-i18n="lay.fitWidth">Fit to width</span></button>
+            </div>
+            <!-- /page size -->
+          </div>
+          <!-- 👀 this page was left out of the run (skip_plain): its kind, and "translate it anyway" (a page redo) -->
+          <div class="mg-left" id="mg-left" hidden><span id="mg-left-text"></span><button type="button" class="ghost sm" id="mg-left-go" aria-describedby="mg-left-text"></button></div>
+          <div class="rd-body" id="rd-body">
+            <div class="rd-col">
+              <div id="mg-stage" class="mg-stage"></div>
+              <!-- 📖 Reader mode and ✎ Edit mode: two big labelled buttons under the page (under both pages in Side by side);
+                   Alt + R / R, Alt + E. Edit mode is a full window too (#ed below, web/reader.js edOpen) -->
+              <div class="rd-read-row" id="mg-read-row"><button type="button" class="primary rd-read" id="mg-read" data-i18n-title="view.readTitle" title="Read the project page by page in a full-window reader (Alt + R; Esc closes it)" aria-keyshortcuts="Alt+R"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="view.read">Reader mode</span></button><button type="button" class="rd-read rd-edit" id="rd-edit" aria-keyshortcuts="Alt+E"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg><span id="rd-edit-label">Edit mode</span></button></div>
+              <!-- changes kept for later when Edit mode closed: one quiet line, and the way back (web/reader.js edKeptRender) -->
+              <p class="ed-kept" id="ed-kept" role="status" hidden><span id="ed-kept-w"></span> <span aria-hidden="true">·</span> <button type="button" class="link" id="ed-kept-go"></button></p>
+            </div>
+            <aside class="rd-card" id="rd-card" hidden aria-labelledby="rd-card-title">
+              <div class="rd-card-head"><h3 id="rd-card-title" tabindex="-1"></h3>
+                <button type="button" class="ghost sm rd-ic" id="rd-card-prev"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 15l6-6 6 6"/></svg></button>
+                <button type="button" class="ghost sm rd-ic" id="rd-card-next"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 9l6 6 6-6"/></svg></button>
+                <button type="button" class="ghost sm rd-ic" id="rd-card-close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+              <div class="rd-card-body" id="rd-card-body"></div>
+            </aside>
+          </div>
+          <!-- /reader -->
+          <!-- ✎ Edit mode: a full window over the app (web/reader.js edOpen / edClose, reader.css). The page's lines live in
+               its lines column (shown nowhere else); while it is open the project screen's page, page turning and views move
+               into it, with Apply · Undo · Redo · 🕘 and the tools out of the lines' head (the same elements), and back when
+               it closes. A desk: one row on top, the tools
+               in a rail at the left, the page (as big as in Reader mode), the lines at the right (they fold away when the
+               page needs the room); a phone or an upright window: two rows on top, the page, the lines as a sheet -->
+          <section class="ed" id="ed" hidden aria-labelledby="ed-label">
+            <div class="ed-top" id="ed-top">
+              <b class="ed-label" id="ed-label" tabindex="-1"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg><span id="ed-label-w">Edit mode</span></b>
+              <span class="ed-title" id="ed-title"></span>
+              <span class="ed-turn" id="ed-turn"></span>
+              <span class="ed-tr" id="ed-tr"></span>
+              <span class="ed-sp"></span>
+              <span class="ed-why" id="ed-why" hidden><span id="ed-why-s"></span><span class="ed-why-f" id="ed-why-f"></span></span>
+              <span class="ed-grp" id="ed-grp"></span>
+              <span class="ed-div" aria-hidden="true"></span>
+              <button type="button" class="ghost sm ed-close" id="ed-close" aria-keyshortcuts="Escape"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg><span id="ed-close-w">Close</span></button>
+            </div>
+            <div class="ed-tools" id="ed-tools" role="toolbar" aria-labelledby="ed-label">
+              <span class="ed-tl" id="ed-tl"></span>
+              <!-- 🔍 Find over the whole project, its proper nouns too (web/find.js; the bar is #fd, over the lines) -->
+              <button type="button" class="ghost sm" id="fd-open" hidden aria-expanded="false" aria-controls="fd"><svg class="ico" aria-hidden="true"><use href="#i-search"/></svg><span>Find</span></button>
+              <button type="button" class="ghost sm ed-lines-btn" id="ed-lines-btn" aria-expanded="true" aria-controls="ed-lines" aria-keyshortcuts="L"><svg class="ico" aria-hidden="true"><use href="#i-list"/></svg><span id="ed-lines-w">Lines</span><b class="ed-lines-n" id="ed-lines-n" hidden></b></button>
+            </div>
+            <div class="ed-body" id="ed-body">
+              <div class="ed-page" id="ed-page" role="region"></div>
+              <div class="ed-lines" id="ed-lines" role="region" tabindex="-1">
+                <div class="mg-edit">
+                  <!-- the lines' head: its name, the count of lines, the changed pages, next to check, the fold; the keys (filled by
+                       web/lines.js) -->
+                  <div class="ln-dhead"><b id="ln-title">Lines</b> <span id="ln-count" class="ln-count"></span><span id="who-ln" class="who-ln" aria-live="polite" hidden></span>
+                    <span id="ln-pages" class="ln-pages" aria-live="polite"></span>
+                    <button type="button" class="ghost sm ln-next" id="ln-next" hidden></button>
+                    <button type="button" class="ghost sm rd-ic ed-lfold" id="ed-lfold" aria-controls="ed-lines" aria-keyshortcuts="L"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></div>
+                  <!-- the tools' head: Apply, the history, and the tools web/frames.js, missed.js and draw.js add (they go into row 1
+                       and the rail while the window is open: web/reader.js ED_PARTS) -->
+                  <div class="mg-edit-head">
+                    <button class="primary sm" id="mg-apply" disabled data-i18n-title="edit.applyTitle" title="Letter the page again with my lines"><span data-i18n="edit.apply">Apply</span></button>
+                    <!-- ↶ ↷ 🕘 the page's undo / redo history (web/history.js, history.css; shown once it knows the page) -->
+                    <span class="hi-ctl" id="hi-ctl" hidden><button type="button" class="ghost sm" id="hi-undo" disabled><svg class="ico" aria-hidden="true"><use href="#i-undo"/></svg><span data-i18n="hist.undo">Undo</span></button><button type="button" class="ghost sm" id="hi-redo" disabled><svg class="ico" aria-hidden="true"><use href="#i-redo"/></svg><span data-i18n="hist.redo">Redo</span></button><button type="button" class="ghost sm" id="hi-list-btn" aria-expanded="false" aria-controls="hi-pop" data-i18n-aria="hist.listTitle" aria-label="History of this page: every change, who made it and when"><svg class="ico" aria-hidden="true"><use href="#i-clock"/></svg></button><div class="hi-pop" id="hi-pop" role="dialog" aria-labelledby="hi-pop-title" hidden></div></span>
+                  </div>
+                  <div id="mg-units" class="mg-units"></div>
+                </div>
+                <!-- the ticked lines, pinned at the foot while there are any: N selected · Let my AI agent do these ·
+                     Redo with this app (web/marks.js, the same buttons as in the top bar) · Clear -->
+                <div class="ed-foot" id="ed-foot" hidden><b id="ed-foot-n" aria-live="polite"></b><span class="ed-foot-b" id="ed-foot-b"></span>
+                  <button type="button" class="ghost sm" id="ed-foot-clear"><span>Clear</span></button></div>
+              </div>
+            </div>
+            <!-- the bar over the chosen box, a note at the top of the page area, a phone's "N selected" pill -->
+            <div class="ed-bb" id="ed-bb" role="toolbar" hidden></div>
+            <p class="ed-note" id="ed-note" role="status" hidden><span id="ed-note-w"></span> <button type="button" class="link" id="ed-note-undo" hidden></button></p>
+            <button type="button" class="ed-sel-pill" id="ed-sel-pill" hidden></button>
+          </section>
+          <!-- Edit mode closing (or a page turn) with changes not applied: Apply now · Keep for later · Throw away; Esc, ✕ =
+               stay (web/reader.js edAsk) -->
+          <div id="ed-ask" class="overlay ed-ask" hidden>
+            <div class="overlay-box ed-ask-box" role="alertdialog" aria-modal="true" aria-labelledby="ed-ask-h" aria-describedby="ed-ask-p">
+              <div class="overlay-head"><h2 id="ed-ask-h"></h2>
+                <button type="button" class="ghost sm rd-ic" id="ed-ask-x"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button></div>
+              <p id="ed-ask-p"></p>
+              <div class="ed-ask-btns"><button type="button" class="primary" id="ed-ask-apply"><span></span></button>
+                <button type="button" class="ghost" id="ed-ask-keep"><span></span></button>
+                <button type="button" class="ghost danger" id="ed-ask-throw"><span></span></button></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div id="mg-reader" class="mg-reader" hidden tabindex="-1" data-i18n-aria="view.read" aria-label="Reader mode">
+      <div class="mgr-bar mgr-top">
+        <b id="mgr-title" class="mgr-title"></b>
+        <div class="mgr-tools">
+          <div class="seg mgr-seg" id="mgr-view" data-i18n-title="mgr.viewTitle" title="Keys 1 2 3"><button data-v="side" data-i18n="view.side">Side by side</button><button data-v="src" data-i18n="view.src">Original</button><button data-v="tr" data-i18n="view.tr">Translated</button></div>
+          <button class="ghost sm mgr-dir" id="mgr-dir" data-i18n-title="mgr.dirTitle" title="Page turning of this project (D key). Right to left = like a printed Japanese manga book: ← key, the left ‹ button and a swipe to the right turn to the next page. Left to right = → turns to the next page. Only the page turning changes; the balloon order was set when the project was added."><svg class="ico" aria-hidden="true"><use href="#i-turn"/></svg><span data-i18n="turn.rtl">Page turning: right to left</span></button>
+          <button class="ghost sm" id="mgr-strip" data-i18n-title="mgr.stripTitle" title="S key: Strip = all pages under each other, scroll down (scroll comics) · Pages = one page at a time"><svg class="ico" aria-hidden="true"><use href="#i-strip"/></svg><span data-i18n="mgr.pages">Pages</span></button>
+          <button class="ghost sm mgr-fit" id="mgr-fit" data-i18n-title="mgr.fitTitle" title="Page size (W key): the whole page on the screen, or the page as wide as the screen (scroll down to read it)"><svg class="ico" aria-hidden="true"><use href="#i-fit-page"/></svg><span data-i18n="mgr.whole">Fit to screen</span></button>
+        </div>
+        <button class="ghost sm" id="mgr-full" data-i18n-title="mgr.fullTitle" title="F key"><svg class="ico" aria-hidden="true"><use href="#i-expand"/></svg><span data-i18n="mgr.full">Full screen</span></button>
+        <button class="ghost sm" id="mgr-keys-btn" data-i18n-title="mgr.keysTitle" title="? key"><svg class="ico" aria-hidden="true"><use href="#i-keyboard"/></svg><span data-i18n="mgr.keys">Keys</span></button>
+        <button class="sm" id="mgr-close" title="Esc"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span data-i18n="mgr.close">Close (Esc)</span></button>
+      </div>
+      <div id="mgr-stage" class="mgr-stage"></div>
+      <!-- 👀 a page left out of the run (skip_plain), under the top bar; it stays when the bars go (reader.js mgrLeftRender) -->
+      <div class="mgr-left" id="mgr-left" hidden><span id="mgr-left-text"></span><button type="button" class="sm" id="mgr-left-go" aria-describedby="mgr-left-text"></button></div>
+      <button class="mgr-nav mgr-prev" id="mgr-prev" data-i18n-title="mgr.prev" data-i18n-aria="mgr.prev" title="Previous page" aria-label="Previous page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M16 4 8 12l8 8"/></svg></button>
+      <button class="mgr-nav mgr-next" id="mgr-next" data-i18n-title="mgr.next" data-i18n-aria="mgr.next" title="Next page" aria-label="Next page"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m8 4 8 8-8 8"/></svg></button>
+      <div class="mgr-bar mgr-bottom">
+        <b id="mgr-pageno"></b>
+        <input type="range" id="mgr-slider" min="1" max="1" value="1" data-i18n-title="mgr.sliderTitle" title="Drag to jump to a page">
+        <span id="mgr-status" class="mgr-status"></span>
+      </div>
+      <div id="mgr-flash" class="mgr-flash"></div>
+      <div id="mgr-keys" class="mgr-keys" hidden>
+        <div class="mgr-keys-box"><b data-i18n="keys.head">Reader keys</b>
+          <table>
+            <tr><td>← →</td><td data-i18n-html="keys.arrows">turn the page in the project's reading direction: <b>Right to left</b> (manga) ← = next; Left to right and the strip → = next</td></tr>
+            <tr><td>↑ ↓</td><td data-i18n="keys.updown">↑ = previous page, ↓ = next page, in every project (in Fit to width and in the strip: scroll)</td></tr>
+            <tr><td>D</td><td data-i18n="keys.d">page turning of this project: right to left ⇄ left to right (the balloon order stays as added)</td></tr>
+            <tr><td>S</td><td data-i18n="keys.s">strip (all pages under each other, scroll) ⇄ one page at a time</td></tr>
+            <tr><td>Space · Shift+Space</td><td data-i18n="keys.space">next / previous page (in Fit to width and in the strip: scroll)</td></tr>
+            <tr><td>PageDown · PageUp</td><td data-i18n="keys.pgdn">next / previous page (in Fit to width and in the strip: scroll)</td></tr>
+            <tr><td>Home · End</td><td data-i18n="keys.home">first / last page</td></tr>
+            <tr><td>1 · 2 · 3</td><td data-i18n-html="keys.views">Side by side · <span data-k-src>Original</span> · <span data-k-tr>Translated</span></td></tr>
+            <tr><td>W</td><td data-i18n="keys.w">page size: Fit to screen ⇄ Fit to width</td></tr>
+            <tr><td>F</td><td data-i18n="keys.f">full screen on / off (the bars hide at once)</td></tr>
+            <tr><td data-i18n="keys.barsK">bars</td><td data-i18n="keys.bars">click the page to show them, click again to hide them at once; they also hide by themselves after 2–3 s; keys and mouse moves never bring them back</td></tr>
+            <tr><td>? · H</td><td data-i18n="keys.q">this list</td></tr>
+            <tr><td>Esc</td><td data-i18n="keys.esc">close the reader (in full screen: leave full screen first)</td></tr>
+            <tr><td data-i18n="keys.touchK">touch</td><td data-i18n="keys.touch">swipe left / right</td></tr>
+          </table>
+          <div class="hint" data-i18n="keys.close">Click anywhere to close this list.</div></div>
+      </div>
+    </div>
+  </section>
+</main>
+<!-- 🔍 the Find bar (filled by web/find.js): under the project's head, the results and the proper nouns drop down under it -->
+<aside id="fd" class="fd" hidden></aside>
+<!-- settings screen: interface, new projects, defaults per language (a From → Into pair), translation, agent connection, keys, about and legal links -->
+<div id="settings" class="overlay" hidden>
+  <div class="overlay-box set-box" role="dialog" aria-modal="true" aria-labelledby="set-h2">
+    <div class="overlay-head"><h2 id="set-h2" data-i18n="top.settings">Settings</h2>
+      <button class="primary sm" id="set-save" data-i18n="set.save">Save</button><button class="ghost sm" id="set-close"><svg class="ico" aria-hidden="true"><use href="#i-close"/></svg><span data-i18n="set.close">Close</span></button></div>
+    <!-- one card per part, one row per setting: label and help on the left, the control in a fixed column on the right (under
+         the label on a narrow screen), so no row can squeeze its words (web/settings.css) -->
+    <section class="set-sec" id="set-sec-iface">
+      <h3 data-i18n="setx.iface">Interface</h3>
+      <div class="set-row"><div class="set-k"><label for="set-ui-lang" data-i18n="setx.uiLang">Language of this page</label>
+        <small data-i18n="setx.uiLangHelp">Automatic: your browser's language, else English. A language you choose is remembered in this browser only.</small>
+        <small id="set-ui-auto-now"></small></div>
+        <div class="set-v"><select id="set-ui-lang"><option value="auto" data-i18n="setx.auto">Automatic (browser)</option><option value="en" lang="en">English</option><option value="de" lang="de">Deutsch</option><option value="es" lang="es">Español</option><option value="fr" lang="fr">Français</option><option value="id" lang="id">Bahasa Indonesia</option><option value="it" lang="it">Italiano</option><option value="ja" lang="ja">日本語</option><option value="ko" lang="ko">한국어</option><option value="pl" lang="pl">Polski</option><option value="pt" lang="pt">Português</option><option value="ru" lang="ru">Русский</option><option value="uk" lang="uk">Українська</option><option value="vi" lang="vi">Tiếng Việt</option><option value="zh-hans" lang="zh-hans">简体中文</option><option value="zh-hant" lang="zh-hant">繁體中文</option></select></div></div>
+      <!-- light / dark: the same choice as the top bar's toggle (web/theme_boot.js keeps it) -->
+      <div class="set-row"><div class="set-k"><b data-i18n="setx.theme">Light or dark</b>
+        <small data-i18n="setx.themeHelp">Match the system: light or dark as this device is set, and it changes with it. A choice is remembered in this browser only. The comic pages keep their own colours.</small>
+        <small id="set-theme-now"></small></div>
+        <div class="set-v"><div class="seg sm" id="set-theme" role="group" data-i18n-aria="setx.theme" aria-label="Light or dark"><button type="button" data-ui-theme="system" data-i18n="setx.themeSystem">Match the system</button><button type="button" data-ui-theme="light" data-i18n="setx.themeLight">Light</button><button type="button" data-ui-theme="dark" data-i18n="setx.themeDark">Dark</button></div></div></div>
+      <div class="set-row"><div class="set-k"><b id="set-keys-k" data-i18n="setx.keys">One-key shortcuts</b>
+        <small data-i18n="setx.keysHelp">In the reader: 1 2 3, S, W, F, D, ? (and R on an open project). Off: the same keys only with Alt, so a stray key or speech input does nothing.</small></div>
+        <div class="set-v"><label class="inline"><input type="checkbox" id="set-keys-single" checked aria-labelledby="set-keys-k set-keys-on"> <span id="set-keys-on" data-i18n="setx.keysOn">On</span></label></div></div>
+    </section>
+    <!-- the defaults of a new project that are not per language -->
+    <section class="set-sec" id="set-sec-new">
+      <h3 data-i18n="set.newProjects">New projects</h3>
+      <!-- 🔍 the text finder's default for new projects (form.finder) -->
+      <div class="set-row" id="set-finder-row"><div class="set-k"><b id="set-finder-k" data-i18n="form.finder">Find text outside balloons too (signs, clothes, sound effects)</b>
+        <small id="set-finder-hint" data-i18n="form.finderHint">Slower: a second model looks at every page.</small></div>
+        <div class="set-v"><label class="inline"><input type="checkbox" id="set-finder" checked aria-labelledby="set-finder-k set-finder-on" aria-describedby="set-finder-hint"> <span id="set-finder-on" data-i18n="setx.keysOn">On</span></label></div></div>
+      <!-- 🖼 text on the artwork for new projects (form.art_text; web/app.js settingsRender / settingsSave) -->
+      <div class="set-row" id="set-atx-row"><div class="set-k"><label for="set-atx" data-i18n="form.artText">Text on the artwork</label>
+        <small id="set-atx-hint"></small></div>
+        <div class="set-v"><select id="set-atx" aria-describedby="set-atx-hint"><option value="all" data-i18n="form.artTextAll">Translate everything</option><option value="narration" data-i18n="form.artTextNarration">Speech bubbles and narration only</option></select></div></div>
+      <!-- 🤖 / ✍ who translates new projects (web/who.js whoSetRender fills the row; app.js the line under it) -->
+      <div class="set-row set-who" id="set-who-wrap" hidden><div class="who-set-row" id="who-set-row" hidden></div>
+        <small class="set-who-hint" id="set-who-hint"></small></div>
+    </section>
+    <!-- per language, as a pair: the page language's half (reading direction) and the target's half (lettering); each half
+         is kept per language (web/app.js settingsRender / settingsSave) -->
+    <section class="set-sec" id="set-sec-defaults">
+      <h3 data-i18n="setx.defaults">Defaults per language</h3>
+      <div class="hint set-hint" data-i18n="set.hint">The usual choices for new projects. Each project can still differ (More for this project), and each line too (size, font and direction in the lines list).</div>
+      <div class="set-pair">
+        <div class="set-pick"><label for="set-from" data-i18n="form.from">From</label><select id="set-from"></select></div>
+        <span class="set-arrow" aria-hidden="true">→</span>
+        <div class="set-pick"><label for="set-into" data-i18n="form.into">Into</label><select id="set-into"></select></div>
+      </div>
+      <div class="hint" data-i18n="set.pairNote">Each half is kept per language: the reading direction with the language of the pages, the lettering with the language you translate into.</div>
+      <div class="set-halves"><div id="set-read"></div><div id="set-body"></div></div>
+      <p class="set-chg" id="set-chg" hidden></p>
+    </section>
+    <section class="set-sec" id="set-sec-tr" hidden>
+      <h3 data-i18n="setx.tr">Translation</h3>
+      <div class="set-row"><div class="set-k"><b id="set-llm"></b></div>
+        <button type="button" class="ghost sm" id="set-llm-stop" hidden data-i18n="llm.stop" data-i18n-title="llm.stopTitle" title="Stop the translator model now and free its graphics memory (it starts again by itself when needed)">Free memory</button></div>
+    </section>
+    <section class="set-sec" id="set-sec-agent" hidden>
+      <h3 data-i18n="setx.agent">Agent connection</h3>
+      <!-- the local app: the agent's state and the bridge line (web/who.js whoAgentSetRender) -->
+      <div class="who-agent-set" id="who-agent-set" hidden></div>
+      <div class="set-row"><div class="set-k"><small data-i18n="setx.agentHelp">Let an AI agent you run read and correct lines in this page.</small></div>
+        <button type="button" class="ghost sm" id="set-agent-open" data-i18n="setx.agentOpen">Open the agent connection</button></div>
+    </section>
+    <!-- access key: shown while this browser keeps the key of a server that asks for one (web/access.js) -->
+    <section class="set-sec" id="set-sec-access" hidden>
+      <h3 data-i18n="access.setH">Access key</h3>
+      <div class="set-row"><div class="set-k"><small data-i18n="access.setHelp">This browser keeps the access key of this server. On a shared device, forget it when you are done.</small></div>
+        <button type="button" class="ghost sm" id="set-access-forget" data-i18n="access.forget">Forget the access key on this device</button></div>
+    </section>
+  </div>
+</div>
+<!-- /settings screen -->
+<!-- Export (the ⋯ menu's Export item; web/exports.js): each button asks GET /api/projects/<id>/download?what=… and the
+     browser saves the answer; Send translations back sends a script to POST /api/projects/<id>/script. data-kind: the
+     download kinds a part needs (GET /api/info exports); a part is shown when one of them is listed -->
+<div id="ex" class="overlay" hidden>
+  <div class="overlay-box ex-box" role="dialog" aria-modal="true" aria-labelledby="ex-h2">
+    <div class="overlay-head"><h2 id="ex-h2" data-i18n="ex.h2">Export</h2><button class="ghost sm" id="ex-close" data-i18n="set.close">✕ Close</button></div>
+    <section class="ex-group" role="group" aria-labelledby="ex-h-script" data-kind="script">
+      <h3 id="ex-h-script" data-i18n="ex.script">Script</h3>
+      <p class="ex-note" data-i18n="ex.scriptNote">Every lettered line in one table: page, number, original, translation, font and size.</p>
+      <div class="ex-row">
+        <button type="button" class="ghost sm" data-ex="script" data-fmt="csv">CSV</button>
+        <button type="button" class="ghost sm" data-ex="script" data-fmt="tsv">TSV</button>
+        <button type="button" class="ghost sm" data-ex="script" data-fmt="xlsx">XLSX</button>
+        <button type="button" class="ghost sm" data-ex="script" data-fmt="docx">DOCX</button>
+        <button type="button" class="ghost sm" data-ex="script" data-fmt="txt">TXT</button>
+      </div>
+    </section>
+    <section class="ex-group" role="group" aria-labelledby="ex-h-back" data-kind="script">
+      <h3 id="ex-h-back" data-i18n="ex.back">Send translations back</h3>
+      <p class="ex-note" id="ex-n-back" data-i18n="ex.backNote">Choose a script exported here and edited elsewhere. Only the translation column is written, and only to lines that did not change since the export. Each page is lettered again and gets one undo step.</p>
+      <div class="ex-row"><button type="button" class="ghost sm" id="ex-back-pick" aria-describedby="ex-n-back" data-i18n="ex.backPick">Choose a script file</button>
+        <input type="file" id="ex-back-file" accept=".csv,.tsv,.xlsx,.docx,.txt" hidden></div>
+    </section>
+    <section class="ex-group" role="group" aria-labelledby="ex-h-pages" data-kind="pages pdf clean psd psd_text">
+      <h3 id="ex-h-pages" data-i18n="ex.pages">Pages</h3>
+      <div class="ex-row" data-kind="pages"><button type="button" class="ghost sm" data-ex="pages" aria-describedby="ex-n-pages" data-i18n="view.downloadZip">Pages as pictures (.zip)</button></div>
+      <p class="ex-note" id="ex-n-pages" data-kind="pages" data-i18n="ex.pagesNote">The lettered pages as PNG pictures: the same pages as the .cbz.</p>
+      <div class="ex-row" data-kind="pdf"><button type="button" class="ghost sm" data-ex="pdf" aria-describedby="ex-n-pdf" data-i18n="ex.pdf">Pages as one PDF (.pdf)</button></div>
+      <p class="ex-note" id="ex-n-pdf" data-kind="pdf" data-i18n="ex.pdfNote">The same lettered pages as one PDF file, lossless, opening right to left for a manga project.</p>
+      <div class="ex-row" data-kind="clean"><button type="button" class="ghost sm" data-ex="clean" aria-describedby="ex-n-clean" data-i18n="ex.clean">Cleaned pages (.zip)</button></div>
+      <p class="ex-note" id="ex-n-clean" data-kind="clean" data-i18n="ex.cleanNote">Each page with its text erased, and a mask that shows what was erased.</p>
+      <h4 id="ex-h-psd" data-kind="psd" data-i18n="ex.psd">Layered PSD</h4>
+      <div class="ex-row" role="group" aria-labelledby="ex-h-psd" data-kind="psd">
+        <button type="button" class="ghost sm" data-ex="psd" data-scope="all" data-i18n="ex.all">All pages</button>
+        <button type="button" class="ghost sm" data-ex="psd" data-scope="page">This page (1)</button>
+      </div>
+      <h4 id="ex-h-psdt" data-kind="psd_text" data-i18n="ex.psdText">Layered PSD with editable text</h4>
+      <div class="ex-row" role="group" aria-labelledby="ex-h-psdt" data-kind="psd_text">
+        <button type="button" class="ghost sm" data-ex="psdText" data-scope="all" data-i18n="ex.all">All pages</button>
+        <button type="button" class="ghost sm" data-ex="psdText" data-scope="page">This page (1)</button>
+      </div>
+      <p class="ex-note" data-kind="psd psd_text" data-i18n="ex.psdNote">Photoshop files with their layers: the original, the cleaned page, one group per line and your drawings. In the version with editable text, each line set in a horizontal speech balloon also gets a text layer with its translation, hidden under the lettered picture; show that layer and hide the picture to change the words. Vertical lines, captions and sound effects outside a balloon, and lines kept as drawn, stay pictures.</p>
+      <p class="ex-note ex-warn" id="ex-page-note" hidden data-i18n="ex.pageNotDone">This page is not lettered yet.</p>
+    </section>
+    <!-- what is going on: working (Stop), saved, stopped, the refusal's sentence, or the script's result -->
+    <div id="ex-status" class="ex-status" role="status" aria-live="polite">
+      <p id="ex-msg"></p>
+      <p id="ex-detail" hidden></p>
+      <ul id="ex-list" hidden></ul>
+    </div>
+    <div class="ex-row"><button type="button" class="ghost sm" id="ex-stop" hidden data-i18n="ex.stop">Stop</button></div>
+  </div>
+</div>
+<!-- /Export -->
+<!-- access key: asked when a server with an access key answers 401 (web/access.js accessAsk) -->
+<div id="access" class="overlay" hidden>
+  <div class="overlay-box si-box keys-box" role="dialog" aria-modal="true" aria-labelledby="ak-h2">
+    <div class="overlay-head"><h2 id="ak-h2" data-i18n="access.h2">Access key</h2><button class="ghost sm" id="ak-close" data-i18n="set.close">✕ Close</button></div>
+    <p data-i18n="auth.prompt">This server asks for its access key:</p>
+    <label for="ak-key" data-i18n="access.label">Access key</label>
+    <input type="password" id="ak-key" autocomplete="current-password" spellcheck="false">
+    <label class="inline"><input type="checkbox" id="ak-remember"> <span data-i18n="access.remember">Remember on this device</span></label>
+    <div class="hint" data-i18n="access.note">The key stays in this browser and is sent only to this server. Not ticked: this tab keeps it until you close it. Ticked: this browser keeps it until you forget it in Settings.</div>
+    <div class="si-row"><button class="primary sm" id="ak-ok" data-i18n="access.ok">Continue</button>
+      <button class="ghost sm" id="ak-cancel" data-i18n="access.cancel">Cancel</button></div>
+  </div>
+</div>
+<!-- /access key -->
+<!-- both versions (web/about.js): the bottom bar's "Useful external tools" box, opened like the contact box -->
+<div id="ab-box" class="overlay" hidden>
+  <div class="overlay-box acct-box ab-box" role="dialog" aria-modal="true" aria-labelledby="ab-h2">
+    <div class="overlay-head"><h2 id="ab-h2">Useful external tools</h2><button class="ghost sm" id="ab-close" type="button" data-i18n="set.close">✕ Close</button></div>
+    <div id="ab-body"></div>
+  </div>
+</div>
+<!-- both versions: the "Why Willtoon?" window (web/why.js fills it when it opens) -->
+<div id="why-box" class="overlay" hidden><div class="overlay-box ww" role="dialog" aria-modal="true" aria-labelledby="ww-h" tabindex="-1"></div></div>
+<!-- the bottom bar (web/about.js, about_i18n.js, about.css): Why Willtoon? · How to use · Useful tools · GitHub · E-mail us
+     (config.toml [about] contact), the address under them, then a small
+     line: the licence and the security policy. Shown once
+     GET /api/info has answered. The GitHub link's address is the public repository's, written in at a release (AGPL-3.0
+     §13); the answers' "In the code:" links use it too -->
+<footer id="legal-foot" class="ab-foot" data-ab-aria="bar.label" aria-label="About Willtoon" hidden>
+  <div class="ab-top">
+    <button type="button" id="ab-why" data-about="why" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8.5"/><path d="M9.6 9.4a2.5 2.5 0 1 1 3.4 2.3c-.7.3-1 .8-1 1.5v.6"/><path d="M12 16.6v.4"/></svg><span data-ab="bar.why">Why Willtoon?</span></button>
+    <a id="ab-howto" href="#" target="_blank" rel="noopener"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 6h10M10 12h10M10 18h10M4 5l1.4-1v4.5M3.8 15.2c.3-1.6 2.7-1.6 2.7 0 0 1.2-2.7 1.8-2.7 3.3h2.8"/></svg><span data-ab="bar.howto">How to use</span></a>
+    <button type="button" id="ab-tools" data-about="tools" aria-haspopup="dialog"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M14.5 5.5a4 4 0 0 0-5 5L4 16l4 4 5.5-5.5a4 4 0 0 0 5-5l-2.6 2.6-2.8-.4-.4-2.8z"/></svg><span data-ab="bar.tools">Useful tools</span></button>
+    <a id="ab-git" href="https://github.com/willtoon-app/willtoon" target="_blank" rel="noopener" data-ab-aria="bar.gitFull" aria-label="Source code (GitHub)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 8 4 12l4 4M16 8l4 4-4 4M13.5 6l-3 12"/></svg><span data-ab="bar.git">GitHub</span></a>
+    <a href="#" id="ab-mail-pill" hidden><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="6" width="17" height="12" rx="2"/><path d="m4 7 8 6 8-6"/></svg><span data-ab="bar.mailUs">E-mail us</span></a>
+  </div>
+  <div class="ab-mail" id="ab-mail-line" hidden><span id="ab-mail-l">Or write to:</span> <a id="ab-mail" href="#"></a></div>
+  <div class="ab-low" id="ab-low-own" hidden><a class="ab-li" id="ab-licence" href="#" target="_blank" rel="noopener" data-ab="bar.licence">Licence (AGPL-3.0)</a><span class="ab-sep" aria-hidden="true">·</span><a class="ab-li" id="ab-secpol" href="#" target="_blank" rel="noopener" data-ab="bar.secpol">Security policy</a></div>
+</footer>
+<!-- the page's short messages: news in a polite live region, failures in an alert region (web/app.js toast) -->
+<div id="toast"><section id="toast-say" role="status" aria-live="polite"></section><section id="toast-alert" role="alert"></section></div>
+<script src="/static/i18n.js" integrity="sha384-6cvi2tEGJpF0E62cd0zKyh8/0qpyz3NriSMpoULNwm3mepLTynv9VXamEAbiri5E" crossorigin="anonymous"></script>
+<!-- a project name's cap (the same rule as the server's transapp/namecap.py) -->
+<script src="/static/namecap.js" integrity="sha384-SpykAVYhEpGI/bma4NpMJ3ct9qeLjpO8llEs/KNKzsTjvjx0HEBGyTY4BxC88BB9" crossorigin="anonymous"></script>
+<script src="/static/app.js" integrity="sha384-YcSDl/zuj3k7noknTyeXyfGVEqgG8XgPXS+yK2IJp5EhgHPsPLBfwU3LGcuPPknX" crossorigin="anonymous"></script>
+<script src="/static/projects.js" integrity="sha384-lmvxkXbbnXlwxg0DgdvOn5wg4fMkLwHChWNsaW+Qq1++jFJ4X4kwn0Z+NNEpSmnT" crossorigin="anonymous"></script>
+<script src="/static/redo_pages.js" integrity="sha384-QnI54cRazdkSarieXsszB6a2e1tY3aG/0w+ztjRE5MkBapASQ0DlaxLNX/GHsRo+" crossorigin="anonymous"></script>
+<script src="/static/lang_ask.js" integrity="sha384-TGoz5OPeEnbZyyeDWOS+e6Jy5GzISYafOS43TTnq74s/usVVQIdnrZxOMR/otxdA" crossorigin="anonymous"></script>
+<script src="/static/signs_later.js" integrity="sha384-+0ul/gxtNCA0O5aNMU5E/wkTgt0uTW0Gh78lK1R152DriKHpR85OePSA+E1t1z52" crossorigin="anonymous"></script>
+<!-- lines table: its words and look (web/lines_i18n.js, lines.css) -->
+<link rel="stylesheet" href="/static/lines.css" integrity="sha384-/uJ+DypjjoCL733kv2acnkLoME/H45Cy6qHiKmuXnrEYuSBSN9NsXheCP3StCrAP" crossorigin="anonymous">
+<script src="/static/lines_i18n.js" integrity="sha384-vtDptimE1KKrlVkRxNcpyr6a+Xabtl2b5+qq9HulcY8btJtpQs8lvT3Td5nGwbE3" crossorigin="anonymous"></script>
+<!-- /lines table -->
+<script src="/static/lines.js" integrity="sha384-ytjAw4E7Cx1DSu7yciNdDlK9Yfn6OKEuq6EDMP3qs+DmjuzPDhEKR7vh4nCNzd+p" crossorigin="anonymous"></script>
+<!-- 💾 one Apply for the changes of several pages (web/collect.js) -->
+<script src="/static/collect.js" integrity="sha384-Y8DTSOxy78l3P57BYGWSefhLL3KfGxRTl2DMdFF57rDN4eXsBn5GXVRMrqxTqtLd" crossorigin="anonymous"></script>
+<!-- ☑ marked lines: a tick per line for the person's AI agent or this app to do again (web/marks.js, marks_i18n.js, marks.css; agent_presence.js = is an agent connected): the page works without them -->
+<link rel="stylesheet" href="/static/marks.css" integrity="sha384-FPXdH0bhjc1m3PLP+n1QGhAcCLVRvoqUiDCaFwz2ZmH/v5byhrkQQNktOoQYapND" crossorigin="anonymous">
+<script src="/static/marks_i18n.js" integrity="sha384-WecvZq1WdsUk/m+tGE1iGPC3szxHi3NGqfVrccIE2xBLk5R/lYUX0rFTVTl3nUb+" crossorigin="anonymous"></script>
+<script src="/static/agent_presence.js" integrity="sha384-r4EXugAY1QfK5Y0kfX9BaIeq1VsMwBlhxLNizcy59msfGXeCbPhX1j7Sq5FEFSBF" crossorigin="anonymous"></script>
+<!-- … and the top bar's "My AI Agent" button (web/agent_status.js, agent_status.css) -->
+<link rel="stylesheet" href="/static/agent_status.css" integrity="sha384-FJ9gq5bKxeM//Iqz7glbEam8OBtAKFIVZ0h1CX/wUu8O7HRF7jtHqw/Ozs9+ymPN" crossorigin="anonymous">
+<script src="/static/agent_status.js" integrity="sha384-CtGZ6JPi0dv+R6lpCIuANaOl1M8N0plnOu9Fg9bzvBqpJbPdqkFH0fzteFRjoqlL" crossorigin="anonymous"></script>
+<script src="/static/marks.js" integrity="sha384-ZSQ62kBBghzz6B6+zDBRQZeBFXF44Zt0Lau9apaGjWZWsO7gxMX+SqbUWvqTGAkV" crossorigin="anonymous"></script>
+<!-- new project and Now: the Now button in the top bar, its popover and their words (web/newproject.css, web/now_i18n.js) -->
+<link rel="stylesheet" href="/static/newproject.css" integrity="sha384-YZULvuMZu/qZ98xqujxk9y/4LdsxhXmE76gE8CQSXPPkaJ8Rn+5rOW/15bl2o1cT" crossorigin="anonymous">
+<script src="/static/now_i18n.js" integrity="sha384-iUepar+k/T/s+3YqW9BYxteSb8OGgYfaoVzAZAakqR2Jt2XI3DAacpUDIcaDWNZS" crossorigin="anonymous"></script>
+<!-- /new project and Now -->
+<script src="/static/newproject.js" integrity="sha384-Sb4SDghzW4DVgo6o87q3DsHQ0YJbAimMYKOPfvIrvAHOIwHBqfRrJk5FG5Z6fKuJ" crossorigin="anonymous"></script>
+<!-- the project file (.willtoon): save the whole project, open it again (web/projfile.js) -->
+<script src="/static/projfile.js" integrity="sha384-hdslS124gLhzagjv+cb2Mr46+cHW8auP1XXmJs/7oPoF8XIH0Ovuzf7FV5J6N88O" crossorigin="anonymous"></script>
+<!-- reader: its words and look (web/reader_i18n.js, reader.css) -->
+<link rel="stylesheet" href="/static/reader.css" integrity="sha384-34QK0pAc0pmZOx5lPzPNp3ubTyRISyFyAYnlGAsyW3We1uOqP2qIMqpXVC8/gcKO" crossorigin="anonymous">
+<script src="/static/reader_i18n.js" integrity="sha384-+T7yJMPCDYcrpCA/zBQy0BFr7AFxOVsyG9md1isKEbJVY76t8IDm8W5EB4nbvH6N" crossorigin="anonymous"></script>
+<!-- /reader -->
+<script src="/static/reader.js" integrity="sha384-Mr8ppp+GRf7hkMimfSnPaURfmPYVMiXXCARj7vc/NvicNCo36hc10JrULPb1L6FU" crossorigin="anonymous"></script>
+<!-- settings screen: its words and look (web/settings_i18n.js, settings.css) -->
+<link rel="stylesheet" href="/static/settings.css" integrity="sha384-dwgH3oqbcICjujcKtcgCfU6QApK09JuQABTgoGLlkDsCtfr933qXtI4I6Larz9RB" crossorigin="anonymous">
+<script src="/static/settings_i18n.js" integrity="sha384-jh/KmCxyWJtqUHoaKcC81WOA0ZZmFtM1U56vm5Xgm2XzTD2jAZDxlB8Zx7JuDV/K" crossorigin="anonymous"></script>
+<!-- /settings screen -->
+<!-- ↶ ↷ 🕘 the page's undo / redo history (web/history.js, history.css): the page works without them -->
+<link rel="stylesheet" href="/static/history.css" integrity="sha384-JwMN5LQoohM6idoWGILOAcRoTxhZygy7grPOxk1NwEs1EEPtAz7xmQSxGvuOS7L7" crossorigin="anonymous">
+<script src="/static/history.js" integrity="sha384-DKdLC81AvP4BM+uHiT304cM5cE4Kq1XhElvl0uXldLKDiEh4rtOM2kKF+pvHRg6Q" crossorigin="anonymous"></script>
+<!-- ▭ the frame editor of the line editor (web/frames.js, frames_i18n.js, frames.css): the page works without them -->
+<link rel="stylesheet" href="/static/frames.css" integrity="sha384-nCJseUFq4ZY2Pk6AdGMeJaI+3j0T6SfbRzvlkrF19v3FsgxtLHbGGsqdubTAtRxP" crossorigin="anonymous">
+<script src="/static/frames_i18n.js" integrity="sha384-VJrma7/8ayg+7H60clpjW24rp6l0PCxRR/q1Ruy3F7UKsrkQnOkDJUgqdyO1GeMH" crossorigin="anonymous"></script>
+<script src="/static/frames.js" integrity="sha384-gqh6zrHTrved3JVcU0DIsI8i+RqKhWdYYLasvYJleL52kLHazu+IvSs543sIwRr8" crossorigin="anonymous"></script>
+<!-- ▯ missed text: the "+ Text box" button and its card, the project head's line about the leftover spots, their dashed
+     boxes and the spot's card (web/missed.js, missed_i18n.js, missed.css; the routes are slices 1 and 2). The page works without them. -->
+<link rel="stylesheet" href="/static/missed.css" integrity="sha384-t/gi3A0xByKpD2fjUPt/DBxecanOdmwuDOw00amk/GKzMcDBIHYhFwZiJ4DtmMmS" crossorigin="anonymous">
+<script src="/static/missed_i18n.js" integrity="sha384-79HcAOy3Tyegt8i++MT+j4c3ZuFryaQr5LucUbGdni/97L/l4MmD/EY7nFCPO1jf" crossorigin="anonymous"></script>
+<script src="/static/missed.js" integrity="sha384-Qw2ywF2Tu4Jbd4Asz4lnA0BkwoEetL8ce5tHAJ0RkQUqD4Q5aJe1x9ZoJMZBjEMb" crossorigin="anonymous"></script>
+<!-- 🤖 / ✍ who translates a project's pages (web/who.js, who_i18n.js, who.css): the page works without them -->
+<link rel="stylesheet" href="/static/who.css" integrity="sha384-b7sn6q6KTCKm5UNPXEVVXExHgsc/hFKDWH83LsM/y68sdIu5VIVLURvJTbceNxyd" crossorigin="anonymous">
+<script src="/static/who_i18n.js" integrity="sha384-hlMn8sdX16X9V8hkvh3wbO2j4RRHvJrPGdF1aqiTef5zOS2z6slVqmCm2TctMVhG" crossorigin="anonymous"></script>
+<script src="/static/who.js" integrity="sha384-NnnStigNsuNu97SSzJbKjdoIXNGgt4ynSsrifmFss5wRcGdMkYcnf5Ow+aK5n309" crossorigin="anonymous"></script>
+<!-- 🎨 the drawing editor and the drawing over the translated pages (web/draw.js, draw_i18n.js, draw.css; its engine
+     web/draw_worker.mjs runs the shared core web/mcp/draw_core.mjs): the page works without them -->
+<link rel="stylesheet" href="/static/draw.css" integrity="sha384-rul7apXHyhrzXU+mMFYBPo3aR2LVe6hFI3No75qujdQw4oQG2BAxi0IStRMDAVcd" crossorigin="anonymous">
+<script src="/static/draw_i18n.js" integrity="sha384-ST7NLKG4VYz0fso5z9EM5jV9s6TJ+j8zIAbrc4eLYCN0NxRAtJsJohnMGhmgfA5H" crossorigin="anonymous"></script>
+<script src="/static/draw.js" integrity="sha384-S31IRXVsuN8c12QueUyxfKQIEQLsY8dM96UPXej89bQ9JkSesDESbSeCmOW8grlc" crossorigin="anonymous"></script>
+<!-- 🔍 Find and replace over the project and 📛 the proper nouns (web/find.js, find_i18n.js, find.css; the engine
+     web/mcp/find_core.mjs is loaded by find.js, a pattern runs in web/find_worker.mjs): the page works without them -->
+<link rel="stylesheet" href="/static/find.css" integrity="sha384-dOkwHaN1X4gdfVKrzCb5+z0Ypif3TaZQlcVeBdgJ+0ppfv5sGcCKiWErRQH51lRm" crossorigin="anonymous">
+<script src="/static/find_i18n.js" integrity="sha384-mdqC9tJ+KoHr6iKw7DlBOSSP+kKmyFRY+GQxXX1CnQUR3qDRBKn2ux+TbinCFKFf" crossorigin="anonymous"></script>
+<script src="/static/find.js" integrity="sha384-7zYoA63xtPDIt84+SM8VW6eeqF+W4Ri2MW2KxYz/dDN6YbCGbOW+T6tyNDyNIbCN" crossorigin="anonymous"></script>
+<script src="/static/agent_local.js" integrity="sha384-fwz+asNedEl6dXdaST0Xm7bwSExk/zbQH1PJupJ6eSM/vFHEzul7RW8nC9p6jYFV" crossorigin="anonymous"></script>
+<!-- the bottom bar, its Useful external tools box and the import box's tools hint (web/about.js, about_i18n.js, about.css) -->
+<link rel="stylesheet" href="/static/about.css" integrity="sha384-wbfqbZWMDM62Oxzr2UX1mPfdgy7dr+djnS9FJH96IrpqD4ipTKmDV8vmE+zgn3ti" crossorigin="anonymous">
+<script src="/static/about_i18n.js" integrity="sha384-pGNxEJuOb+3sriz8vwHn/3VbDvwAMxw1F2mlcTX8CMtos4h6dYncUgNcfTdZjH38" crossorigin="anonymous"></script>
+<script src="/static/about.js" integrity="sha384-JGmqP5aNtVh/+rUU2nCXR/qx9baRtApmL5x2xPnSL6Y35fb04+X3Mcnz4jm10W+d" crossorigin="anonymous"></script>
+<!-- the "Why Willtoon?" window: inert tags (type="text/plain", as the language packs'); web/about.js whyLoad starts them when
+     the window first opens, so the page's start does not wait for them -->
+<script type="text/plain" data-why src="/static/why.css" integrity="sha384-Gio0evYvKzo/+14KaITeX0NeLhAHLeZ5yxaZEHwkpkdWRNiaSC7gNB2LWpqK2t6s" crossorigin="anonymous"></script>
+<script type="text/plain" data-why src="/static/why_i18n.js" integrity="sha384-ks7He0pjKh/D4w74VL136MorFCy0B8xfF/ECpvuc7e/WW2/FbouZ3nvGVDIW2lzu" crossorigin="anonymous"></script>
+<script type="text/plain" data-why src="/static/why.js" integrity="sha384-spj94wrV4zmRjqbIFDIVMQz80sEKd0qmleBRqwzahADCIrpmmEtu4Ad/YEhiHTms" crossorigin="anonymous"></script>
+</body>
+</html>

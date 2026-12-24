@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- How to use Willtoon (日本語). Written by a script from the app's own words, so a button has the same name here and
+     in the app; a change by hand is lost at its next run. No script but theme_boot.js (the app's light or dark look). -->
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<title>Willtoonの使い方</title>
+<script src="../theme_boot.js" integrity="sha384-sx45LVVBz+oEvgIS6wm9lgtz39DI8mfxwJaCOTjRWualVRNE4CVi5eRY69MMvZ/5" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
+<link rel="stylesheet" href="../howto.css" integrity="sha384-6ThlFwhu5XjTEvk4HDYM6nGxrBzahhKhrjkqEuD7VhjQm8j5USYW13n44CdPot6c" crossorigin="anonymous">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/"><img class="logo-l" src="../logo.svg" width="122" height="38" alt="Willtoon"><img class="logo-d" src="../logo-dark.svg" width="122" height="38" alt="Willtoon"></a>
+<span class="spacer"></span>
+<a class="to-toc" href="#toc">このページの内容</a>
+<details class="langs"><summary aria-label="言語: 日本語">日本語<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><nav aria-label="言語"><a href="en.html" hreflang="en" lang="en">English</a> <a href="de.html" hreflang="de" lang="de">Deutsch</a> <a href="es.html" hreflang="es" lang="es">Español</a> <a href="fr.html" hreflang="fr" lang="fr">Français</a> <a href="id.html" hreflang="id" lang="id">Bahasa Indonesia</a> <a href="it.html" hreflang="it" lang="it">Italiano</a> <a href="ja.html" hreflang="ja" lang="ja" aria-current="page">日本語</a> <a href="ko.html" hreflang="ko" lang="ko">한국어</a> <a href="pl.html" hreflang="pl" lang="pl">Polski</a> <a href="pt.html" hreflang="pt" lang="pt">Português</a> <a href="ru.html" hreflang="ru" lang="ru">Русский</a> <a href="uk.html" hreflang="uk" lang="uk">Українська</a> <a href="vi.html" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="zh-hans.html" hreflang="zh-hans" lang="zh-hans">简体中文</a> <a href="zh-hant.html" hreflang="zh-hant" lang="zh-hant">繁體中文</a></nav></details>
+</header>
+<main>
+<div class="hero">
+<h1>Willtoonの使い方</h1>
+<p class="lead">マンガのページから翻訳の完成まで、順を追ってご案内します。</p>
+</div>
+<nav class="toc" id="toc" aria-labelledby="toc-h">
+<p id="toc-h">このページの内容</p>
+<ol>
+<li><a href="#add-pages">ページを追加する</a></li>
+<li><a href="#options">言語とオプションを選ぶ</a></li>
+<li><a href="#translate">翻訳する</a></li>
+<li><a href="#read">読む</a></li>
+<li><a href="#edit">編集モードでセリフやページを直す</a><ul><li><a href="#edit-lines">セリフ</a></li><li><a href="#edit-boxes">テキスト枠</a></li><li><a href="#edit-missed">見落とされたテキスト</a></li><li><a href="#edit-draw">描く</a></li><li><a href="#edit-find">検索 · 固有名詞</a></li><li><a href="#edit-again">セリフをやり直してもらう</a></li><li><a href="#edit-undo">元に戻す · やり直す</a></li></ul></li>
+<li><a href="#ai-agent">自分のAIエージェントを使う</a></li>
+<li><a href="#download">ダウンロード</a></li>
+<li><a href="#settings">設定</a></li>
+<li><a href="#keys">キーボードショートカット</a></li>
+<li><a href="#privacy">プライバシーとセキュリティ</a></li>
+</ol>
+</nav>
+<div class="doc">
+<section id="add-pages">
+<h2>ページを追加する</h2>
+<ol class="steps"><li><b>新しいプロジェクト</b>を押します。マンガのページを枠にドロップするか、枠をクリックしてファイルを選びます。</li><li>画像、.zip、.cbz、.rar、.cbr、.7z、.cb7、.epub、.pdf、.tif、.psdファイルを追加できます。</li><li>ページはファイル名の順に並びます：001、002、003。</li></ol>
+<p class="warn">利用する権利のあるページだけを追加してください。</p>
+<p>PhotoshopファイルはMaximize Compatibilityをオンにして保存してください。オフだと読み込めません。</p>
+<p>ページがウェブページにありますか？アプリ下部の<b>便利なツール</b>に、端末へ保存するためのプログラムが載っています。</p>
+<p>画像、圧縮ファイル、.pdf、.epubへの直接リンクも貼り付けられます。ウェブページのリンクは使えません。</p>
+</section>
+<section id="options">
+<h2>言語とオプションを選ぶ</h2>
+<ol class="steps"><li><b>翻訳元</b>はページの言語です。<b>翻訳先</b>は読みたい言語です。</li><li><b>ページを読む方向</b>を確認します。ページの言語に合わせて設定されます。右から左に読む英語版の日本のマンガなど、読む方向が違う版では変更してください。</li></ol>
+<p class="warn">言語と吹き出しの順番はあとから変えられません。変える場合は、ページを新しいプロジェクトとして追加し直してください。ページの言語が選択した言語と違うことにアプリが気づいた場合は、作業を続ける前に確認します。</p>
+<dl><div><dt>写植フォント</dt><dd>翻訳された文字のフォントです。あとから1つのセリフだけ別のフォントにもできます。</dd></div></dl>
+<h3>誰が翻訳しますか？</h3>
+<dl><div><dt>このアプリ</dt><dd>このアプリのモデルが、すべてのページを翻訳して写植します。</dd></div><div><dt>自分のAIエージェント</dt><dd>自分のAIエージェントがすべてのセリフを翻訳して写植します。このアプリは文字を見つけて読み取り、消去します。</dd></div><div><dt>自分</dt><dd>翻訳はすべて自分で入力します。このアプリは文字を見つけ、読み取り、消去して、写植します。</dd></div><div><dt>ミックス</dt><dd>ページを読み取ったあと、ページごとに選びます：このアプリ、自分のAIエージェント、または自分。</dd></div><div><dt>スタイルメモ</dt><dd>話し方など、翻訳者に知っておいてほしいことを書きます。メモはこのアプリの翻訳機能と自分のAIエージェントに伝わります。すでに翻訳済みのセリフは変わりません。</dd></div></dl>
+<h3>絵の上の文字</h3>
+<dl><div><dt>すべて翻訳する</dt><dd>絵に描かれた看板・服・画面の文字も翻訳し、絵に合わせて写植します。</dd></div><div><dt>吹き出しとナレーションのみ</dt><dd>絵の中の文字と効果音は元のまま残し、セリフ一覧で個別に翻訳できます。</dd></div></dl>
+<h3>このプロジェクトの詳細設定</h3>
+<p>そのほかは<b>このプロジェクトの詳細設定</b>を開いて確認します。よく使う設定はあらかじめ入っています。</p>
+<dl><div><dt>プロジェクトの文字サイズ</dt><dd>新しく入る文字をすべて大きく、または小さくします。</dd></div><div><dt>ページの形式</dt><dd>画像が1つの長い縦スクロールを分割したものの場合は、<b>縦スクロール（ウェブトゥーン）</b>を選びます。画像を連結し、コマの間で切り直します。あとから変えられません。</dd></div><div><dt>翻訳モデルにページの画像も見せる</dt><dd>オン：翻訳機能がページ画像も見て、誰が話しているかを判断します。オフ：テキストだけを渡します。少し速くなります。</dd></div><div><dt>効果音も翻訳する</dt><dd>オフ：効果音は描かれたまま残ります。オン：消して新しい言語で文字入れします。無地の背景にある小さなものがきれいに仕上がります。</dd></div><div><dt>吹き出しの外の文字も探す（看板、服、効果音）</dt><dd>絵の中の看板、服の文字、画面なども読み取ります。ページの処理に時間がかかります。</dd></div><div><dt>白紙や文字だけのページは読み取らない</dt><dd>空白のページはそのまま残ります。プロジェクトの大部分が文章の場合は、文章だけのページもそのまま残ります。</dd></div></dl>
+</section>
+<section id="translate">
+<h2>翻訳する</h2>
+<p><b>翻訳を開始</b>を押します。文字入れが終わったページからすぐ表示されるので、残りの処理中でも読み始められます。</p>
+<p>絵の中の看板や効果音は、そのあと1ページずつ仕上げの文字に変わります。</p>
+<p>ページを閉じても大丈夫です。作業は続きます。</p>
+<p><b>処理中</b>には翻訳中のプロジェクトとその進み具合が表示されます。プロジェクトをクリックすると開けます。</p>
+<p><b>停止</b>は作業を止めて完了済みのページを保存します。<b>再開</b>であとから続きを進められます。</p>
+</section>
+<section id="read">
+<h2>読む</h2>
+<p>ページの左右をタップ、スワイプ、または矢印キーでめくれます。</p>
+<p><b>並べて表示</b>は左に原文、右に翻訳を表示します。隣の2つのボタンでは、どちらか一方の言語だけを表示します。</p>
+<p><b>読書モード</b>はウィンドウいっぱいにページを表示します。ページをクリックするとバーの表示と非表示を切り替えられます。</p>
+<p>次のページが逆側にあるときは、ページ番号の横にあるページ送りボタンを押します。セリフの順番は変わりません。</p>
+<p>奥付や広告など省きたいページは、プロジェクト上部の⋯を開いて<b>このページを非表示にする</b>を押します。<b>再表示</b>で元に戻せます。</p>
+<p class="warn"><b>このページを完全に削除</b>を押すと、そのページと関連ファイルがすべて削除されます。元に戻せません。</p>
+<p>プロジェクトの星マークをクリックすると、一覧の上部にある<b>お気に入り</b>にまとめられます。プロジェクトをドラッグして順番を変えられます。</p>
+</section>
+<section id="edit">
+<h2>編集モードでセリフやページを直す</h2>
+<ol class="steps"><li>ページの下にある<b>編集モード</b>を押します。</li><li>ページ上のテキストか、一覧のセリフを選びます。</li><li>新しい文章を入力します。</li><li>続けてほかのページに移っても、変更は残ります。最後に<b>反映</b>を押します。変更したすべてのページにまとめて文字入れし直します。</li></ol>
+<figure><img src="img/edit-en.webp" width="1400" height="888" alt="左にツール、中央にページ、右にセリフが並ぶ編集モード" loading="lazy" decoding="async"></figure>
+<p>上のページ番号を押し、移動先の番号を入力してEnterを押すと、そのページに移動します。</p>
+<p>別のプロジェクトを処理している間、ボタンには「<b>GPU の空き待ち</b>」と表示されます。GPU が空くとすぐに、ページに文字入れします。</p>
+<p class="warn"><b>反映</b>を押すまで、変更はページに反映されません。先に<b>編集モード</b>を閉じると、全ページ分をまとめて1回だけ確認します。<b>今すぐ反映</b>、<b>残しておく</b>、<b>破棄する</b>から選びます。別のプロジェクトを開いたり、タブを再読み込みしたり閉じたりすると、残した変更は失われます。</p>
+<h3 id="edit-lines">セリフ</h3>
+<p>一覧にはページのセリフが読む順に並びます。</p>
+<p>↑または↓でセリフを選びます。Enterで編集します。Escで一覧に戻ります。</p>
+<p><b>次の要確認</b>を押すと、<b>要確認</b>が付いた次のセリフへ移動します。</p>
+<dl><div><dt>原文を直す</dt><dd>原文の読み取りが間違っていたときに使います。<b>反映</b>を押すとそのセリフを翻訳し直します。</dd></div><div><dt>原文のまま</dt><dd>ここにチェックを入れると、元の絵に描かれた文字をそのまま残します。</dd></div></dl>
+<h3 id="edit-boxes">テキスト枠</h3>
+<p>テキストをドラッグして動かします。端や角をドラッグすると枠のサイズを変えられます。終わったら<b>反映</b>を押します。</p>
+<p><b>テキスト枠を自動に</b>を押すと、アプリがテキストを配置し直します。</p>
+<p class="warn">プロジェクト上部の⋯を開いて<b>ページを読み直す</b>を押し、ページにチェックを入れます。チェックしたページをもう一度最初から処理します。そのページで編集したセリフや手動で合わせたテキスト枠は消えます。</p>
+<h3 id="edit-missed">見落とされたテキスト</h3>
+<p><b>+ テキスト枠</b>を押して、テキストを囲むように枠をドラッグします。アプリが読み取って翻訳します。必要なら原文か翻訳を直し、<b>追加</b>を押します。</p>
+<p>枠はテキストにぴったり合わせてください。アプリは枠内の文字だけを消し、絵は消しません。文字が見つからない場合、テキストは絵の上に重なります。</p>
+<p>原文のまま残っている箇所があると表示されることがあります。<b>最初の箇所を表示</b>を押すと最初の箇所が見えます。<b>直す</b>で翻訳します。<b>見落としではない</b>を押すとそのままにします。</p>
+<h3 id="edit-draw">描く</h3>
+<p>消えてしまった線を直すときなど、ページの上に描けます。描いたものは上に重なり、下のページはそのまま残ります。描き終わったら<b>保存</b>を押し、次に<b>描画を終了</b>を押します。</p>
+<figure><img src="img/draw-en.webp" width="1400" height="888" alt="ページの左に並ぶ描画ツール" loading="lazy" decoding="async"></figure>
+<dl><div><dt>塗りつぶし</dt><dd>範囲の内側をクリックして色を塗ります。すき間から色が漏れるときは、<b>元に戻す</b>を押して<b>すき間の許容</b>を上げてください。</dd></div><div><dt>ブラシ</dt><dd>選んだ色で塗ります。Shiftを押しながらだと直線が引けます。</dd></div><div><dt>消しゴム</dt><dd><b>紙の色に</b>は絵の上を白く塗ります。<b>自分の描画だけ</b>は自分が描いた部分だけを消します。</dd></div><div><dt>枠線の図形</dt><dd>コマの枠線を図形に変えます。角をドラッグして形を整えられます。</dd></div></dl>
+<h3>消えた線を直す</h3>
+<ol class="steps"><li><b>ブラシ</b>を選び、<b>直線</b>をオンにします。</li><li><b>ページから</b>を押して線をクリックします。ブラシがその色になります。そのまま線に沿って描きます。</li><li>丸い吹き出しは短く区切って描きます。Shiftを押しながらクリックすると次の区間をつなげられます。</li></ol>
+<h3 id="edit-find">検索 · 固有名詞</h3>
+<p><b>検索</b>は全ページの原文と翻訳を調べます。<b>置き換え</b>は1か所、1ページ、またはすべてを置き換えます。<b>編集モード</b>では、置き換えた言葉は<b>反映</b>を押すまでページに反映されません。</p>
+<p><b>固有名詞</b>には各名前の表記が一覧で出ます。<b>書き方をまとめて変える</b>は、その名前が入るすべてのセリフの表記を直します。<b>編集モード</b>では、直したセリフは<b>反映</b>を押すまでページに反映されません。</p>
+<h3 id="edit-again">セリフをやり直してもらう</h3>
+<ol class="steps"><li>セリフにチェックを入れ、どう変えたいかを書きます。</li></ol>
+<ul><li><b>自分のAIエージェントに任せる</b>：自分のAIエージェントが文章と文字入れの両方を変えられます。</li><li><b>このアプリでやり直す</b>：このアプリがセリフを翻訳し直します。変わるのは文章だけです。</li></ul>
+<h3 id="edit-undo">元に戻す · やり直す</h3>
+<p>誰が行った変更であっても、ページの変更を戻したり進めたりできます。隣の時計ボタンで変更の履歴を見られます。</p>
+</section>
+<section id="ai-agent">
+<h2>自分のAIエージェントを使う</h2>
+<p>自分のAIエージェントは、あなたと同じようにプロジェクトを読み、翻訳し、セリフを直せます。</p>
+<p>AIエージェントに「Willtoon に接続して」と頼むだけです。</p>
+<p>各エージェントの手順はこちら： <a href="https://willtoon.com/connect" target="_blank" rel="noopener noreferrer">willtoon.com/connect</a></p>
+</section>
+<section id="download">
+<h2>ダウンロード</h2>
+<p>プロジェクト上部の⋯を開き、<b>.cbz をダウンロード</b>を押します。コミックリーダーでこのファイルを開けます。</p>
+<p><b>あとで続けるために保存</b>は、元のページ、セリフ、テキスト枠、描画、元に戻す履歴までプロジェクト全体を1つの .willtoon ファイルに保存します。</p>
+<p>開くときは、willtoon.com や自分のPCでページを追加する場所にファイルをドロップします。新しいプロジェクトとして開きます。開くのは無料です。</p>
+<h3>書き出し</h3>
+<dl><div><dt>台本</dt><dd>原文と翻訳をまとめた全セリフの表です。表計算ソフトで編集できます。</dd></div><div><dt>訳文を戻す</dt><dd>編集した台本を選びます。その翻訳がプロジェクトに反映されます。</dd></div><div><dt>文字を消したページ（.zip）</dt><dd>文字を消したページです。</dd></div><div><dt>レイヤー付き PSD</dt><dd>レイヤー付きのPhotoshopファイルとして各ページを出力します。</dd></div></dl>
+</section>
+<section id="settings">
+<h2>設定</h2>
+<p>言語ごとに普段使う書体、文字サイズ、読む方向を設定できます。新しいプロジェクトに適用されます。追加済みのプロジェクトは変わりません。</p>
+<dl><div><dt>表示</dt><dd>アプリの表示言語とライト・ダークの切り替えです。設定はこのブラウザだけに保存されます。</dd></div><div><dt>1 キーのショートカット</dt><dd>オン：<b>読書モード</b>でFやSなどの単一キーが使えます。オフ：Altと一緒に押す必要があり、うっかり押しても反応しません。</dd></div></dl>
+</section>
+<section id="keys">
+<h2>キーボードショートカット</h2>
+<p>MacではCtrlの代わりに⌘を押します。</p>
+<h3>プロジェクトと編集モードで</h3>
+<table class="keys"><tr><th scope="row"><kbd>Alt</kbd> + <kbd>E</kbd></th><td>編集モード</td></tr><tr><th scope="row"><kbd>Alt</kbd> + <kbd>R</kbd></th><td>読書モード</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>F</kbd></th><td>検索</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>元に戻す</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd></th><td>やり直す</td></tr><tr><th scope="row"><kbd>L</kbd></th><td>セリフ一覧を開く・折りたたむ</td></tr></table>
+<h3>読書モードで</h3>
+<table class="keys"><tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>ページをめくります。右から左へ読むプロジェクトでは、←が次のページです。</td></tr><tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>前のページと次のページに移動します。ページがウィンドウより縦に長いときはスクロールします。</td></tr><tr><th scope="row"><kbd>Home</kbd>, <kbd>End</kbd></th><td>最初のページと最後のページ</td></tr><tr><th scope="row"><kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd></th><td>両言語、原文のみ、翻訳のみ</td></tr><tr><th scope="row"><kbd>W</kbd></th><td>ページをウィンドウ全体、または幅に合わせる</td></tr><tr><th scope="row"><kbd>S</kbd></th><td>1ページずつ表示、または全ページを縦長につなげて表示</td></tr><tr><th scope="row"><kbd>D</kbd></th><td>次のページがある側を切り替える</td></tr><tr><th scope="row"><kbd>F</kbd></th><td>全画面表示のオン・オフ</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>全画面表示を終了します。もう一度押すと読書モードを閉じます。</td></tr></table>
+</section>
+<section id="privacy">
+<h2>プライバシーとセキュリティ</h2>
+<details class="qa"><summary>ページはどこに送られますか？</summary><p>このパソコンの中にとどまります。このアプリは自身のモデルを使ってここでページを読み取り、翻訳し、写植します。初期設定ではこのパソコン（127.0.0.1）にしか応答しません。</p><p>ほかへ送られるのは、ご自身で設定した場合だけです。config.tomlで別のアドレスの翻訳モデルを指定した場合（[llm] mode = "external"）、またはプロジェクトに接続したご自身のAIエージェント（読んだ内容を参照します）です。</p></details>
+<details class="qa"><summary>プロジェクトはどれくらい保存されますか？</summary><p>削除するまで保存されます。お使いのパソコンにあるこのアプリのデータフォルダーに入っています。</p></details>
+<details class="qa"><summary>本当にオープンソースですか？</summary><p>はい。このアプリはGitHubの公開コードそのもので、<span class="nb">AGPL-3.0</span>ライセンスです。ページに触れるコードは1行残らず読めます。</p></details>
+<details class="qa"><summary>自分のAIエージェントでプロジェクトを編集できますか？</summary><p>はい、MCP（Model Context Protocol）経由でできます。AIエージェントに Willtoon に接続するよう頼むだけです。やり方を聞かれたら、⚙ 設定 → エージェント接続 にある文をコピーしてください。</p><p>Claude Desktop や ChatGPT デスクトップアプリは、それぞれの設定で追加します。「手動で設定する」に場所とアプリごとのコマンド行があり、このパソコンのフォルダーも入力済みです。</p><p>エージェントはあなたと同じようにプロジェクトを読み書きでき、開始・停止・書き出しも行えます。エージェントが読み取った内容は、そのエージェントが使うAIサービスの規約のもとで送信されます。</p></details>
+</section>
+</div>
+</main>
+</body>
+</html>

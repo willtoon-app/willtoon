@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- How to use Willtoon (Français). Written by a script from the app's own words, so a button has the same name here and
+     in the app; a change by hand is lost at its next run. No script but theme_boot.js (the app's light or dark look). -->
+<html lang="fr">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<title>Comment utiliser Willtoon</title>
+<script src="../theme_boot.js" integrity="sha384-sx45LVVBz+oEvgIS6wm9lgtz39DI8mfxwJaCOTjRWualVRNE4CVi5eRY69MMvZ/5" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
+<link rel="stylesheet" href="../howto.css" integrity="sha384-6ThlFwhu5XjTEvk4HDYM6nGxrBzahhKhrjkqEuD7VhjQm8j5USYW13n44CdPot6c" crossorigin="anonymous">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/"><img class="logo-l" src="../logo.svg" width="122" height="38" alt="Willtoon"><img class="logo-d" src="../logo-dark.svg" width="122" height="38" alt="Willtoon"></a>
+<span class="spacer"></span>
+<a class="to-toc" href="#toc">Sur cette page</a>
+<details class="langs"><summary aria-label="Langue: Français">Français<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><nav aria-label="Langue"><a href="en.html" hreflang="en" lang="en">English</a> <a href="de.html" hreflang="de" lang="de">Deutsch</a> <a href="es.html" hreflang="es" lang="es">Español</a> <a href="fr.html" hreflang="fr" lang="fr" aria-current="page">Français</a> <a href="id.html" hreflang="id" lang="id">Bahasa Indonesia</a> <a href="it.html" hreflang="it" lang="it">Italiano</a> <a href="ja.html" hreflang="ja" lang="ja">日本語</a> <a href="ko.html" hreflang="ko" lang="ko">한국어</a> <a href="pl.html" hreflang="pl" lang="pl">Polski</a> <a href="pt.html" hreflang="pt" lang="pt">Português</a> <a href="ru.html" hreflang="ru" lang="ru">Русский</a> <a href="uk.html" hreflang="uk" lang="uk">Українська</a> <a href="vi.html" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="zh-hans.html" hreflang="zh-hans" lang="zh-hans">简体中文</a> <a href="zh-hant.html" hreflang="zh-hant" lang="zh-hant">繁體中文</a></nav></details>
+</header>
+<main>
+<div class="hero">
+<h1>Comment utiliser Willtoon</h1>
+<p class="lead">De vos pages de BD à une traduction terminée, étape par étape.</p>
+</div>
+<nav class="toc" id="toc" aria-labelledby="toc-h">
+<p id="toc-h">Sur cette page</p>
+<ol>
+<li><a href="#add-pages">Ajouter des pages</a></li>
+<li><a href="#options">Choisir les langues et les options</a></li>
+<li><a href="#translate">Traduire</a></li>
+<li><a href="#read">Lire</a></li>
+<li><a href="#edit">Corriger les répliques et les pages en Mode édition</a><ul><li><a href="#edit-lines">Répliques</a></li><li><a href="#edit-boxes">Zones de texte</a></li><li><a href="#edit-missed">Texte manqué</a></li><li><a href="#edit-draw">Dessin</a></li><li><a href="#edit-find">Chercher · Noms propres</a></li><li><a href="#edit-again">Faire refaire des répliques</a></li><li><a href="#edit-undo">Annuler · Rétablir</a></li></ul></li>
+<li><a href="#ai-agent">Utiliser votre propre agent d'IA</a></li>
+<li><a href="#download">Télécharger</a></li>
+<li><a href="#settings">Réglages</a></li>
+<li><a href="#keys">Raccourcis clavier</a></li>
+<li><a href="#privacy">Confidentialité et sécurité</a></li>
+</ol>
+</nav>
+<div class="doc">
+<section id="add-pages">
+<h2>Ajouter des pages</h2>
+<ol class="steps"><li>Appuyez sur <b>Nouveau projet</b>. Déposez vos pages de BD dans le cadre, ou cliquez dessus pour choisir des fichiers.</li><li>Vous pouvez ajouter des images ainsi que des fichiers .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif et .psd.</li><li>Les pages suivent l'ordre de leurs noms de fichier : 001, 002, 003.</li></ol>
+<p class="warn">N'ajoutez que des pages que vous avez le droit d'utiliser.</p>
+<p>Enregistrez vos fichiers Photoshop avec Maximize Compatibility activé, sinon ils ne pourront pas être lus.</p>
+<p>Vos pages se trouvent sur une page web ? <b>Outils utiles</b>, au bas de l'application, recense des programmes pour les enregistrer sur votre appareil.</p>
+<p>Vous pouvez aussi coller un lien direct vers une image, une archive, un .pdf ou un .epub. Un lien vers une page web ne fonctionne pas.</p>
+</section>
+<section id="options">
+<h2>Choisir les langues et les options</h2>
+<ol class="steps"><li><b>De</b> correspond à la langue sur les pages. <b>Vers</b> correspond à la langue dans laquelle vous voulez lire.</li><li>Vérifiez <b>Sens de lecture</b>. Ce réglage suit la langue des pages. Modifiez-le si une édition se lit dans l'autre sens, par exemple une édition anglaise d'un manga japonais qui se lit toujours de droite à gauche.</li></ol>
+<p class="warn">Les langues et l'ordre des bulles ne peuvent plus être modifiés ensuite. Pour les changer, ajoutez de nouveau les pages dans un nouveau projet. Si l'application remarque que les pages sont dans une autre langue que celle choisie, elle vous demande avant de continuer.</p>
+<dl><div><dt>Lettrage</dt><dd>La police des mots traduits. Vous pourrez donner une autre police à une réplique précise plus tard.</dd></div></dl>
+<h3>Qui traduit ?</h3>
+<dl><div><dt>Cette application</dt><dd>Les modèles de cette application traduisent et lettrent chaque page.</dd></div><div><dt>Mon agent d'IA</dt><dd>Votre propre agent d'IA traduit et lettre chaque réplique ; cette application trouve, lit et efface le texte.</dd></div><div><dt>Moi</dt><dd>Vous saisissez chaque traduction ; cette application trouve, lit, efface et lettre le texte.</dd></div><div><dt>Mixte</dt><dd>Choisissez pour chaque page une fois les pages lues : cette application, votre agent d'IA ou vous.</dd></div><div><dt>Note de style</dt><dd>Indiquez ce que le traducteur doit savoir, par exemple la façon de parler d'un personnage. La note est transmise au traducteur de cette application et à votre agent d'IA. Les répliques déjà traduites ne changent pas.</dd></div></dl>
+<h3>Texte dans l'illustration</h3>
+<dl><div><dt>Tout traduire</dt><dd>Panneaux, vêtements et écrans du dessin : traduits et lettrés dans le même style.</dd></div><div><dt>Bulles et narration uniquement</dt><dd>Le texte du dessin et les onomatopées restent tels quels ; vous pouvez en traduire dans la liste des répliques.</dd></div></dl>
+<h3>Plus pour ce projet</h3>
+<p>Ouvrez <b>Plus pour ce projet</b> pour le reste. Les réglages habituels sont déjà en place.</p>
+<dl><div><dt>Taille des lettres du projet</dt><dd>Agrandit ou réduit tout le nouveau lettrage.</dd></div><div><dt>Disposition des pages</dt><dd>Choisissez <b>Défilement vertical (webtoon)</b> lorsque vos images sont des morceaux d'un long bandeau. Elles sont assemblées puis redécoupées entre les cases. Ce choix ne peut pas être modifié ensuite.</dd></div><div><dt>Montrer chaque image de page au traducteur</dt><dd>Activé : le traducteur regarde aussi la page pour voir qui parle. Désactivé : il ne reçoit que le texte. C'est un peu plus rapide.</dd></div><div><dt>Traduire aussi les onomatopées</dt><dd>Désactivé : les onomatopées restent telles qu'elles sont dessinées. Activé : elles sont effacées et lettrées dans la nouvelle langue. Les petites sur un fond uni donnent les meilleurs résultats.</dd></div><div><dt>Chercher aussi le texte hors des bulles (panneaux, vêtements, onomatopées)</dt><dd>Lit aussi les panneaux, vêtements et écrans dessinés. Le traitement des pages prend plus de temps.</dd></div><div><dt>Exclure de la lecture les pages blanches et les pages de texte seul</dt><dd>Les pages blanches restent telles quelles. Les pages de texte seul aussi, lorsque la majeure partie du projet est du texte.</dd></div></dl>
+</section>
+<section id="translate">
+<h2>Traduire</h2>
+<p>Appuyez sur <b>Traduire</b>. Chaque page s'affiche dès qu'elle est lettrée, ce qui vous permet de lire pendant que le reste se termine.</p>
+<p>Les panneaux et onomatopées du dessin reçoivent leur lettrage définitif ensuite, page par page.</p>
+<p>Vous pouvez fermer la page. Le travail continue.</p>
+<p><b>Maintenant</b> affiche les projets en cours de traduction et l'avancement de chacun. Cliquez sur un projet pour l'ouvrir.</p>
+<p><b>Arrêter</b> arrête le travail et conserve les pages terminées. <b>Continuer</b> reprend plus tard.</p>
+</section>
+<section id="read">
+<h2>Lire</h2>
+<p>Touchez le bord gauche ou droit de la page, balayez, ou utilisez les flèches.</p>
+<p><b>Côte à côte</b> affiche l'original à gauche et la traduction à droite. Les deux boutons à côté n'affichent qu'une seule langue.</p>
+<p>Le <b>Mode lecture</b> affiche la page sur toute la fenêtre. Cliquez sur la page pour afficher ou masquer les barres.</p>
+<p>Si la page suivante est du mauvais côté, appuyez sur le bouton de changement de page à côté du numéro de page. L'ordre des répliques reste le même.</p>
+<p>Pour écarter une page, comme celle des noms des auteurs ou une publicité, ouvrez ⋯ en haut du projet et appuyez sur <b>Masquer cette page</b>. <b>Réafficher</b> la fait revenir.</p>
+<p class="warn"><b>Supprimer cette page définitivement</b> supprime la page et tous ses fichiers. Cette action est irréversible.</p>
+<p>Cliquez sur l'étoile d'un projet pour le garder sous <b>En vedette</b>, en haut de la liste. Faites glisser les projets pour changer leur ordre.</p>
+</section>
+<section id="edit">
+<h2>Corriger les répliques et les pages en Mode édition</h2>
+<ol class="steps"><li>Appuyez sur <b>Mode édition</b> sous la page.</li><li>Choisissez un texte sur la page ou une réplique dans la liste.</li><li>Saisissez la nouvelle formulation.</li><li>Passez à d'autres pages si vous le souhaitez : vos modifications sont conservées. Appuyez ensuite sur <b>Appliquer</b>. Toutes les pages modifiées sont de nouveau lettrées ensemble.</li></ol>
+<figure><img src="img/edit-en.webp" width="1400" height="888" alt="Le Mode édition avec les outils à gauche, la page au centre et les répliques à droite" loading="lazy" decoding="async"></figure>
+<p>Appuyez sur le numéro de page en haut, saisissez-en un autre et appuyez sur Enter pour aller à cette page.</p>
+<p>Tant qu'un autre projet est en cours, le bouton indique « <b>En attente de la carte graphique</b> ». Votre page est lettrée dès que la carte est libre.</p>
+<p class="warn">Vos modifications n'apparaissent sur les pages qu'après avoir appuyé sur <b>Appliquer</b>. Si vous fermez le <b>Mode édition</b> avant, la question est posée une seule fois pour toutes les pages : choisissez <b>Appliquer maintenant</b>, <b>Garder pour plus tard</b> ou <b>Abandonner</b>. Les modifications gardées pour plus tard sont perdues si vous ouvrez un autre projet, ou si vous rechargez ou fermez l'onglet.</p>
+<h3 id="edit-lines">Répliques</h3>
+<p>La liste affiche les répliques de la page dans l'ordre de lecture.</p>
+<p>Appuyez sur ↑ ou ↓ pour choisir une réplique. Appuyez sur Enter pour la modifier. Appuyez sur Esc pour revenir à la liste.</p>
+<p><b>Suivante à vérifier</b> vous amène à la prochaine réplique marquée <b>À vérifier</b>.</p>
+<dl><div><dt>Corriger la source</dt><dd>Utilisez cette option quand l'original a été mal lu. La réplique est traduite de nouveau lorsque vous appuyez sur <b>Appliquer</b>.</dd></div><div><dt>conserver l'original</dt><dd>Cochez cette case pour laisser un texte tel qu'il est dessiné.</dd></div></dl>
+<h3 id="edit-boxes">Zones de texte</h3>
+<p>Faites glisser un texte pour le déplacer. Faites glisser ses bords ou ses coins pour redimensionner la zone. Appuyez ensuite sur <b>Appliquer</b>.</p>
+<p><b>Zone de texte : automatique</b> laisse l'application replacer le texte.</p>
+<p class="warn">Ouvrez ⋯ en haut du projet et appuyez sur <b>Relire la page</b>. Cochez les pages. L'application les recommence depuis le début. Vos répliques modifiées et les zones de texte réglées à la main sur ces pages sont perdues.</p>
+<h3 id="edit-missed">Texte manqué</h3>
+<p>Appuyez sur <b>+ Zone de texte</b> et tracez une zone autour du texte. L'application le lit et le traduit. Corrigez l'un ou l'autre si besoin, puis appuyez sur <b>Ajouter</b>.</p>
+<p>Tracez la zone au plus près du texte. L'application n'efface que les lettres à l'intérieur, pas le dessin. Si elle ne trouve aucune lettre, votre texte se place par-dessus l'image.</p>
+<p>Le projet peut signaler que certains endroits sont encore dans la langue d'origine. Appuyez sur <b>Montrer le premier</b> pour en voir un. <b>Corriger</b> le traduit. <b>Pas un oubli</b> le laisse tel quel.</p>
+<h3 id="edit-draw">Dessin</h3>
+<p>Peignez sur la page, par exemple pour réparer un trait effacé. Votre dessin se place par-dessus et la page dessous reste intacte. Quand vous avez fini, appuyez sur <b>Enregistrer</b>, puis sur <b>Terminer le dessin</b>.</p>
+<figure><img src="img/draw-en.webp" width="1400" height="888" alt="Les outils de dessin à gauche d'une page" loading="lazy" decoding="async"></figure>
+<dl><div><dt>Remplissage</dt><dd>Cliquez dans une zone pour la colorer. Si la couleur déborde par une ouverture, appuyez sur <b>Annuler</b> et augmentez <b>Tolérance d'ouverture</b>.</dd></div><div><dt>Pinceau</dt><dd>Peint avec la couleur choisie. Maintenez Shift pour tracer une ligne droite.</dd></div><div><dt>Gomme</dt><dd><b>Jusqu'au papier</b> peint en blanc sur le dessin. <b>Mes retouches seulement</b> efface seulement ce que vous avez peint.</dd></div><div><dt>Formes de cadre</dt><dd>Transforme le bord d'une case en forme. Faites glisser ses coins pour l'ajuster.</dd></div></dl>
+<h3>Réparer un bord effacé</h3>
+<ol class="steps"><li>Choisissez <b>Pinceau</b> et activez <b>Ligne droite</b>.</li><li>Appuyez sur <b>De la page</b> et cliquez sur le bord. Le pinceau prend sa couleur. Tracez ensuite le long du bord.</li><li>Pour une bulle ronde, tracez de courts segments. Maintenez Shift et cliquez pour ajouter le segment suivant.</li></ol>
+<h3 id="edit-find">Chercher · Noms propres</h3>
+<p><b>Chercher</b> parcourt toutes les pages, dans l'original et dans la traduction. <b>Remplacer</b> modifie un endroit, une page ou tout le projet. En <b>Mode édition</b>, les nouveaux mots attendent que vous appuyiez sur <b>Appliquer</b>.</p>
+<p><b>Noms propres</b> liste l'orthographe de chaque nom. <b>Changer l'orthographe partout</b> corrige un nom dans chaque réplique où il apparaît. En <b>Mode édition</b>, les répliques corrigées attendent que vous appuyiez sur <b>Appliquer</b>.</p>
+<h3 id="edit-again">Faire refaire des répliques</h3>
+<ol class="steps"><li>Cochez les répliques et indiquez ce qui doit changer.</li></ol>
+<ul><li><b>Laisser mon agent d'IA s'en charger</b> : votre agent d'IA peut modifier le texte et le lettrage.</li><li><b>Refaire avec cette application</b> : cette application retraduit les répliques. Seul le texte change.</li></ul>
+<h3 id="edit-undo">Annuler · Rétablir</h3>
+<p>Revenez en arrière ou avancez dans les modifications de la page, quel qu'en soit l'auteur. Le bouton horloge à côté affiche la liste des modifications.</p>
+</section>
+<section id="ai-agent">
+<h2>Utiliser votre propre agent d'IA</h2>
+<p>Votre agent d'IA peut lire un projet, le traduire et corriger des répliques, comme vous.</p>
+<p>Demandez simplement à votre agent d'IA de se connecter à Willtoon.</p>
+<p>Étape par étape pour chaque agent : <a href="https://willtoon.com/connect" target="_blank" rel="noopener noreferrer">willtoon.com/connect</a></p>
+</section>
+<section id="download">
+<h2>Télécharger</h2>
+<p>Ouvrez ⋯ en haut du projet et appuyez sur <b>Télécharger le .cbz</b>. Les lecteurs de BD ouvrent ce fichier.</p>
+<p><b>Enregistrer et continuer plus tard</b> enregistre tout le projet dans un seul fichier .willtoon : pages d'origine, répliques, zones de texte, dessins et Annuler.</p>
+<p>Pour l'ouvrir, déposez le fichier là où vous ajoutez des pages, sur willtoon.com ou sur votre propre PC. Il s'ouvre comme un nouveau projet. L'ouverture est gratuite.</p>
+<h3>Exporter</h3>
+<dl><div><dt>Script de traduction</dt><dd>Un tableau de toutes les répliques avec l'original et la traduction. Vous pouvez le modifier dans un tableur.</dd></div><div><dt>Renvoyer les traductions</dt><dd>Choisissez le script que vous avez modifié. Ses traductions reviennent dans le projet.</dd></div><div><dt>Pages nettoyées (.zip)</dt><dd>Les pages dont le texte a été effacé.</dd></div><div><dt>PSD avec calques</dt><dd>Chaque page sous forme de fichier Photoshop avec calques.</dd></div></dl>
+</section>
+<section id="settings">
+<h2>Réglages</h2>
+<p>Choisissez le lettrage, la taille des lettres et le sens habituels pour chaque langue. Les nouveaux projets les utilisent. Les projets déjà ajoutés restent tels quels.</p>
+<dl><div><dt>Affichage</dt><dd>La langue de l'application et le thème clair ou sombre. Votre choix n'est conservé que dans ce navigateur.</dd></div><div><dt>Raccourcis à une touche</dt><dd>Activé : les touches simples comme F et S fonctionnent en <b>Mode lecture</b>. Désactivé : maintenez Alt avec la touche afin qu'une frappe involontaire ne fasse rien.</dd></div></dl>
+</section>
+<section id="keys">
+<h2>Raccourcis clavier</h2>
+<p>Sur Mac, appuyez sur ⌘ au lieu de Ctrl.</p>
+<h3>Dans un projet et en Mode édition</h3>
+<table class="keys"><tr><th scope="row"><kbd>Alt</kbd> + <kbd>E</kbd></th><td>Mode édition</td></tr><tr><th scope="row"><kbd>Alt</kbd> + <kbd>R</kbd></th><td>Mode lecture</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>F</kbd></th><td>Chercher</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>Annuler</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd></th><td>Rétablir</td></tr><tr><th scope="row"><kbd>L</kbd></th><td>Afficher ou replier les répliques</td></tr></table>
+<h3>En Mode lecture</h3>
+<table class="keys"><tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>Tourner la page. Dans un projet qui se lit de droite à gauche, ← passe à la page suivante.</td></tr><tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>Page précédente et page suivante. Si la page est plus haute que la fenêtre, ces touches font défiler.</td></tr><tr><th scope="row"><kbd>Home</kbd>, <kbd>End</kbd></th><td>Première page et dernière page</td></tr><tr><th scope="row"><kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd></th><td>Les deux langues, l'original seul, la traduction seule</td></tr><tr><th scope="row"><kbd>W</kbd></th><td>Ajuster la page à la fenêtre ou à sa largeur</td></tr><tr><th scope="row"><kbd>S</kbd></th><td>Une page à la fois, ou toutes les pages en un seul long bandeau</td></tr><tr><th scope="row"><kbd>D</kbd></th><td>Changer le côté où se trouve la page suivante</td></tr><tr><th scope="row"><kbd>F</kbd></th><td>Activer ou quitter le plein écran</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Quitter le plein écran. Appuyez de nouveau pour fermer le Mode lecture.</td></tr></table>
+</section>
+<section id="privacy">
+<h2>Confidentialité et sécurité</h2>
+<details class="qa"><summary>Où vont mes pages ?</summary><p>Elles restent sur cet ordinateur. Cette application lit, traduit et lettre vos pages ici, avec ses propres modèles, et par défaut ne répond qu'à cet ordinateur (127.0.0.1).</p><p>Ils ne vont ailleurs que si vous le configurez : traducteur à une autre adresse dans config.toml ([llm] mode = "external"), ou votre propre agent d'IA connecté à un projet qui accède à ce qu'il lit.</p></details>
+<details class="qa"><summary>Combien de temps mes projets sont-ils gardés ?</summary><p>Jusqu'à ce que vous les supprimiez. Ils sont dans le dossier de données de cette application sur votre ordinateur.</p></details>
+<details class="qa"><summary>Est-ce vraiment libre ?</summary><p>Oui. Cette application est le code public de GitHub sous la licence <span class="nb">AGPL-3.0</span> : vous pouvez lire chaque ligne qui touche vos pages.</p></details>
+<details class="qa"><summary>Mon propre agent d'IA peut-il modifier mes projets ?</summary><p>Oui, via MCP (Model Context Protocol). Demandez simplement à votre agent d'IA de se connecter à Willtoon. S'il demande comment, copiez la phrase dans ⚙ Réglages → Connexion de l'agent.</p><p>Claude Desktop et l'app de bureau ChatGPT l'ajoutent dans leurs réglages ; « Configurer manuellement » indique où et donne les lignes avec le dossier de cet ordinateur déjà rempli.</p><p>Votre agent peut lire et modifier un projet comme vous, ainsi que lancer, arrêter et exporter des projets. Ce qu'il lit passe aussi par son service d'IA, selon ses conditions.</p></details>
+</section>
+</div>
+</main>
+</body>
+</html>

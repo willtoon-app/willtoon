@@ -1,0 +1,179 @@
+// SPDX-License-Identifier: AGPL-3.0-only
+// The "Why Willtoon?" window: what the app does, in six points, each beside a small picture of the app itself. It opens from
+// the bottom bar's "Why Willtoon?" (web/about.js)
+// This file, its words (web/why_i18n.js) and its styles (web/why.css) are inert tags in web/index.html: about.js whyLoad
+// fetches them when the window first opens, so they cost the page's start nothing. It opens and closes as every box of the
+// app (app.js ovOpen / ovClose: Esc, Tab stays inside, the focus goes back).
+// The pictures (web/why/) are our own comic, translated by the app; the big one is finished in the app's own editor, the
+// small ones show one edit each (a line at 120 %; what an agent did when it was asked in these words); the frames,
+// buttons and labels over them are drawn here with the app's own words, in the page's language.
+(() => {
+  "use strict";
+  const DIR = "/static/why/";
+  // The video at the end of the window: nothing shows until it is filled in here.
+  //   video: { src: "/static/why/….mp4", still: "/static/why/….webp" }   (and the policy's media-src: web/_headers)
+  const SHOW = { video: null };
+  const REST = 46;   // where the line between the two languages rests, in % of the picture
+  const S = { first: false, show: SHOW, drawn: false, run: 0, wired: false, watch: null };
+  const $id = (id) => document.getElementById(id);
+  const esc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;" }[c]));
+  const calm = () => matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const img = (name, cls = "") => `<img${cls ? ` class="${cls}"` : ""} src="${DIR}${name}.webp" alt="" decoding="async" draggable="false">`;
+  const line = (n) => (typeof fdT === "function" ? fdT("find.line", { n }) : String(n));
+
+  // ---------------------------------------------------------------- the small pictures
+  const HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"].map((h) => `<i class="ww-h" data-h="${h}"></i>`).join("");
+  const CURSOR = '<svg class="ww-cur" viewBox="0 0 24 24"><path d="M5 2.5v17l4.6-4.3 2.9 6.6 3-1.3-2.9-6.5 6.2-.3z"/></svg>';
+  const TICK = '<svg viewBox="0 0 24 24"><path d="M4 12.5 9.5 18 20 6.5"/></svg>';
+  const url = (host) => `<span class="ww-url"><img src="/static/favicon.svg" alt="">${esc(host)}</span>`;
+  // code: [the number of its first line, its lines]; em = the language's words, b = a call, q = a text
+  const code = (n, lines) => `<pre>${lines.map((l, i) => `<i>${n + i}</i>${l}`).join("\n")}</pre>`;
+  const PIC = {
+    // a line of the page made larger: its frame, and the bar the editor shows over it
+    ed: () => `<div class="ww-world">${img("edit")}${img("edit_big", "ww-big")}<div class="ww-fr">${HANDLES}${CURSOR}</div></div>`
+      + `<div class="ww-bb"><b>${esc(line(1))}</b><i></i><span>A−</span><output><u>100 %</u><u>120 %</u></output><span>A+</span></div>`,
+    // what was asked of the agent, and the line it changed
+    ag: () => `<div class="ww-world">${img("panel_en")}${img("agent", "ww-new")}</div><div class="ww-ask">${esc(whyT("why.ask"))}</div>`,
+    // the app on your own computer: the page stays readable, at this computer's own address
+    pvOwn: () => img("cat") + url(location.host),
+    // transapp/llm.py: where the pages are sent to be translated
+    osOwn: () => code(80, ['<em>@property</em>', '<em>def</em> <b>url</b>(self):',
+      '    <em>return</em> (self.cfg.get(<q>"url"</q>) <em>or</em> <q>"http://127.0.0.1:8197"</q>).rstrip(<q>"/"</q>)', '',
+      '<em>def</em> <b>endpoint</b>(self):', '    u = self.url']) + url(location.host),
+    pg: () => `<div class="ww-pgs">${[1, 2, 3, 4, 5].map((i) => `<span>${img("page" + i)}${TICK}</span>`).join("")}</div>`,
+  };
+  // the points: [picture, its class, heading, line]
+  const OWN = [["ed", "ed", "why.p2.h", "why.p2.t"], ["ag", "ag", "why.p3.h", "why.p3.t"],
+    ["pvOwn", "pv", "why.own4.h", "why.own4.t"], ["osOwn", "os", "why.p5.h", "why.own5.t"], ["pg", "pg", "why.own6.h", "why.own6.t"]];
+  const points = () => {
+    return OWN;
+  };
+
+  // ---------------------------------------------------------------- the window
+  const words = (h, p) => `<h3>${esc(whyT(h)).replace(" (MCP)", "\u00a0(MCP)")}</h3><p>${esc(whyT(p))}</p>`;
+  const LOGO = '<img class="ww-logo logo-l" src="/static/logo.svg" alt="Willtoon"><img class="ww-logo logo-d" src="/static/logo-dark.svg" alt="Willtoon">';
+  const videoHtml = (v) => `<section class="ww-video" id="ww-video"><img src="${esc(v.still)}" alt="" loading="lazy">`
+    + '<button type="button" class="ww-play" id="ww-play"><i><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7.5 4.2v15.6L20 12z"/></svg></i>'
+    + `<b>${esc(whyT("why.video"))}</b></button></section>`;
+  function html() {
+    const from = esc(t("lang.ko")), to = esc(t("lang.en")), close = esc(t("set.close").replace(/^✕\s*/, "")), { video } = S.show;
+    let foot = "";
+    const more = video ? videoHtml(video) : "";
+    return `<div class="ww-body" id="ww-body"><div class="ww-first"><div class="ww-lead"><div class="ww-top"><div class="ww-brand">${LOGO}</div>`
+      + `<h2 id="ww-h">${esc(whyT("why.head"))}</h2></div><div class="ww-hero ww-pic" id="ww-hero"><div class="ww-in">`
+      + `<div class="ww-world">${img("panel_en")}</div><div class="ww-from"><div class="ww-world">${img("panel_ko")}</div></div>`
+      + `<span class="ww-lab ww-l" aria-hidden="true">${from}</span><span class="ww-lab ww-r" aria-hidden="true">${to}</span>`
+      + '<span class="ww-cut" aria-hidden="true"><i><svg viewBox="0 0 24 24"><path d="M9 7 4 12l5 5M15 7l5 5-5 5"/></svg></i></span>'
+      + `<input type="range" id="ww-range" min="0" max="100" step="1" value="${REST}" aria-label="${from} / ${to}"></div></div>`
+      + `<div class="ww-one">${words("why.p1.h", "why.p1.t")}</div></div><ul class="ww-rest">`
+      + points().map(([pic, cls, h, p]) => `<li><div class="ww-pic ww-p-${cls}" aria-hidden="true"><div class="ww-in">${PIC[pic]()}</div></div><div>${words(h, p)}</div></li>`).join("")
+      + `</ul></div>${more ? `<div class="ww-more">${more}</div>` : ""}</div>`
+      + `<button type="button" class="ww-x" id="ww-x" aria-label="${close}" title="${close}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>${foot}`;
+  }
+
+  // the line between the two languages: once over the picture at the opening, then where the visitor pulls it
+  function hero() {
+    const h = $id("ww-hero"), r = $id("ww-range"), my = S.run, from = t("lang.ko");
+    let pulled = false;
+    const set = (v) => h.style.setProperty("--cut", v + "%");
+    const say = () => r.setAttribute("aria-valuetext", `${from} ${r.value} %`);
+    r.oninput = () => { pulled = true; set(r.value); say(); };
+    set(REST); say();
+    if (calm()) return;
+    const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2), t0 = performance.now() + 500;
+    const step = (now) => {   // the original, then the line wipes to the translation, then back to the middle
+      if (my !== S.run || pulled) return;
+      const at = now - t0;
+      if (at >= 3500) { set(REST); return; }
+      set(at < 0 ? 100 : at < 1700 ? 100 - 100 * ease(at / 1700) : at < 2700 ? 0 : REST * ease((at - 2700) / 800));
+      requestAnimationFrame(step);
+    };
+    set(100);
+    requestAnimationFrame(step);
+  }
+  // a small picture moves once when it comes into view on a phone, and when one points at its row
+  function motion() {
+    const body = $id("ww-body"), rows = [...body.querySelectorAll(".ww-rest > li")], my = S.run, narrow = innerWidth < 760;
+    const play = (e) => { e.classList.remove("ww-mv", "ww-pre"); void e.offsetWidth; e.classList.add("ww-mv"); };
+    rows.forEach((e) => {
+      e.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") play(e); });
+      e.addEventListener("click", (ev) => { if (ev.pointerType !== "mouse") play(e); });
+    });
+    // the privacy picture waits clear and turns into its mosaic once: on a phone when it comes into view, else after the
+    // big picture's own movement
+    const mo = rows.find((e) => e.querySelector(".ww-mo"));
+    if (mo) mo.classList.add("ww-pre");
+    if (narrow && typeof IntersectionObserver === "function") {
+      const io = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) { io.unobserve(x.target); play(x.target); } }), { root: body, threshold: 0.7 });
+      rows.forEach((e) => io.observe(e));
+      S.watch = io;
+    } else if (mo) setTimeout(() => { if (my === S.run && mo.classList.contains("ww-pre")) play(mo); }, 3600);
+  }
+  // the words over a picture never leave it: a language with longer ones gets them smaller, never cut
+  function fit() {
+    $id("why-box").querySelectorAll(".ww-rest .ww-in").forEach((box) => {
+      box.querySelectorAll(".ww-q, .ww-bb, .ww-tag, .ww-ask, .ww-url").forEach((e) => {
+        e.style.removeProperty("font-size");
+        const room = box.clientWidth - 12, w = e.offsetWidth;
+        if (room > 0 && w > room) e.style.setProperty("font-size", (parseFloat(getComputedStyle(e).fontSize) * room / w).toFixed(2) + "px");
+      });
+    });
+    edge();
+  }
+  // more below: a soft shadow over the foot
+  function edge() {
+    const b = $id("ww-body");
+    if (b) b.closest(".ww").classList.toggle("ww-under", b.scrollTop + b.clientHeight < b.scrollHeight - 4);
+  }
+  const close = () => ovClose("why-box");
+  function still() { S.run++; S.watch?.disconnect(); S.watch = null; }
+  function fill() {
+    const box = $id("why-box").firstElementChild, at = $id("ww-body")?.scrollTop || 0;
+    still();
+    box.className = "overlay-box ww" + (calm() ? " ww-calm" : "") + (whyT("why.head").length > 48 ? " ww-lg" : "");
+    box.innerHTML = html();
+    box.classList.toggle("ww-own", !box.querySelector(".ww-foot"));
+    $id("ww-body").scrollTop = at;
+    $id("ww-body").onscroll = edge;
+    $id("ww-x").onclick = close;
+    const v = $id("ww-play");
+    if (v) v.onclick = () => {
+      const film = document.createElement("video");
+      film.controls = true; film.playsInline = true; film.poster = S.show.video.still; film.src = S.show.video.src;
+      $id("ww-video").replaceChildren(film); film.focus(); film.play().catch(() => {});
+    };
+  }
+  function start() {
+    hero();
+    if (!calm()) motion();
+    fit();
+    document.fonts?.ready.then(fit);
+  }
+  /** Opens the window; first = it came by itself (with "Do not show this again"). show: another SHOW (tests). */
+  window.whyOpen = (first = false, show = SHOW) => {
+    const ov = $id("why-box"), over = !!OV.open && OV.open !== "why-box";
+    S.first = first; S.show = show;
+    if (!S.wired) {
+      S.wired = true;
+      ov.onclick = (e) => { if (e.target === ov) close(); };
+      OV.onClose["why-box"] = still;
+      addEventListener("resize", () => { if (!ov.hidden) fit(); });
+    }
+    ov.hidden = false;
+    if (!(S.drawn && first && show === SHOW)) fill();   // (whyReady has written it already)
+    S.drawn = false;
+    start();
+    ovOpen("why-box", over);
+    // by itself: the focus on the window, so nothing in it looks pressed; from the bar: on ✕, as in the app's other boxes
+    (first ? ov.firstElementChild : $id("ww-x")).focus({ preventScroll: true });
+    $id("ww-body").scrollTop = 0;   // (ovOpen's focus can scroll a low window)
+  };
+  /** The page's language changed (about.js barRelang). */
+  window.whyRelang = () => {
+    S.drawn = false;
+    if ($id("why-box").hidden) return;
+    const had = document.activeElement?.id;
+    fill(); start();
+    (had && $id(had) || $id("ww-x")).focus({ preventScroll: true });
+  };
+})();

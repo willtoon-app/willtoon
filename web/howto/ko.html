@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- How to use Willtoon (한국어). Written by a script from the app's own words, so a button has the same name here and
+     in the app; a change by hand is lost at its next run. No script but theme_boot.js (the app's light or dark look). -->
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<title>Willtoon 사용법</title>
+<script src="../theme_boot.js" integrity="sha384-sx45LVVBz+oEvgIS6wm9lgtz39DI8mfxwJaCOTjRWualVRNE4CVi5eRY69MMvZ/5" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
+<link rel="stylesheet" href="../howto.css" integrity="sha384-6ThlFwhu5XjTEvk4HDYM6nGxrBzahhKhrjkqEuD7VhjQm8j5USYW13n44CdPot6c" crossorigin="anonymous">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/"><img class="logo-l" src="../logo.svg" width="122" height="38" alt="Willtoon"><img class="logo-d" src="../logo-dark.svg" width="122" height="38" alt="Willtoon"></a>
+<span class="spacer"></span>
+<a class="to-toc" href="#toc">이 페이지 목차</a>
+<details class="langs"><summary aria-label="언어: 한국어">한국어<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><nav aria-label="언어"><a href="en.html" hreflang="en" lang="en">English</a> <a href="de.html" hreflang="de" lang="de">Deutsch</a> <a href="es.html" hreflang="es" lang="es">Español</a> <a href="fr.html" hreflang="fr" lang="fr">Français</a> <a href="id.html" hreflang="id" lang="id">Bahasa Indonesia</a> <a href="it.html" hreflang="it" lang="it">Italiano</a> <a href="ja.html" hreflang="ja" lang="ja">日本語</a> <a href="ko.html" hreflang="ko" lang="ko" aria-current="page">한국어</a> <a href="pl.html" hreflang="pl" lang="pl">Polski</a> <a href="pt.html" hreflang="pt" lang="pt">Português</a> <a href="ru.html" hreflang="ru" lang="ru">Русский</a> <a href="uk.html" hreflang="uk" lang="uk">Українська</a> <a href="vi.html" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="zh-hans.html" hreflang="zh-hans" lang="zh-hans">简体中文</a> <a href="zh-hant.html" hreflang="zh-hant" lang="zh-hant">繁體中文</a></nav></details>
+</header>
+<main>
+<div class="hero">
+<h1>Willtoon 사용법</h1>
+<p class="lead">만화 페이지에서 완성된 번역까지 차근차근 안내해요.</p>
+</div>
+<nav class="toc" id="toc" aria-labelledby="toc-h">
+<p id="toc-h">이 페이지 목차</p>
+<ol>
+<li><a href="#add-pages">페이지 추가하기</a></li>
+<li><a href="#options">언어와 옵션 고르기</a></li>
+<li><a href="#translate">번역하기</a></li>
+<li><a href="#read">읽기</a></li>
+<li><a href="#edit">편집 모드에서 대사와 페이지 고치기</a><ul><li><a href="#edit-lines">대사</a></li><li><a href="#edit-boxes">텍스트 상자</a></li><li><a href="#edit-missed">놓친 글자</a></li><li><a href="#edit-draw">그리기</a></li><li><a href="#edit-find">찾기 · 고유명사</a></li><li><a href="#edit-again">대사 다시 번역하기</a></li><li><a href="#edit-undo">실행 취소 · 다시 실행</a></li></ul></li>
+<li><a href="#ai-agent">내 AI 에이전트 쓰기</a></li>
+<li><a href="#download">내려받기</a></li>
+<li><a href="#settings">설정</a></li>
+<li><a href="#keys">키보드 단축키</a></li>
+<li><a href="#privacy">프라이버시와 보안</a></li>
+</ol>
+</nav>
+<div class="doc">
+<section id="add-pages">
+<h2>페이지 추가하기</h2>
+<ol class="steps"><li><b>새 프로젝트</b>를 누르세요. 만화 페이지를 상자에 끌어다 놓거나 클릭해서 파일을 고르세요.</li><li>이미지, .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif, .psd 파일을 추가할 수 있어요.</li><li>페이지는 파일 이름 순서대로 정렬돼요: 001, 002, 003.</li></ol>
+<p class="warn">사용 권한이 있는 페이지만 추가해 주세요.</p>
+<p>Photoshop 파일은 Maximize Compatibility를 켜고 저장해야 읽을 수 있어요.</p>
+<p>페이지가 웹페이지에 있나요? 앱 아래쪽 <b>유용한 도구</b>에 페이지를 기기에 저장하는 프로그램이 정리되어 있어요.</p>
+<p>이미지, 압축 파일, .pdf, .epub의 직접 링크도 붙여 넣을 수 있어요. 웹페이지 링크는 되지 않아요.</p>
+</section>
+<section id="options">
+<h2>언어와 옵션 고르기</h2>
+<ol class="steps"><li><b>원본 언어</b>는 페이지에 적힌 언어예요. <b>번역 언어</b>는 읽고 싶은 언어예요.</li><li><b>페이지 읽는 방향</b>을 확인하세요. 페이지 언어에 맞춰 자동으로 정해져요. 오른쪽에서 왼쪽으로 읽는 영어판 일본 만화처럼 방향이 다르면 바꿔 주세요.</li></ol>
+<p class="warn">언어와 말풍선 순서는 나중에 바꿀 수 없어요. 바꾸려면 페이지를 새 프로젝트로 다시 추가해야 해요. 페이지의 언어가 선택한 언어와 다르다는 걸 앱이 알아차리면, 작업을 계속하기 전에 먼저 물어봐요.</p>
+<dl><div><dt>식자 글꼴</dt><dd>번역된 글자의 글꼴이에요. 나중에 대사 하나만 다른 글꼴로 바꿀 수도 있어요.</dd></div></dl>
+<h3>누가 번역할까요?</h3>
+<dl><div><dt>이 앱</dt><dd>이 앱의 모델이 모든 페이지를 번역하고 식자해요.</dd></div><div><dt>내 AI 에이전트</dt><dd>내 AI 에이전트가 모든 대사를 번역하고 식자해요. 이 앱은 글자를 찾고, 읽고, 지워요.</dd></div><div><dt>나</dt><dd>번역은 모두 내가 직접 입력해요. 이 앱은 글자를 찾고, 읽고, 지우고, 식자해요.</dd></div><div><dt>혼합</dt><dd>페이지를 읽은 뒤 페이지마다 골라요: 이 앱, 내 AI 에이전트, 또는 나.</dd></div><div><dt>스타일 메모</dt><dd>말투처럼 번역기가 알아야 할 내용을 적으세요. 메모는 이 앱의 번역기와 내 AI 에이전트 모두에게 전달돼요. 이미 번역된 대사는 바뀌지 않아요.</dd></div></dl>
+<h3>그림 위의 글자</h3>
+<dl><div><dt>모두 번역하기</dt><dd>그림에 그려진 간판·옷·화면의 글자도 번역하고 그림에 맞춰 식자해요.</dd></div><div><dt>말풍선과 내레이션만</dt><dd>그림 속 글자와 효과음은 원본 그대로 둬요. 대사 목록에서 하나씩 번역할 수도 있어요.</dd></div></dl>
+<h3>이 프로젝트의 추가 설정</h3>
+<p>나머지 옵션은 <b>이 프로젝트의 추가 설정</b>을 열어 보세요. 보통 쓰는 값으로 이미 맞춰져 있어요.</p>
+<dl><div><dt>프로젝트의 글자 크기</dt><dd>새로 들어가는 글자를 모두 키우거나 줄여요.</dd></div><div><dt>페이지 형식</dt><dd>이미지가 긴 세로 스크롤을 잘라 둔 조각이라면 <b>세로 스크롤 (웹툰)</b>을 고르세요. 하나로 이어 붙인 뒤 컷 사이로 다시 나눠요. 나중에 바꿀 수 없어요.</dd></div><div><dt>번역 모델에 페이지 이미지도 보여 주기</dt><dd>켜기: 번역기가 페이지 그림도 함께 보고 누가 말하는지 파악해요. 끄기: 글자만 받아요. 조금 더 빨라요.</dd></div><div><dt>효과음도 번역하기</dt><dd>끄기: 효과음이 그려진 그대로 남아요. 켜기: 효과음을 지우고 새 언어로 식자해요. 단색 배경 위의 작은 효과음이 가장 잘 나와요.</dd></div><div><dt>말풍선 밖의 글자도 찾기 (간판, 옷, 효과음)</dt><dd>그림 속 간판, 옷 글자, 화면도 함께 읽어요. 페이지 처리 시간이 더 걸려요.</dd></div><div><dt>빈 페이지와 글만 있는 페이지는 읽지 않기</dt><dd>빈 페이지는 원래대로 둬요. 프로젝트 대부분이 글이라면 글만 있는 페이지도 그대로 둬요.</dd></div></dl>
+</section>
+<section id="translate">
+<h2>번역하기</h2>
+<p><b>번역하기</b>를 누르세요. 각 페이지는 식자가 끝나는 대로 바로 보여서, 나머지가 진행되는 동안 먼저 읽을 수 있어요.</p>
+<p>그림 속 간판과 효과음은 그 뒤에 한 페이지씩 최종 글자로 바뀌어요.</p>
+<p>페이지를 닫아도 괜찮아요. 작업은 계속 진행돼요.</p>
+<p><b>진행 중</b>에서는 번역 중인 프로젝트와 진행률을 보여 줘요. 프로젝트를 클릭하면 열려요.</p>
+<p><b>중지</b>는 작업을 멈추고 끝난 페이지를 보관해요. <b>이어서 하기</b>로 나중에 이어서 할 수 있어요.</p>
+</section>
+<section id="read">
+<h2>읽기</h2>
+<p>페이지의 왼쪽이나 오른쪽을 탭하거나, 스와이프하거나, 화살표 키를 쓰세요.</p>
+<p><b>나란히 보기</b>는 왼쪽에 원본, 오른쪽에 번역을 보여 줘요. 그 옆 두 버튼은 한 언어만 보여 줘요.</p>
+<p><b>읽기 모드</b>는 창을 페이지로 가득 채워요. 페이지를 클릭하면 도구 막대를 보이거나 숨길 수 있어요.</p>
+<p>다음 페이지가 반대쪽에 있다면 페이지 번호 옆의 페이지 넘김 방향 버튼을 누르세요. 대사 순서는 그대로 유지돼요.</p>
+<p>제작진 이름이나 광고처럼 빼고 싶은 페이지는 프로젝트 위쪽의 ⋯을 열고 <b>이 페이지 숨기기</b>를 누르세요. <b>다시 보이기</b>를 누르면 돌아와요.</p>
+<p class="warn"><b>이 페이지 완전히 삭제</b>는 페이지와 관련 파일을 모두 지워요. 되돌릴 수 없어요.</p>
+<p>프로젝트의 별표를 클릭하면 목록 위쪽 <b>즐겨찾기</b>에 모아 둘 수 있어요. 프로젝트를 끌어다 순서를 바꿀 수 있어요.</p>
+</section>
+<section id="edit">
+<h2>편집 모드에서 대사와 페이지 고치기</h2>
+<ol class="steps"><li>페이지 아래의 <b>편집 모드</b>를 누르세요.</li><li>페이지 위의 글자나 목록의 대사를 고르세요.</li><li>새 문구를 입력하세요.</li><li>원하면 다른 페이지로 넘어가도 돼요. 바꾼 내용은 그대로 남아 있어요. 그런 다음 <b>적용</b>을 누르세요. 바꾼 페이지를 모두 한 번에 다시 식자해요.</li></ol>
+<figure><img src="img/edit-en.webp" width="1400" height="888" alt="왼쪽에 도구, 가운데에 페이지, 오른쪽에 대사가 보이는 편집 모드" loading="lazy" decoding="async"></figure>
+<p>위쪽의 페이지 번호를 누르고 다른 번호를 입력한 뒤 Enter를 누르면 그 페이지로 이동해요.</p>
+<p>다른 프로젝트를 처리하는 동안에는 버튼에 ‘<b>그래픽카드 대기 중</b>’이라고 나와요. 그래픽카드가 비는 대로 페이지를 식자해요.</p>
+<p class="warn"><b>적용</b>을 누르기 전에는 바꾼 내용이 페이지에 반영되지 않아요. 그전에 <b>편집 모드</b>를 닫으면 모든 페이지에 대해 한 번만 물어봐요. <b>지금 적용</b>, <b>남겨 두기</b>, <b>버리기</b> 중 하나를 고르세요. 남겨 둔 변경은 다른 프로젝트를 열거나 탭을 새로 고치거나 닫으면 사라져요.</p>
+<h3 id="edit-lines">대사</h3>
+<p>목록에는 페이지의 대사가 읽는 순서대로 나와요.</p>
+<p>↑나 ↓로 대사를 고르세요. Enter로 수정하세요. Esc로 목록으로 돌아가세요.</p>
+<p><b>다음 확인할 대사</b>를 누르면 <b>확인 필요</b> 표시가 붙은 다음 대사로 이동해요.</p>
+<dl><div><dt>원문 고치기</dt><dd>원본이 잘못 읽혔을 때 쓰세요. <b>적용</b>을 누르면 이 대사를 다시 번역해요.</dd></div><div><dt>원본 유지</dt><dd>체크하면 이 글자를 그려진 그대로 남겨 둬요.</dd></div></dl>
+<h3 id="edit-boxes">텍스트 상자</h3>
+<p>글자를 끌어 옮기세요. 테두리나 모서리를 끌면 상자 크기가 바뀌어요. 그런 다음 <b>적용</b>을 누르세요.</p>
+<p><b>텍스트 상자 자동으로</b>를 누르면 앱이 글자 위치를 다시 잡아요.</p>
+<p class="warn">프로젝트 위쪽의 ⋯을 열고 <b>페이지 다시 읽기</b>를 누른 뒤 페이지를 체크하세요. 체크한 페이지를 처음부터 다시 시작해요. 그 페이지에서 수정한 대사와 직접 맞춘 텍스트 상자는 모두 사라져요.</p>
+<h3 id="edit-missed">놓친 글자</h3>
+<p><b>+ 텍스트 상자</b>를 누르고 글자 둘레에 상자를 그리세요. 앱이 글자를 읽고 번역해요. 필요하면 원본이나 번역을 고친 뒤 <b>추가</b>를 누르세요.</p>
+<p>상자는 글자에 딱 맞게 그리세요. 앱은 그 안의 글자만 지우고 그림은 건드리지 않아요. 글자가 보이지 않으면 번역문이 그림 위에 올라가요.</p>
+<p>프로젝트에 아직 원본 언어가 남은 곳이 있다고 뜰 수 있어요. <b>첫 번째 보기</b>를 눌러 확인하세요. <b>고치기</b>는 그곳을 번역해요. <b>놓친 게 아님</b>은 그대로 남겨 둬요.</p>
+<h3 id="edit-draw">그리기</h3>
+<p>지워진 테두리를 고치는 것처럼 페이지 위에 직접 그려요. 그린 내용은 위에 얹히고 아래 페이지는 그대로 남아요. 다 그리면 <b>저장</b>을 누른 다음 <b>그리기 끝내기</b>를 누르세요.</p>
+<figure><img src="img/draw-en.webp" width="1400" height="888" alt="페이지 왼쪽에 있는 그리기 도구" loading="lazy" decoding="async"></figure>
+<dl><div><dt>채우기</dt><dd>영역 안쪽을 클릭해 색을 채워요. 색이 틈으로 새어 나가면 <b>실행 취소</b>를 누르고 <b>틈 허용</b>을 높이세요.</dd></div><div><dt>붓</dt><dd>고른 색으로 칠해요. Shift를 누르면 직선을 그릴 수 있어요.</dd></div><div><dt>지우개</dt><dd><b>종이 색으로</b>는 그림 위를 흰색으로 덮어요. <b>내 편집만</b>은 내가 칠한 부분만 지워요.</dd></div><div><dt>테두리 도형</dt><dd>컷의 테두리를 도형으로 바꿔요. 모서리를 끌어 모양을 조절할 수 있어요.</dd></div></dl>
+<h3>지워진 테두리 고치기</h3>
+<ol class="steps"><li><b>붓</b>을 고르고 <b>직선</b>을 켜세요.</li><li><b>페이지에서</b>를 누르고 테두리를 클릭하세요. 이제 붓에 그 색이 담겨요. 그런 다음 테두리를 따라 그리세요.</li><li>둥근 말풍선은 짧게 끊어 그리세요. Shift를 누른 채 클릭하면 다음 선이 이어져요.</li></ol>
+<h3 id="edit-find">찾기 · 고유명사</h3>
+<p><b>찾기</b>는 모든 페이지의 원본과 번역을 찾아줘요. <b>바꾸기</b>는 한 곳, 한 페이지, 또는 전체를 바꿔요. <b>편집 모드</b>에서는 <b>적용</b>을 눌러야 바꾼 말이 페이지에 반영돼요.</p>
+<p><b>고유명사</b>는 각 이름이 어떻게 적혀 있는지 보여 줘요. <b>표기를 모두 바꾸기</b>는 그 이름이 들어간 모든 대사의 표기를 고쳐요. <b>편집 모드</b>에서는 <b>적용</b>을 눌러야 고친 대사가 페이지에 반영돼요.</p>
+<h3 id="edit-again">대사 다시 번역하기</h3>
+<ol class="steps"><li>대사에 체크하고 어떻게 바꿀지 적으세요.</li></ol>
+<ul><li><b>내 AI 에이전트에게 맡기기</b>: 내 AI 에이전트가 문구와 식자를 함께 바꿀 수 있어요.</li><li><b>이 앱으로 다시 하기</b>: 이 앱이 대사를 다시 번역해요. 문구만 바뀌어요.</li></ul>
+<h3 id="edit-undo">실행 취소 · 다시 실행</h3>
+<p>누가 바꿨든 페이지의 변경 내역을 뒤로 가거나 앞으로 갈 수 있어요. 옆의 시계 버튼을 누르면 변경 목록이 나와요.</p>
+</section>
+<section id="ai-agent">
+<h2>내 AI 에이전트 쓰기</h2>
+<p>내 AI 에이전트는 사용자처럼 프로젝트를 읽고 번역하고 대사를 고칠 수 있어요.</p>
+<p>AI 에이전트에게 Willtoon에 연결해 달라고 말하기만 하면 돼요.</p>
+<p>에이전트별 단계별 안내: <a href="https://willtoon.com/connect" target="_blank" rel="noopener noreferrer">willtoon.com/connect</a></p>
+</section>
+<section id="download">
+<h2>내려받기</h2>
+<p>프로젝트 위쪽의 ⋯을 열고 <b>.cbz 내려받기</b>를 누르세요. 만화 뷰어 앱에서 이 파일을 열 수 있어요.</p>
+<p><b>나중에 이어서 하도록 저장</b>은 원본 페이지, 대사, 텍스트 상자, 그리기, 실행 취소까지 프로젝트 전체를 하나의 .willtoon 파일에 저장해요.</p>
+<p>열 때는 willtoon.com이나 내 PC에서 페이지를 추가하는 곳에 파일을 끌어다 놓으세요. 새 프로젝트로 열려요. 여는 것은 무료예요.</p>
+<h3>내보내기</h3>
+<dl><div><dt>대본</dt><dd>원본과 번역이 함께 담긴 전체 대사 표예요. 스프레드시트에서 수정할 수 있어요.</dd></div><div><dt>번역 되돌려 보내기</dt><dd>수정한 대본을 고르세요. 그 안의 번역이 프로젝트에 다시 들어가요.</dd></div><div><dt>글자를 지운 페이지 (.zip)</dt><dd>글자를 지운 페이지예요.</dd></div><div><dt>레이어 PSD</dt><dd>각 페이지를 레이어가 나뉜 Photoshop 파일로 받아요.</dd></div></dl>
+</section>
+<section id="settings">
+<h2>설정</h2>
+<p>언어마다 기본 글꼴, 글자 크기, 읽는 방향을 정해 두세요. 새 프로젝트에 적용돼요. 이미 추가한 프로젝트는 그대로 남아요.</p>
+<dl><div><dt>화면</dt><dd>앱 언어와 밝게/어둡게 설정이에요. 이 브라우저에만 저장돼요.</dd></div><div><dt>한 키 단축키</dt><dd>켜기: <b>읽기 모드</b>에서 F나 S 같은 단일 키가 바로 작동해요. 끄기: Alt와 함께 눌러야 작동해서 키를 잘못 눌러도 아무 일도 일어나지 않아요.</dd></div></dl>
+</section>
+<section id="keys">
+<h2>키보드 단축키</h2>
+<p>Mac에서는 Ctrl 대신 ⌘를 누르세요.</p>
+<h3>프로젝트와 편집 모드에서</h3>
+<table class="keys"><tr><th scope="row"><kbd>Alt</kbd> + <kbd>E</kbd></th><td>편집 모드</td></tr><tr><th scope="row"><kbd>Alt</kbd> + <kbd>R</kbd></th><td>읽기 모드</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>F</kbd></th><td>찾기</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>실행 취소</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd></th><td>다시 실행</td></tr><tr><th scope="row"><kbd>L</kbd></th><td>대사 목록 펼치기 또는 접기</td></tr></table>
+<h3>읽기 모드에서</h3>
+<table class="keys"><tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>페이지를 넘겨요. 오른쪽에서 왼쪽으로 읽는 프로젝트에서는 ←가 다음 페이지예요.</td></tr><tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>이전 페이지와 다음 페이지로 이동해요. 페이지가 창보다 길면 스크롤돼요.</td></tr><tr><th scope="row"><kbd>Home</kbd>, <kbd>End</kbd></th><td>첫 페이지와 마지막 페이지</td></tr><tr><th scope="row"><kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd></th><td>두 언어 함께, 원본만, 번역만</td></tr><tr><th scope="row"><kbd>W</kbd></th><td>페이지를 창 크기에 맞추기 또는 너비에 맞추기</td></tr><tr><th scope="row"><kbd>S</kbd></th><td>한 페이지씩 보기 또는 모든 페이지를 한 줄로 길게 보기</td></tr><tr><th scope="row"><kbd>D</kbd></th><td>다음 페이지가 놓인 방향 바꾸기</td></tr><tr><th scope="row"><kbd>F</kbd></th><td>전체 화면 켜기 또는 끄기</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>전체 화면을 끝내요. 한 번 더 누르면 읽기 모드가 닫혀요.</td></tr></table>
+</section>
+<section id="privacy">
+<h2>프라이버시와 보안</h2>
+<details class="qa"><summary>내 페이지는 어디로 가나요?</summary><p>이 컴퓨터 안에 머물러요. 이 앱은 자체 모델로 여기서 페이지를 읽고 번역하고 식자하며, 기본 설정에서는 이 컴퓨터(127.0.0.1)에만 응답해요.</p><p>직접 설정한 경우에만 다른 곳으로 가요. config.toml에서 다른 주소의 번역 모델을 지정했거나([llm] mode = "external"), 프로젝트에 내 AI 에이전트를 연결한 경우예요(에이전트는 읽은 내용을 봐요).</p></details>
+<details class="qa"><summary>프로젝트는 얼마나 보관되나요?</summary><p>삭제할 때까지요. 내 컴퓨터의 이 앱 데이터 폴더에 있어요.</p></details>
+<details class="qa"><summary>정말 오픈소스인가요?</summary><p>네. 이 앱은 <span class="nb">AGPL-3.0</span> 라이선스로 GitHub에 공개된 코드 그대로예요. 내 페이지를 다루는 코드는 한 줄도 빠짐없이 읽을 수 있어요.</p></details>
+<details class="qa"><summary>내 AI 에이전트가 프로젝트를 편집할 수 있나요?</summary><p>네, MCP(Model Context Protocol)로 가능해요. AI 에이전트에게 Willtoon에 연결해 달라고 말하기만 하면 돼요. 방법을 물으면 ⚙ 설정 → 에이전트 연결에 있는 문장을 복사하세요.</p><p>Claude Desktop과 ChatGPT 데스크톱 앱은 각 앱 설정에서 추가해요. 거기의 “직접 설정하기”에서 위치와 이 컴퓨터 폴더가 채워진 앱별 명령을 볼 수 있어요.</p><p>에이전트는 나처럼 프로젝트를 읽고 편집할 수 있으며, 시작·중지·내보내기도 할 수 있어요. 에이전트가 읽은 내용은 해당 AI 서비스의 약관에 따라 그 서비스로 전달돼요.</p></details>
+</section>
+</div>
+</main>
+</body>
+</html>

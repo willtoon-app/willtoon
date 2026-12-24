@@ -1,0 +1,9 @@
+config.toml
+data/
+models/
+__pycache__/
+*.pyc
+.venv/
+node_modules/
+test-results/
+*.log

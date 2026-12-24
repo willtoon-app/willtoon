@@ -1,0 +1,36 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Export box (web/exports.js, #ex in index.html): three groups of buttons that wrap on a narrow screen, a note under
+   each, and the state line (working, saved, the refusal's sentence, the script's result). Phones (320 / 390 px): every
+   button keeps a 44 px touch height and its words wrap inside it rather than being cut. */
+.ex-box { width: min(600px, 100%); display: flex; flex-direction: column; gap: 14px; }
+.ex-group { display: flex; flex-direction: column; gap: 8px; border-top: 1px solid var(--line); padding-top: 12px; }
+.ex-group h3 { margin: 0; font-size: 17px; }
+.ex-group h4 { margin: 6px 0 0; font-size: 15px; font-weight: 600; }
+.ex-note { margin: 0; font-size: 13.5px; color: var(--ink2); overflow-wrap: anywhere; }
+.ex-note[hidden] { display: none; }
+.ex-warn { color: var(--warn); }
+.ex-row { display: flex; flex-wrap: wrap; gap: 8px; }
+.ex-row button { min-height: 40px; border-color: var(--line); white-space: normal; overflow-wrap: anywhere; text-align: center; justify-content: center; max-width: 100%; }
+.ex-row button[hidden] { display: none; }
+.ex-row button[data-fmt] { min-width: 64px; }
+.ex-status { font-size: 14px; overflow-wrap: anywhere; }
+.ex-status.ex-on { background: var(--paper2); border-radius: 10px; padding: 10px 12px; }
+.ex-status p { margin: 0; }
+.ex-status p + p, .ex-status ul { margin-top: 6px; }
+.ex-status p[hidden], .ex-status ul[hidden] { display: none; }
+.ex-status ul { padding-left: 18px; font-size: 13.5px; color: var(--ink2); }
+#ex-detail { color: var(--ink2); font-size: 13.5px; }
+#ex.ex-working #ex-msg::before { content: ""; display: inline-block; width: 12px; height: 12px; margin-inline-end: 8px; vertical-align: -1px;
+  border: 2px solid var(--line); border-top-color: var(--accent); border-radius: 50%; animation: ex-spin 1s linear infinite; }
+@keyframes ex-spin { to { transform: rotate(360deg); } }
+@media (prefers-reduced-motion: reduce) { #ex.ex-working #ex-msg::before { animation: none; border-top-color: var(--accent); } }
+@media (max-width: 520px) {
+  .ex-row button { min-height: 44px; flex: 1 1 auto; }
+  .ex-row button[data-fmt] { flex: 1 1 64px; }
+}
+/* the pages to tick of "Re-translate pages" / "Re-read pages" (web/redo_pages.js) */
+.rp-pages { display: grid; grid-template-columns: repeat(auto-fill, minmax(120px, 1fr)); gap: 2px 14px; max-height: 40vh; overflow: auto; }
+.rp-tick { display: flex; align-items: center; gap: 8px; min-height: 32px; font-size: 14px; overflow-wrap: anywhere; }
+.rp-tick input { accent-color: var(--accent); flex: none; }
+.rp-all { font-weight: 600; }
+@media (pointer: coarse) { .rp-tick { min-height: 44px; } }

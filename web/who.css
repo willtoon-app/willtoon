@@ -1,0 +1,152 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Who translates (web/who.js): the start choice and style note of the new-project form, the waiting lines,
+   the page grid and the style note of a project, the Settings row. Tokens come from style.css :root. */
+
+/* ---- the start choice: four choices in one row (two by two on a phone) */
+.who-form { margin: 14px 0 6px; }
+.who-pick { border: 0; margin: 0; padding: 0; min-width: 0; }
+.who-pick legend { font-weight: 600; margin-bottom: 6px; padding: 0; }
+.who-opts { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.who-opt { position: relative; display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px;
+  border: 1px solid var(--line); border-radius: var(--r); background: var(--card); color: var(--ink); cursor: pointer;
+  font-weight: 600; line-height: 1.25; overflow-wrap: anywhere; }
+.who-opt input { position: absolute; opacity: 0; width: 1px; height: 1px; margin: 0; }
+.who-opt:hover { border-color: var(--ink3); }
+.who-opt.on { border-color: var(--accent); box-shadow: inset 0 0 0 1px var(--accent); background: var(--accent-soft, var(--paper2)); }
+.who-opt:focus-within { outline: 3px solid var(--accent); outline-offset: 2px; }
+.who-opt .who-ico { font-size: 18px; flex: none; }
+/* dimmed: still focusable and hoverable (the tooltip says why), never taken */
+.who-opt.dim { opacity: .5; cursor: not-allowed; }
+.who-opt.dim:hover { border-color: var(--line); }
+.who-hint { margin: 6px 0 0; }
+.who-usual { margin: 4px 0 0; color: var(--ink2); }
+.who-note-part { margin-top: 10px; }
+.who-note-part textarea, .who-note-box textarea { width: 100%; box-sizing: border-box; resize: vertical; min-height: 3.2em; }
+.who-room { display: block; text-align: right; color: var(--ink3); font-variant-numeric: tabular-nums; }
+@media (max-width: 560px) {
+  .who-opts { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+
+/* ---- the open project: waiting lines, the grid, the style note */
+.who-box { margin: 8px 0 10px; display: grid; gap: 8px; }
+.who-box[hidden] { display: none; }
+.who-wait:empty, .who-grid-part:empty, .who-note-edit:empty { display: none; }
+.who-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; font-weight: 600; color: var(--ink); }
+.who-line + .who-line { margin-top: 4px; }
+.who-gone { margin: 2px 0 0; color: var(--ink2); }
+.who-grid-box { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); padding: 8px 10px; }
+.who-grid-box > summary { cursor: pointer; font-weight: 600; min-height: 32px; padding: 5px 0; }   /* (no display here: it would take the arrow away) */
+.who-grid-box > summary:focus-visible, .who-note-box > summary:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.who-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; margin: 8px 0;
+  max-height: 46vh; overflow: auto; padding: 2px; }
+.who-tile { position: relative; display: grid; grid-template-rows: auto auto; padding: 0; border: 2px solid var(--line);
+  border-radius: 8px; background: var(--paper2); color: var(--ink); cursor: pointer; overflow: hidden; min-height: 44px; }
+.who-tile:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.who-thumb { display: block; aspect-ratio: 3 / 4; background: var(--paper); overflow: hidden; }
+.who-thumb img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.who-n { position: absolute; left: 4px; top: 4px; min-width: 20px; padding: 0 5px; border-radius: 999px; background: var(--card);
+  color: var(--ink); font-size: 12px; font-weight: 700; line-height: 20px; text-align: center; font-variant-numeric: tabular-nums; }
+.who-mark { display: block; padding: 3px 0; font-size: 17px; line-height: 1.2; text-align: center; background: var(--card); }
+.who-tile.k-agent { border-color: var(--accent); }
+.who-tile.k-me { border-color: var(--ink2); border-style: dashed; }
+.who-tile.changed .who-mark { font-weight: 700; box-shadow: inset 0 3px 0 var(--accent); }
+.who-tile.locked { cursor: default; opacity: .7; }
+.who-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; }
+.who-tools .dim { opacity: .5; cursor: not-allowed; }
+.who-sum { color: var(--ink2); font-variant-numeric: tabular-nums; }
+.who-save { margin-left: auto; }
+.who-keys { margin: 6px 0 0; }
+.who-note-box { border: 1px solid var(--line); border-radius: var(--r); background: var(--card); padding: 8px 10px; }
+.who-note-box > summary { cursor: pointer; font-weight: 600; min-height: 32px; padding: 5px 0; }   /* (the same) */
+.who-note-box.has > summary::after { content: "●"; color: var(--accent); font-size: 10px; margin-left: 6px; }
+.who-label { display: block; margin: 6px 0 4px; }
+.who-note-row { display: flex; align-items: center; justify-content: flex-end; gap: 8px; margin-top: 6px; }
+.who-note-row .who-room { margin-right: auto; }
+@media (max-width: 400px) {
+  .who-grid { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }   /* 4 a row at 360 px */
+  .who-save { margin-left: 0; width: 100%; }
+}
+
+/* ---- the Lines panel's counter (a ✍ / 🤖 page) */
+.who-ln { margin-left: 8px; color: var(--ink2); font-variant-numeric: tabular-nums; }
+.who-ln.all { color: var(--accent); font-weight: 600; }
+.who-ln[hidden] { display: none; }
+
+/* ---- ⚙ Settings › Agent connection (local): ● green filled = connected, ○ grey ring = not (shape and colour) */
+.who-agent-set { margin: 6px 0 10px; }
+.who-agent-set[hidden] { display: none; }
+.who-ag-state { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; font-weight: 600; }
+.who-dot { flex: none; width: 10px; height: 10px; border-radius: 50%; border: 2px solid var(--ink3); box-sizing: border-box; }
+.who-ag-state.connected .who-dot { background: #1f9d55; border-color: #1f9d55; }
+/* ---- 🤖 connect your own agent (web/who.js acFold …): ⚙ Settings › Agent connection and the hosted 🤖 box alike.
+   💬 the one line, the sentence and its Copy, then the native fold (<details>: keyboard and screen readers for free) */
+.ac-lead { margin: 10px 0 4px; font-size: 16px; font-weight: 700; color: var(--ink); line-height: 1.45; }
+.ac-intro { margin: 8px 0 4px; color: var(--ink2); }
+.ac-line { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 8px; margin: 4px 0; }
+.ac-line code { flex: 1 1 260px; min-width: 0; overflow-wrap: anywhere; word-break: break-all; font-size: 12.5px; line-height: 1.5;
+  padding: 7px 9px; border: 1px solid var(--line); border-radius: 8px; background: var(--paper2); color: var(--ink); user-select: all;
+  font-family: ui-monospace, "SFMono-Regular", Menlo, Consolas, "Liberation Mono", monospace; }
+.ac-t { display: block; white-space: pre-wrap; }
+/* the sentence to copy reads as a sentence, not as code */
+#who-ag-say, #agent-made-say { font-family: inherit; font-size: 14px; word-break: normal; }
+.ac-addr-lab { color: var(--ink3); font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; min-width: 64px; }
+.ac-copied { color: var(--ok); font-weight: 600; font-size: 13px; }
+.ac-fold { margin: 12px 0 4px; border: 1px solid var(--line); border-radius: 10px; background: var(--card); }
+.ac-fold > summary { cursor: pointer; padding: 10px 14px; min-height: 24px; font-weight: 700; color: var(--ink); list-style-position: inside; }
+.ac-fold > summary:focus-visible { outline: 2px solid var(--ink2); outline-offset: 2px; border-radius: 10px; }
+.ac-fold[open] > summary { border-bottom: 1px solid var(--line); }
+.ac-body { padding: 4px 14px 12px; }
+.ac-h { margin: 14px 0 6px; font-size: 14.5px; font-weight: 700; color: var(--ink); }
+.ac-apps { margin: 4px 0; padding-left: 20px; color: var(--ink2); line-height: 1.55; }
+.ac-apps li { margin: 5px 0; }
+/* one row per app: its name over its line, Copy beside the line (a phone moves Copy up to the name's row) */
+.ac-cmd { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: center; gap: 4px 8px; margin: 8px 0; }
+.ac-cmd .ac-lab, .ac-cmd .ac-copied { grid-column: 1 / -1; }
+.ac-lab { display: block; color: var(--ink3); font-size: 12.5px; font-weight: 600; }
+.ac-note { margin: 8px 0; color: var(--ink3); font-size: 13px; overflow-wrap: anywhere; }
+.ac-other { margin: 12px 0 2px; color: var(--ink2); font-weight: 600; }
+/* the phone (design A, "Copy first"): the same order as the desktop; one full-width accent Copy first (the address on
+   willtoon.com, the sentence in ⚙ Settings), each long text a 2-3-line preview that opens fully when tapped (web/who.js
+   acClipSet makes it a button only here), one full-width fold, each app's Copy on its name's row. Copy always copies the
+   whole text; a screen reader always hears it (the clamp is visual only). */
+@media (max-width: 520px) {
+  .ac-line code { flex-basis: 100%; }
+  .ac-line > [data-ac-copy] { flex-basis: 100%; min-height: 44px; font-size: 15px; background: var(--card); border-color: var(--line); color: var(--ink); }
+  .ac-line > .ac-main { min-height: 48px; font-size: 16px; font-weight: 600; background: var(--accent-fill); border-color: var(--accent-fill); color: #fff; }
+  .ac-line > .ac-main:hover { background: #a92f19; border-color: #a92f19; color: #fff; }
+  .ac-addr-lab { flex-basis: 100%; }
+  .ac-clip[role="button"] { position: relative; min-height: 44px; box-sizing: border-box; padding-right: 40px; cursor: pointer; user-select: text; }
+  .ac-clip[role="button"]::after { content: "⌄"; position: absolute; right: 6px; bottom: 5px; width: 26px; height: 22px; box-sizing: border-box;
+    display: flex; align-items: center; justify-content: center; border: 1px solid var(--line); border-radius: 6px; background: var(--card);
+    color: var(--ink2); font-family: inherit; font-size: 13px; line-height: 1; }
+  .ac-clip[aria-expanded="true"]::after { transform: rotate(180deg); }
+  .ac-clip[role="button"]:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+  .ac-clip[aria-expanded="false"] .ac-t { display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 2; line-clamp: 2; overflow: hidden; }
+  #who-ag-say[aria-expanded="false"] .ac-t, #agent-made-say[aria-expanded="false"] .ac-t { -webkit-line-clamp: 3; line-clamp: 3; }
+  #who-ag-say, #agent-made-say { font-size: 15px; background: var(--card); }
+  .ac-fold { margin-top: 16px; border-radius: 12px; }
+  .ac-fold > summary { list-style: none; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    min-height: 52px; box-sizing: border-box; padding: 0 14px; font-size: 16px; line-height: 20px; }
+  .ac-fold > summary::-webkit-details-marker { display: none; }
+  .ac-fold > summary::after { content: "⌄"; font-size: 20px; color: var(--ink2); transition: transform .15s; }
+  .ac-fold[open] > summary::after { transform: rotate(180deg); }
+  .ac-body { padding: 0 14px 12px; }
+  .ac-apps { list-style: none; padding: 0; }
+  .ac-apps li { margin: 0; padding: 8px 0; border-bottom: 1px solid var(--line); overflow-wrap: anywhere; }
+  .ac-apps li:last-child { border-bottom: 0; }
+  .ac-cmd { margin: 0; padding: 8px 0 10px; border-bottom: 1px solid var(--line); }
+  .ac-cmd .ac-lab { grid-column: 1; grid-row: 1; color: var(--ink); font-size: 14.5px; }
+  .ac-cmd > [data-ac-copy] { grid-column: 2; grid-row: 1; flex-basis: auto; min-height: 44px; min-width: 72px; }
+  .ac-cmd > code { grid-column: 1 / -1; grid-row: 2; }
+  .ac-cmd .ac-copied { grid-row: 3; }
+  .ac-other { padding-top: 10px; border-top: 1px solid var(--line); }
+  /* ⚙ Settings: the card opens on the action; the connection's state comes after the sentence */
+  .who-agent-set { display: flex; flex-direction: column; }
+  .who-agent-set > * { order: 2; }
+  .who-agent-set > .ac-lead, .who-agent-set > .ac-intro, .who-agent-set > .ac-line { order: 0; }
+  .who-agent-set > .who-ag-state { order: 1; margin-top: 10px; }
+}
+
+/* ---- ⚙ Settings › New projects */
+.who-set-row { margin: 10px 0 4px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+.who-set-row[hidden] { display: none; }

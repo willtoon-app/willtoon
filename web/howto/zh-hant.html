@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- How to use Willtoon (繁體中文). Written by a script from the app's own words, so a button has the same name here and
+     in the app; a change by hand is lost at its next run. No script but theme_boot.js (the app's light or dark look). -->
+<html lang="zh-hant">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<title>Willtoon 使用指南</title>
+<script src="../theme_boot.js" integrity="sha384-sx45LVVBz+oEvgIS6wm9lgtz39DI8mfxwJaCOTjRWualVRNE4CVi5eRY69MMvZ/5" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
+<link rel="stylesheet" href="../howto.css" integrity="sha384-6ThlFwhu5XjTEvk4HDYM6nGxrBzahhKhrjkqEuD7VhjQm8j5USYW13n44CdPot6c" crossorigin="anonymous">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/"><img class="logo-l" src="../logo.svg" width="122" height="38" alt="Willtoon"><img class="logo-d" src="../logo-dark.svg" width="122" height="38" alt="Willtoon"></a>
+<span class="spacer"></span>
+<a class="to-toc" href="#toc">本頁目錄</a>
+<details class="langs"><summary aria-label="語言: 繁體中文">繁體中文<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><nav aria-label="語言"><a href="en.html" hreflang="en" lang="en">English</a> <a href="de.html" hreflang="de" lang="de">Deutsch</a> <a href="es.html" hreflang="es" lang="es">Español</a> <a href="fr.html" hreflang="fr" lang="fr">Français</a> <a href="id.html" hreflang="id" lang="id">Bahasa Indonesia</a> <a href="it.html" hreflang="it" lang="it">Italiano</a> <a href="ja.html" hreflang="ja" lang="ja">日本語</a> <a href="ko.html" hreflang="ko" lang="ko">한국어</a> <a href="pl.html" hreflang="pl" lang="pl">Polski</a> <a href="pt.html" hreflang="pt" lang="pt">Português</a> <a href="ru.html" hreflang="ru" lang="ru">Русский</a> <a href="uk.html" hreflang="uk" lang="uk">Українська</a> <a href="vi.html" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="zh-hans.html" hreflang="zh-hans" lang="zh-hans">简体中文</a> <a href="zh-hant.html" hreflang="zh-hant" lang="zh-hant" aria-current="page">繁體中文</a></nav></details>
+</header>
+<main>
+<div class="hero">
+<h1>Willtoon 使用指南</h1>
+<p class="lead">從漫畫頁面到完成翻譯，一步一步帶你上手。</p>
+</div>
+<nav class="toc" id="toc" aria-labelledby="toc-h">
+<p id="toc-h">本頁目錄</p>
+<ol>
+<li><a href="#add-pages">新增頁面</a></li>
+<li><a href="#options">選擇語言與選項</a></li>
+<li><a href="#translate">翻譯</a></li>
+<li><a href="#read">閱讀</a></li>
+<li><a href="#edit">在編輯模式中修正台詞與頁面</a><ul><li><a href="#edit-lines">台詞</a></li><li><a href="#edit-boxes">文字框</a></li><li><a href="#edit-missed">遺漏的文字</a></li><li><a href="#edit-draw">繪圖</a></li><li><a href="#edit-find">尋找 · 專有名詞</a></li><li><a href="#edit-again">重新處理台詞</a></li><li><a href="#edit-undo">復原 · 重做</a></li></ul></li>
+<li><a href="#ai-agent">使用你自己的 AI 代理程式</a></li>
+<li><a href="#download">下載</a></li>
+<li><a href="#settings">設定</a></li>
+<li><a href="#keys">鍵盤快速鍵</a></li>
+<li><a href="#privacy">隱私與安全</a></li>
+</ol>
+</nav>
+<div class="doc">
+<section id="add-pages">
+<h2>新增頁面</h2>
+<ol class="steps"><li>點擊<b>新專案</b>。把漫畫頁面拖進方框裡，或點擊方框選擇檔案。</li><li>可新增圖片，以及 .zip、.cbz、.rar、.cbr、.7z、.cb7、.epub、.pdf、.tif 和 .psd 檔案。</li><li>頁面依照檔名順序排列：001、002、003。</li></ol>
+<p class="warn">請只新增你有權使用的頁面。</p>
+<p>儲存 Photoshop 檔案時請開啟 Maximize Compatibility，否則無法讀取。</p>
+<p>頁面在網頁上嗎？程式底部的<b>實用工具</b>列出了能將頁面存到裝置的程式。</p>
+<p>也可以貼上圖片、壓縮檔、.pdf 或 .epub 檔案的直連網址。網頁連結無法使用。</p>
+</section>
+<section id="options">
+<h2>選擇語言與選項</h2>
+<ol class="steps"><li><b>從</b>是頁面上的語言。<b>到</b>是你想閱讀的語言。</li><li>檢查<b>閱讀方向</b>。它會依頁面語言自動設定。如果某個版本閱讀方向相反，例如仍由右向左閱讀的英文版日本漫畫，請手動更改。</li></ol>
+<p class="warn">語言與氣泡順序之後無法更改。若要更改，請將頁面重新新增為新專案。如果應用程式發現頁面上的語言與你選擇的不同，會先詢問你，再繼續處理。</p>
+<dl><div><dt>字型</dt><dd>譯文使用的字型。之後也可以單獨為某一句台詞更換字型。</dd></div></dl>
+<h3>由誰翻譯？</h3>
+<dl><div><dt>本程式</dt><dd>由本程式模型翻譯並嵌字每一頁。</dd></div><div><dt>我的 AI 代理程式</dt><dd>由 AI 代理程式翻譯並嵌字；本程式僅負責文字識別與擦除。</dd></div><div><dt>我自己</dt><dd>由你輸入譯文；本程式負責識別、擦除與嵌字。</dd></div><div><dt>混合</dt><dd>頁面讀取後，可自行選擇由本程式、AI 代理程式或你自己進行處理。</dd></div><div><dt>風格備註</dt><dd>寫下譯者需要了解的重點，例如角色的說話方式。備註會同時傳給本程式的翻譯器與你的 AI 代理程式。已經翻譯好的台詞不會改變。</dd></div></dl>
+<h3>畫面上的文字</h3>
+<dl><div><dt>全部翻譯</dt><dd>畫面中的招牌、衣服和螢幕上的文字也會一併翻譯，並以貼合畫面的方式嵌字。</dd></div><div><dt>僅對話氣泡和旁白</dt><dd>畫面中的文字和擬聲詞會保持原樣；你仍可在台詞清單中單獨翻譯。</dd></div></dl>
+<h3>本專案的更多設定</h3>
+<p>打開<b>本專案的更多設定</b>查看其餘設定。常用選項已經預設好。</p>
+<dl><div><dt>本專案字級</dt><dd>讓所有新嵌入的文字整體變大或變小。</dd></div><div><dt>頁面配置</dt><dd>如果圖片是單一長條圖切出來的分段，請選擇<b>直式條漫（網路漫畫）</b>。系統會先拼接再於分鏡之間重新切分。之後無法更改。</dd></div><div><dt>讓翻譯模型查看每頁圖片</dt><dd>開啟：翻譯器也會查看頁面圖片，藉此判斷誰在說話。關閉：只看文字，速度會稍微快一點。</dd></div><div><dt>也翻譯擬聲詞</dt><dd>關閉：擬聲詞維持原畫不變。開啟：擦除原詞並嵌入新語言。素色背景上的小擬聲詞效果最好。</dd></div><div><dt>也尋找對話氣泡外的文字（招牌、衣服、擬聲詞）</dt><dd>同時辨識畫面中的招牌、衣物文字與螢幕內容。頁面處理時間會變長。</dd></div><div><dt>空白頁和純文字頁不辨識</dt><dd>空白頁維持原樣。若專案大部分是文字，純文字頁也會維持原樣。</dd></div></dl>
+</section>
+<section id="translate">
+<h2>翻譯</h2>
+<p>點擊<b>翻譯</b>。每頁嵌字完成後會立刻顯示，其餘頁面還在處理時就能先開始看。</p>
+<p>畫面中的招牌與擬聲詞會在之後逐頁換成最終的文字。</p>
+<p>你可以關閉頁面。作業會繼續進行。</p>
+<p><b>進行中</b>會顯示正在翻譯的專案及其進度。點擊其中的專案即可開啟。</p>
+<p><b>停止</b>會結束作業並保留已完成的頁面。之後可用<b>繼續</b>繼續。</p>
+</section>
+<section id="read">
+<h2>閱讀</h2>
+<p>點選頁面左側或右側、滑動，或使用方向鍵。</p>
+<p><b>並排</b>會在左側顯示原文、右側顯示譯文。旁邊的兩個按鈕只顯示單一語言。</p>
+<p><b>閱讀模式</b>會讓頁面填滿視窗。點擊頁面可顯示或隱藏工具列。</p>
+<p>如果下一頁在反方向，請按頁碼旁的翻頁方向按鈕。台詞順序保持不變。</p>
+<p>想跳過某一頁（例如製作人員頁或廣告），打開專案頂端的 ⋯ 並點擊<b>隱藏這一頁</b>。點擊<b>重新顯示</b>即可恢復。</p>
+<p class="warn"><b>永久刪除這一頁</b>會刪除該頁及其所有檔案。此操作無法復原。</p>
+<p>點擊專案的星號，就能將它留在清單頂端的<b>星號</b>下。拖曳專案可調整順序。</p>
+</section>
+<section id="edit">
+<h2>在編輯模式中修正台詞與頁面</h2>
+<ol class="steps"><li>點擊頁面下方的<b>編輯模式</b>。</li><li>選擇頁面上的一處文字，或清單中的一行台詞。</li><li>輸入新的文字內容。</li><li>你可以繼續翻到其他頁面，變更會保留。然後點擊<b>套用</b>。所有改過的頁面會一起重新嵌字。</li></ol>
+<figure><img src="img/edit-en.webp" width="1400" height="888" alt="編輯模式，左側是工具，中間是頁面，右側是台詞" loading="lazy" decoding="async"></figure>
+<p>按上方的頁碼，輸入其他頁碼並按 Enter，即可跳到該頁。</p>
+<p>正在處理其他專案時，按鈕上會顯示「<b>等待顯示卡</b>」。顯示卡一空出來，就會為你的頁面嵌字。</p>
+<p class="warn">在點擊<b>套用</b>之前，變更不會出現在頁面上。如果先關閉<b>編輯模式</b>，應用程式會針對所有頁面只詢問一次：請選擇<b>現在套用</b>、<b>留待以後</b>或<b>捨棄</b>。開啟其他專案，或者重新整理、關閉分頁，留待以後的變更就會遺失。</p>
+<h3 id="edit-lines">台詞</h3>
+<p>清單會依閱讀順序列出這一頁的台詞。</p>
+<p>按 ↑ 或 ↓ 選擇台詞。按 Enter 編輯。按 Esc 返回清單。</p>
+<p><b>下一處待檢查</b>會帶你跳到下一句標有<b>待檢查</b>的台詞。</p>
+<dl><div><dt>更正原文</dt><dd>原文辨識有誤時使用。點擊<b>套用</b>後，這句台詞會重新翻譯。</dd></div><div><dt>保留原文</dt><dd>勾選此項可保留這段文字在原畫中的樣子。</dd></div></dl>
+<h3 id="edit-boxes">文字框</h3>
+<p>拖曳文字可移動位置。拖曳邊緣或角點可調整方框大小。然後點擊<b>套用</b>。</p>
+<p><b>文字框：自動</b>會讓程式重新自動排布文字。</p>
+<p class="warn">打開專案頂端的 ⋯ 並點擊<b>重新辨識頁面</b>，然後勾選頁面。程式會從頭重新處理這些頁面。你在這些頁面編輯過的台詞與手動調整的文字框都會遺失。</p>
+<h3 id="edit-missed">遺漏的文字</h3>
+<p>點擊<b>+ 文字框</b>，在文字周圍拉出一個框。程式會自動辨識並翻譯。如有需要可修正原文或譯文，然後點擊<b>新增</b>。</p>
+<p>請緊貼文字畫框。程式只會擦除框裡的字，不會擦除畫面。如果框裡找不到字，你的文字會直接蓋在圖片上。</p>
+<p>專案可能會提示某些位置仍是原文語言。點擊<b>顯示第一處</b>查看第一處。<b>修正</b>會翻譯它。<b>不是遺漏</b>會維持原樣。</p>
+<h3 id="edit-draw">繪圖</h3>
+<p>可以直接在頁面上塗畫，例如修補被擦掉的邊線。你的繪製位於上層，底下的頁面保持不變。完成後點擊<b>儲存</b>，再點擊<b>完成繪圖</b>。</p>
+<figure><img src="img/draw-en.webp" width="1400" height="888" alt="位於頁面左側的繪製工具" loading="lazy" decoding="async"></figure>
+<dl><div><dt>填色</dt><dd>點擊區域內部即可填色。如果顏色從縫隙流出，請點擊<b>復原</b>並調高<b>縫隙容許度</b>。</dd></div><div><dt>畫筆</dt><dd>用你選的顏色塗畫。按住 Shift 可畫直線。</dd></div><div><dt>橡皮擦</dt><dd><b>擦成紙白</b>會在畫面上塗白。<b>只擦我的編輯</b>只擦除你畫上去的內容。</dd></div><div><dt>邊框形狀</dt><dd>將分鏡邊框變成形狀。拖曳角點即可調整。</dd></div></dl>
+<h3>修補被擦掉的邊緣</h3>
+<ol class="steps"><li>選擇<b>畫筆</b>並開啟<b>直線</b>。</li><li>點擊<b>從頁面取色</b>，再點擊邊緣。畫筆就會取得這個顏色。然後沿著邊緣畫。</li><li>圓形氣泡請分段短畫。按住 Shift 點擊即可接上下一段。</li></ol>
+<h3 id="edit-find">尋找 · 專有名詞</h3>
+<p><b>尋找</b>會搜尋所有頁面的原文與譯文。<b>取代</b>可取代一處、一頁或全部。在<b>編輯模式</b>中，取代的文字要等你點擊<b>套用</b>後才會生效。</p>
+<p><b>專有名詞</b>會列出每個名字的寫法。<b>全部改用新寫法</b>會將所有包含該名字的台詞統一改好。在<b>編輯模式</b>中，改好的台詞要等你點擊<b>套用</b>後才會生效。</p>
+<h3 id="edit-again">重新處理台詞</h3>
+<ol class="steps"><li>勾選台詞，並寫下需要怎麼改。</li></ol>
+<ul><li><b>交給我的 AI 代理程式</b>：你的 AI 代理程式可以修改台詞文字與嵌字。</li><li><b>用本程式重做</b>：本程式會重新翻譯這些台詞。只修改文字內容。</li></ul>
+<h3 id="edit-undo">復原 · 重做</h3>
+<p>可以逐步復原或重做這一頁的所有變更，不論是誰改的。旁邊的時鐘按鈕會列出變更紀錄。</p>
+</section>
+<section id="ai-agent">
+<h2>使用你自己的 AI 代理程式</h2>
+<p>你的 AI 代理程式可以像你一樣閱讀專案、翻譯並修正台詞。</p>
+<p>直接請你的 AI 代理程式連線到 Willtoon 就行。</p>
+<p>各代理程式的逐步說明： <a href="https://willtoon.com/connect" target="_blank" rel="noopener noreferrer">willtoon.com/connect</a></p>
+</section>
+<section id="download">
+<h2>下載</h2>
+<p>打開專案頂端的 ⋯，點擊<b>下載 .cbz</b>。漫畫閱讀器可以開啟這個檔案。</p>
+<p><b>儲存以便稍後繼續</b>會把整個專案儲存為一個 .willtoon 檔案：原始頁面、台詞、文字框、繪製與復原。</p>
+<p>要開啟它，請在 willtoon.com 或自己的電腦上把檔案拖到新增頁面的位置。它會作為新專案開啟，開啟免費。</p>
+<h3>匯出</h3>
+<dl><div><dt>台本</dt><dd>包含所有台詞原文與譯文的表格。你可以在試算表中編輯。</dd></div><div><dt>送回譯文</dt><dd>選擇你編輯好的台本。裡面的譯文會寫回專案。</dd></div><div><dt>已擦除的頁面（.zip）</dt><dd>已擦除文字的頁面。</dd></div><div><dt>分層 PSD</dt><dd>每一頁都匯出為帶圖層的 Photoshop 檔案。</dd></div></dl>
+</section>
+<section id="settings">
+<h2>設定</h2>
+<p>為每種語言設定常用的嵌字樣式、字級與閱讀方向。新專案會使用這些設定。已新增的專案維持不變。</p>
+<dl><div><dt>介面</dt><dd>程式介面語言以及淺色或深色模式。你的選擇只保存在這個瀏覽器中。</dd></div><div><dt>單鍵快速鍵</dt><dd>開啟：在<b>閱讀模式</b>中可以直接按 F、S 等單鍵。關閉：需按住 Alt 配合按鍵，避免誤觸。</dd></div></dl>
+</section>
+<section id="keys">
+<h2>鍵盤快速鍵</h2>
+<p>在 Mac 上，請按 ⌘ 代替 Ctrl。</p>
+<h3>在專案與編輯模式中</h3>
+<table class="keys"><tr><th scope="row"><kbd>Alt</kbd> + <kbd>E</kbd></th><td>編輯模式</td></tr><tr><th scope="row"><kbd>Alt</kbd> + <kbd>R</kbd></th><td>閱讀模式</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>F</kbd></th><td>尋找</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>復原</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd></th><td>重做</td></tr><tr><th scope="row"><kbd>L</kbd></th><td>展開或收合台詞清單</td></tr></table>
+<h3>在閱讀模式中</h3>
+<table class="keys"><tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>翻頁。由右向左閱讀的專案中，← 是下一頁。</td></tr><tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>上一頁與下一頁。頁面高度超過視窗時用於捲動。</td></tr><tr><th scope="row"><kbd>Home</kbd>, <kbd>End</kbd></th><td>第一頁與最後一頁</td></tr><tr><th scope="row"><kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd></th><td>雙語並排、僅原文、僅譯文</td></tr><tr><th scope="row"><kbd>W</kbd></th><td>讓頁面符合視窗或符合寬度</td></tr><tr><th scope="row"><kbd>S</kbd></th><td>單頁顯示，或將所有頁面連成一條長圖</td></tr><tr><th scope="row"><kbd>D</kbd></th><td>切換下一頁所在的方向</td></tr><tr><th scope="row"><kbd>F</kbd></th><td>開啟或關閉全螢幕</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>離開全螢幕。再按一次關閉閱讀模式。</td></tr></table>
+</section>
+<section id="privacy">
+<h2>隱私與安全</h2>
+<details class="qa"><summary>我的頁面會去哪裡？</summary><p>留在這台電腦上。這個應用程式在這裡使用內建模型為你的頁面進行辨識、翻譯和嵌字，預設只回應這台電腦（127.0.0.1）。</p><p>只有你自己設定時才會傳到別處：在 config.toml 中指定另一個位址的翻譯器（[llm] mode = "external"），或是將你自己的 AI 代理程式連線到某個專案，它會看到自己讀取的內容。</p></details>
+<details class="qa"><summary>我的專案保存多久？</summary><p>直到你刪除為止。它們儲存在你電腦中這個應用程式的資料目錄裡。</p></details>
+<details class="qa"><summary>真的是開源的嗎？</summary><p>是的。這個應用程式就是 GitHub 上的公開程式碼，採用 <span class="nb">AGPL-3.0</span> 授權：接觸你頁面的每一行程式碼你都能讀到。</p></details>
+<details class="qa"><summary>我自己的 AI 代理程式能編輯我的專案嗎？</summary><p>可以，透過 MCP（Model Context Protocol）。直接請你的 AI 代理程式連線到 Willtoon 就行。如果它問怎麼連，請複製 ⚙ 設定 → 代理程式連線 中準備好的句子。</p><p>Claude Desktop 與 ChatGPT 桌面應用程式需在各自設定裡新增；那裡的「手動設定」寫明了位置與各應用程式的指令，並已填好這台電腦的資料夾。</p><p>你的代理程式可以像你一樣讀取與編輯專案，也能啟動、停止與匯出專案。代理程式讀取的內容也會依其所用 AI 服務的條款傳送給該服務。</p></details>
+</section>
+</div>
+</main>
+</body>
+</html>

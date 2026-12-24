@@ -1,0 +1,265 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The Find bar (web/find.js): the Find button of the project's bar; ONE slim bar across the project under its head
+   (it stays under the app's top bar while the page scrolls); under it, over the page, the results (original and
+   translation side by side), a proper noun's card, or the list of proper nouns; a hit's outline on the page. Uses the
+   page's colours (style.css :root), light and dark. */
+
+/* ---- the Find button in the project's bar ---- */
+#fd-open { gap: 6px; min-height: 36px; white-space: nowrap; position: relative; }
+#fd-open .ico { width: 18px; height: 18px; }
+#fd-open[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+.fd-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--accent); flex: none; }
+.fd-dot[hidden] { display: none; }
+.fd-sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+/* ---- the bar ---- */
+.fd { position: sticky; top: var(--top-h, 64px); z-index: 30; margin: 10px 0 8px; padding: 6px 8px; display: flex; flex-direction: column; gap: 6px;
+  background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh2); }
+.fd[hidden] { display: none; }
+.fd-row1, .fd-row2 { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.fd-row2[hidden], .fd-note[hidden] { display: none; }
+/* the field: 🔍, what is typed, "3 of 12" at its end */
+.fd-field { flex: 1 1 240px; min-width: 0; min-height: 38px; display: flex; align-items: center; gap: 6px; padding: 0 10px; border: 1px solid var(--field-line, var(--line));
+  border-radius: 10px; background: var(--card); }
+.fd-field:focus-within { border-color: var(--ink2); outline: 3px solid var(--accent); outline-offset: 1px; }
+.fd-field:has(#fd-q[aria-invalid="true"]) { border-color: var(--accent); box-shadow: 0 0 0 1px var(--accent); }
+.fd-field > .ico { width: 16px; height: 16px; flex: none; color: var(--ink3); }
+.fd-field input[type=text] { flex: 1 1 auto; min-width: 0; border: 0; padding: 7px 0; background: none; border-radius: 0; }
+.fd-field input[type=text]:focus-visible { outline: none; }
+.fd-pos { flex: none; font-size: 13px; color: var(--ink3); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.fd-pos.none { color: var(--accent); }
+.fd-pos:empty { display: none; }
+.fd-nav { flex: none; display: inline-flex; gap: 2px; }
+.fd-nav button { min-width: 36px; min-height: 36px; padding: 6px; justify-content: center; }
+.fd-nav .ico { width: 16px; height: 16px; transform: rotate(90deg); }
+.fd-togs { flex: none; display: inline-flex; gap: 2px; }
+.fd-tog { min-width: 36px; min-height: 36px; padding: 4px 6px; justify-content: center; border-color: transparent; background: none; color: var(--ink2);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 14px; border-radius: 8px; }
+.fd-tog:hover { background: var(--paper2); color: var(--ink); }
+.fd-tog.on { background: var(--accent-soft); color: var(--accent); border-color: var(--accent-line); font-weight: 700; }
+#fd-in { flex: none; }
+#fd-in button { white-space: nowrap; }
+.fd-repsw { gap: 4px; min-height: 36px; white-space: nowrap; }
+.fd-repsw .ico { width: 14px; height: 14px; transition: transform .15s; }
+.fd-repsw[aria-expanded="true"] .ico { transform: rotate(180deg); }
+.fd-repsw.on, .fd-listsw[aria-expanded="true"] { background: var(--accent-soft); color: var(--accent); }
+.fd-listsw .ico { width: 18px; height: 18px; }
+.fd-x, .fd-listsw, .fd-more { min-width: 36px; min-height: 36px; padding: 6px; justify-content: center; }
+.fd-more { position: relative; }
+.fd-more .ico { width: 18px; height: 18px; fill: currentColor; }
+.fd-more.on { color: var(--accent); }
+.fd-more .fd-dot { position: absolute; top: 5px; right: 4px; }
+/* the ⋯ menu: Pattern, Only lines whose original holds…, the proper nouns, + Proper noun */
+.fd-mwrap { position: relative; display: inline-flex; flex: none; }
+.fd-menu { position: absolute; top: calc(100% + 6px); right: 0; z-index: 6; min-width: 280px; max-width: min(360px, calc(100vw - 24px)); padding: 6px;
+  display: flex; flex-direction: column; gap: 2px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh2); }
+.fd-menu[hidden] { display: none; }
+.fd-mi { width: 100%; justify-content: flex-start; gap: 10px; border: 0; background: none; padding: 8px 10px; min-height: 38px; border-radius: 8px;
+  font-size: 14.5px; font-weight: 400; color: var(--ink); text-align: start; }
+.fd-mi:hover { background: var(--paper2); }
+.fd-mi[hidden] { display: none; }
+.fd-mk { flex: none; width: 22px; display: inline-flex; justify-content: center; font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; color: var(--ink2); }
+.fd-mk .ico { width: 16px; height: 16px; }
+.fd-mt { flex: 1 1 auto; min-width: 0; }
+.fd-mi[aria-pressed="true"] { color: var(--accent); font-weight: 600; }
+.fd-mi[aria-pressed="true"] .fd-mk { color: var(--accent); }
+.fd-mi[aria-pressed="true"]::after { content: "✓"; margin-left: auto; }
+#fd-rep-mi { display: none; }   /* a phone's (below) */
+/* row 2: Replace with · Replace · Replace all; row 3: only lines whose original holds */
+.fd-row2 > input[type=text] { flex: 1 1 220px; min-width: 0; }
+.fd-more-box label { font-size: 13px; color: var(--ink2); font-weight: 600; }
+.fd-note { margin: 0; padding: 8px 10px; border-radius: 8px; background: var(--warn-soft); color: var(--warn); font-size: 13.5px; line-height: 1.45; }
+
+/* ---- under the bar, over the page: the results, a proper noun's card, the list of proper nouns ---- */
+.fd-drop { position: absolute; left: -1px; right: -1px; top: calc(100% + 4px); max-height: min(62vh, 640px, var(--fd-room, 100vh)); overflow: auto; overscroll-behavior: contain;
+  padding: 10px 12px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh2); }
+.fd-drop[hidden], .fd-find[hidden], .fd-names[hidden], .fd-card[hidden], .fd-empty[hidden] { display: none; }
+.fd-status { margin: 0 0 6px 2px; font-size: 14px; color: var(--ink2); min-height: 1.4em; }
+.fd-status.err { color: var(--accent); }
+.fd-empty { margin: 4px 0 8px; }
+.fd-todo { gap: 6px; color: var(--warn); font-weight: 600; }
+.fd-todo .ico { width: 16px; height: 16px; }
+.fd-after { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; background: var(--ok-soft); color: var(--ink); font-size: 14px; line-height: 1.45;
+  display: flex; flex-direction: column; gap: 6px; align-items: flex-start; }
+.fd-after[hidden] { display: none; }
+.fd-after p { margin: 0; }
+.fd-after p.err { color: var(--accent); }
+.fd-after:has(p.err) { background: var(--accent-soft); }
+.fd-skips summary { cursor: pointer; color: var(--warn); }
+.fd-skips ul { margin: 6px 0 0; padding-left: 18px; color: var(--ink2); }
+
+/* ---- a proper noun's card: the typed text is one (first, above the hits) ---- */
+.fd-card { margin: 4px 0 12px; display: flex; flex-direction: column; gap: 8px; }
+.fd-cardin { display: flex; flex-direction: column; gap: 6px; padding: 10px 14px; border: 1px solid var(--line); border-left: 4px solid var(--violet);
+  border-radius: 10px; background: var(--paper2); }
+.fd-cardin.look { border-left-color: var(--warn); }
+.fd-ctop { display: flex; align-items: center; justify-content: space-between; gap: 4px 10px; flex-wrap: wrap; }
+.fd-ctag { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 700; letter-spacing: .05em; text-transform: uppercase; color: var(--violet); }
+.fd-ctag .ico { width: 14px; height: 14px; }
+.fd-cname { display: flex; align-items: baseline; gap: 4px 10px; flex-wrap: wrap; font-size: 17px; }
+.fd-cname .nm-src { font-weight: 600; overflow-wrap: anywhere; }
+.fd-cname .nm-tr { font-size: 20px; overflow-wrap: anywhere; }
+.fd-carrow { color: var(--ink3); }
+.fd-clook { margin: 0; font-size: 13.5px; font-weight: 600; color: var(--warn); }
+.fd-cacts { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; margin-top: 2px; }
+.fd-card .nm-form { max-width: 560px; }
+
+/* ---- the results: a group per page; a row = line number, original, translation ---- */
+.fd-cols { display: grid; grid-template-columns: 26px 1fr 1fr; gap: 8px; padding: 0 8px 4px; font-size: 12px; font-weight: 600; color: var(--ink3);
+  text-transform: uppercase; letter-spacing: .05em; }
+.fd-group { border-top: 1px solid var(--line); }
+.fd-ghead { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; padding: 4px 0; position: sticky; top: -10px; z-index: 1; background: var(--card); }
+.fd-gfold { flex: 1 1 auto; justify-content: flex-start; gap: 6px; border: 0; background: none; padding: 6px 4px; font-weight: 600; font-size: 14px; color: var(--ink); text-align: start; }
+.fd-gfold:hover { background: var(--paper2); }
+.fd-gfold .ico { width: 14px; height: 14px; }
+.fd-gbody[hidden] { display: none; }
+.fd-row { display: grid; grid-template-columns: minmax(0, 1fr); gap: 6px; align-items: start; border-radius: 8px; }
+/* with Replace open: [tick box] [the line] [its own Replace]; --fd-side = the widest of those buttons (find.js fdDraw) */
+.fd-row.fd-rep { grid-template-columns: 22px minmax(0, 1fr) var(--fd-side, auto); }
+.fd-row.fd-ctx, .fd-go { display: grid; grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr); gap: 8px; padding: 6px 8px; font-size: 14px; line-height: 1.4; }
+.fd-results.rep .fd-cols, .fd-results.rep .fd-ctx { padding-left: 36px; padding-right: calc(14px + var(--fd-side, 0px)); }
+.fd-ctx { color: var(--ink3); }
+.fd-go { width: 100%; border: 0; border-radius: 8px; background: none; color: var(--ink); text-align: start; font-weight: 400; align-items: start; justify-content: stretch; }
+.fd-go:hover { background: var(--paper2); }
+.fd-hit.cur > .fd-go { background: var(--accent-faint); box-shadow: inset 3px 0 0 var(--accent); }
+.fd-n { color: var(--ink3); font-variant-numeric: tabular-nums; font-size: 13px; }
+.fd-src, .fd-tr { min-width: 0; overflow-wrap: anywhere; white-space: pre-wrap; }
+.fd mark { background: var(--warn-soft); color: var(--ink); border-radius: 3px; padding: 0 1px; box-shadow: 0 0 0 1px var(--warn-line); }
+.fd mark.cur { background: var(--accent-soft); box-shadow: 0 0 0 1px var(--accent); }
+.fd mark.fd-old { text-decoration: line-through; }
+.fd-new { display: block; margin-top: 2px; color: var(--ok); font-weight: 600; }
+.fd-trc { min-width: 0; display: flex; flex-direction: column; align-items: flex-start; gap: 3px; }
+.fd-why { font-size: 12.5px; line-height: 1.35; color: var(--ink3); }
+.fd .fd-row input.fd-tick { margin: 8px 0 0 3px; }
+.fd-notick { width: 17px; height: 17px; margin: 9px 0 0 3px; border-radius: 4px; border: 1px dashed var(--ink3); position: relative; }
+.fd-side { display: flex; justify-content: flex-end; padding-top: 3px; }
+.fd-chip { font-size: 12px; font-weight: 600; line-height: 1.5; padding: 1px 9px; border-radius: 999px; background: var(--warn-soft); color: var(--warn); }
+.fd-rep1 { padding: 3px 10px; font-size: 13px; white-space: nowrap; }
+.fd-rep-page { font-size: 13px; padding: 4px 10px; }
+.fd-ctx-sw { display: none; }
+
+/* ---- a hit on the page: outlined, flashing three times, then outlined a few seconds (find.js fdFlash); it scrolls into
+   view below the top bar and the Find bar (--fd-bar-h: find.js fdBarH) ---- */
+.fd-flash { position: absolute; z-index: 3; pointer-events: none; border: 3px solid var(--accent-fill); border-radius: 8px;
+  box-shadow: 0 0 0 2px var(--card), 0 0 12px 3px var(--accent-fill); transition: opacity .6s;
+  scroll-margin: calc(var(--top-h, 64px) + var(--fd-bar-h, 56px) + 16px) 0 24px; }
+.fd-flash.out { opacity: 0; }
+@media (prefers-reduced-motion: no-preference) {
+  .fd-flash { animation: fd-glow .6s ease-in-out 3; }
+  .fd-flash::after { content: ""; position: absolute; inset: -3px; border: 3px solid var(--accent-fill); border-radius: 10px; opacity: 0; animation: fd-ring .6s ease-out 3; }
+}
+@keyframes fd-glow { 0%, 100% { box-shadow: 0 0 0 2px var(--card), 0 0 12px 3px var(--accent-fill); } 50% { box-shadow: 0 0 0 2px var(--card), 0 0 26px 10px var(--accent-fill); } }
+@keyframes fd-ring { from { opacity: .9; transform: scale(1); } to { opacity: 0; transform: scale(1.3); } }
+
+/* ---- the list of proper nouns ---- */
+.nm-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; margin: 0 0 6px; }
+.nm-title { font-family: var(--head); font-size: 18px; font-weight: 600; }
+.nm-intro { margin: 0 2px 10px; font-size: 14px; color: var(--ink2); line-height: 1.45; }
+/* (--nm-by = the widest "Set by" badge or its head, measured by find.js fdNames: one last column for every row) */
+.nm-cols, .nm-row { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) minmax(0, 1.1fr) var(--nm-by, auto); gap: 4px 10px; align-items: center; }
+.nm-cols { padding: 6px 8px 4px; font-size: 12px; font-weight: 600; color: var(--ink3); text-transform: uppercase; letter-spacing: .05em; }
+.nm-list { list-style: none; margin: 0; padding: 0; }
+.nm-row { padding: 8px; border-top: 1px solid var(--line); font-size: 14.5px; border-radius: 6px; }
+.nm-row:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.nm-row.look { background: var(--accent-faint); }
+.nm-src { font-weight: 600; overflow-wrap: anywhere; }
+.nm-tr { overflow-wrap: anywhere; font-size: 16px; }
+.nm-use { color: var(--ink3); font-size: 13px; }
+.nm-by { justify-self: start; font-size: 12px; font-weight: 700; line-height: 1.5; padding: 1px 9px; border-radius: 999px; background: var(--violet-soft); color: var(--violet); white-space: nowrap; }
+.nm-by.by-user { background: var(--blue-soft); color: var(--blue); }
+.nm-by.by-agent { background: var(--accent-soft); color: var(--accent); }
+.nm-foot { grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 4px 10px; align-items: center; }
+.nm-chips { display: flex; gap: 6px; flex-wrap: wrap; min-width: 0; }
+.nm-chip { font-size: 12.5px; line-height: 1.5; padding: 1px 9px; border-radius: 999px; }
+.nm-chip.look { background: var(--warn-soft); color: var(--warn); font-weight: 600; }
+.nm-chip.quiet { color: var(--ink3); padding-left: 0; }
+.nm-acts { margin-left: auto; display: flex; gap: 10px; align-items: center; }
+.nm-row.editing { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); align-items: start; background: var(--paper2); }
+.nm-form { display: flex; flex-direction: column; gap: 8px; min-width: 0; }
+.nm-form[hidden] { display: none; }
+.nm-also { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ink2); font-weight: 600; }
+.nm-form-btns, .nm-msg-btns { display: flex; gap: 8px; flex-wrap: wrap; }
+.nm-add { margin-top: 12px; display: flex; flex-direction: column; gap: 8px; align-items: flex-start; }
+.nm-add .nm-form { width: 100%; padding: 10px; border-radius: 10px; background: var(--paper2); }
+.nm-msg, .nm-banner { margin: 0 0 10px; padding: 10px 12px; border-radius: 10px; font-size: 14px; line-height: 1.45; }
+.nm-msg { background: var(--ok-soft); display: flex; flex-direction: column; gap: 6px; }
+.nm-msg.err { background: var(--accent-soft); color: var(--accent); }
+.nm-msg p { margin: 0; }
+.nm-msg:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.nm-banner { background: var(--warn-soft); color: var(--warn); display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.nm-banner span { flex: 1 1 200px; }
+.nm-offs { margin-top: 14px; font-size: 14px; }
+.nm-offs summary { cursor: pointer; color: var(--ink2); font-weight: 600; padding: 4px 2px; }
+.nm-offs ul { list-style: none; margin: 6px 0 0; padding: 0; }
+.nm-offs li { display: flex; gap: 10px; align-items: center; justify-content: space-between; padding: 4px 8px; border-top: 1px solid var(--line); }
+#fd-names > .fd-note { margin-bottom: 10px; }
+
+/* ---- a finger: 40 px to tap (narrow: 44 px, below) ---- */
+@media (pointer: coarse) {
+  #fd-open, .fd-repsw, .fd-mi, #fd-in button, #fd-rep-one, #fd-rep-all, .fd-rep1, .fd-rep-page, .nm-acts button, .nm-form-btns button, .nm-msg-btns button, .nm-restore, #nm-add-sw,
+  #nm-later-do, #fd-names-back, .fd-cacts button { min-height: 40px; }
+  .fd-x, .fd-tog, .fd-nav button, .fd-listsw, .fd-more { min-width: 40px; min-height: 40px; }
+}
+
+/* ---- narrow: the bar in two rows (field · ↑ ↓ · ≡ · ✕, then Aa ab · Translation / Original · ⋯ with Replace in it);
+   the results as wide as the bar; the two columns stack; neighbours behind "Lines before and after" ---- */
+@media (max-width: 720px) {
+  .fd { margin: 8px 0; padding: 6px; border-radius: 10px; }
+  .fd-field { order: 1; flex: 1 1 150px; min-height: 44px; padding: 0 8px; }
+  .fd-field > .ico { display: none; }
+  .fd-nav { order: 2; }
+  .fd-listsw { order: 3; }
+  .fd-x { order: 4; }
+  .fd-togs { order: 5; }
+  #fd-in { order: 6; }
+  .fd-mwrap { order: 7; margin-left: auto; }
+  .fd-repsw { display: none; }
+  #fd-rep-mi { display: flex; }
+  /* (the field's row is full: what follows starts the second row) */
+  .fd-row1::after { content: ""; order: 4; flex: 0 0 100%; height: 0; }
+  .fd-x, .fd-tog, .fd-nav button, .fd-listsw, .fd-more { min-width: 44px; min-height: 44px; }
+  #fd-in button, .fd-mi, #fd-rep-one, #fd-rep-all { min-height: 44px; }
+  /* the Replace row: the field across, its two buttons together under it */
+  .fd-row2 > input[type=text] { flex-basis: 100%; }
+  #fd-rep-one { margin-left: auto; }
+  .fd-drop { max-height: min(var(--fd-room, 100vh), calc(100dvh - var(--top-h, 64px) - var(--fd-bar-h, 110px) - 16px)); padding: 8px 8px 14px; }
+  .fd-menu { right: 0; }
+  .fd-cols { display: none; }
+  .fd-row.fd-ctx, .fd-go { grid-template-columns: 26px minmax(0, 1fr); }
+  .fd-row .fd-trc, .fd-ctx .fd-tr { grid-column: 2; }
+  .fd-row .fd-src { color: var(--ink2); }
+  .fd-ctx { display: none !important; }
+  .fd-group.ctx-open .fd-ctx { display: grid !important; }
+  .fd-ctx-sw { display: inline-block; margin: 2px 8px 4px; min-height: 32px; }
+  .fd-rep1, .fd-rep-page { min-height: 40px; }
+  .fd-side { padding-top: 0; }
+  .nm-cols { display: none; }
+  .nm-row { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .nm-row.editing { grid-template-columns: minmax(0, 1fr); }
+  .nm-acts button, .nm-form-btns button, .nm-msg-btns button, .nm-restore, #nm-add-sw, #nm-later-do, #fd-names-back, .fd-cacts button { min-height: 40px; }
+}
+/* the narrowest phones: the field, ↑ ↓ and ✕ on the first row, ≡ beside ⋯ at the end; a hit's own Replace under the hit
+   again (the line keeps its width) */
+@media (max-width: 360px) {
+  .fd-field { flex-basis: 120px; }
+  .fd-listsw { order: 7; margin-left: auto; }
+  .fd-mwrap { order: 8; margin-left: 0; }
+  .fd-row.fd-rep { grid-template-columns: 22px minmax(0, 1fr); }
+  .fd-side { grid-column: 1 / -1; margin: -4px 4px 4px; }
+  .fd-side:empty { display: none; }
+  .fd-results.rep .fd-ctx { padding-right: 8px; }
+}
+/* the project's bar on a phone: the Find button as an icon (its name stays for screen readers); what drops down under the
+   bar ends above the tab bar at the bottom (style.css .topnav) */
+@media (max-width: 520px) {
+  .fd-drop { max-height: min(var(--fd-room, 100vh), calc(100dvh - var(--top-h, 64px) - var(--fd-bar-h, 110px) - 88px - env(safe-area-inset-bottom))); }
+  #fd-open > span:not(.fd-dot) { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+  #fd-open { min-width: 44px; min-height: 44px; justify-content: center; padding: 6px 8px; }
+  #fd-open .fd-dot { position: absolute; top: 7px; right: 6px; }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .fd-drop, .fd-menu { animation: fd-in .15s ease-out; }
+  @keyframes fd-in { from { transform: translateY(-6px); opacity: 0; } to { transform: none; opacity: 1; } }
+}
+@media (prefers-reduced-motion: reduce) { .fd-repsw .ico { transition: none; } .fd-flash { transition: none; } }
+@media (forced-colors: active) { .fd-flash { border-color: Highlight; } .fd-mi[aria-pressed="true"] { color: Highlight; } }

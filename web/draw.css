@@ -1,0 +1,125 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* Draw in ✎ Edit mode (web/draw.js) and the layers over the translated page wherever it is shown. Sizes and places come
+   from script through the CSSOM (el.style): the site's Content-Security-Policy allows no style="…" attribute. Uses the
+   page's colours (style.css :root). */
+.dr-ctl { display: inline-flex; gap: 6px; align-items: center; }
+.dr-ctl[hidden] { display: none; }
+.dr-dot { color: var(--accent); font-size: 12px; }
+.dr-dot[hidden] { display: none; }
+@media (max-width: 520px) { #dr-open { min-height: 44px; min-width: 44px; justify-content: center; } }
+/* the button in the status line (the picked line's width for the brush) */
+.dr-status button { margin-left: 6px; padding: 2px 10px; min-height: 28px; font-size: 13px; }
+@media (max-width: 520px) { .dr-status button { min-height: 44px; } }
+
+/* the layers over a page picture: no z-index here, so the multiplied layer blends with the picture under it */
+.dr-ov { position: absolute; pointer-events: none; line-height: 0; }
+.dr-ov .dr-l, .dr-stage .dr-l { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.dr-ov .dr-mul, .dr-stage .dr-mul { mix-blend-mode: multiply; }
+
+/* the tools inside ✎ Edit mode (web/reader.css .ed): in the rail's place, their options beside it, the stage over the page
+   area; the page and row 1 stay as they are */
+.dr-ed { display: contents; }
+.ed.ed-draw :is(.ed-tools, .rd-card, .ed-bb, .ed-sel-pill) { display: none !important; }
+.dr-rail { position: relative; grid-column: 1; grid-row: 2; z-index: 6; display: flex; flex-direction: column; align-items: stretch; gap: 2px; padding: 6px 1px 0; min-height: 0;
+  overflow-x: hidden; overflow-y: auto; scrollbar-width: none; background: var(--card); border-right: 1px solid var(--line); }
+.dr-tools, .dr-more { display: contents; }
+.dr-rail button { flex: none; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; width: 100%; min-height: 46px;
+  padding: 4px 0; border: 0; border-radius: 8px; background: none; box-shadow: none; color: var(--ink2); font: inherit; font-size: var(--ed-rail-fs, 11px); font-weight: 500;
+  line-height: 1.15; text-align: center; white-space: normal; overflow-wrap: anywhere; cursor: pointer; }
+.dr-rail .dr-ic { flex: none; }
+/* (Japanese: five letters in one line, as the four tools of web/reader.css) */
+html:not(.ed-phone) .dr-rail button:lang(ja) { font-size: 10.4px; letter-spacing: -.01em; }
+.dr-rail button:hover:not(:disabled) { background: var(--paper2); color: var(--ink); }
+.dr-rail button:disabled { opacity: .45; cursor: default; }
+.dr-rail button.danger:hover:not(:disabled) { color: var(--warn); }
+.dr-rail :is(button.on, button[aria-pressed="true"], button[aria-expanded="true"]) { background: var(--accent-soft); color: var(--accent); font-weight: 600; }
+.dr-rail button:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.dr-chip { flex: none; width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--card); box-shadow: 0 0 0 1px var(--ink3); }
+.dr-chip-n { flex: none; min-width: 26px; height: 20px; line-height: 19px; border: 1px solid var(--ink3); border-radius: 6px; font-size: 12px; font-weight: 600; font-variant-numeric: tabular-nums; }
+.dr-rail .dr-zoom { display: flex; flex-direction: column; gap: 0; flex: none; padding: 0; margin: 4px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); }
+.dr-rail .dr-zoom button { min-height: 28px; padding: 0; border-radius: 6px; }
+/* Done drawing is always in sight, also when a low window scrolls the rail */
+.dr-rail .dr-done { position: sticky; bottom: 0; margin-top: auto; padding-bottom: 8px; border-radius: 8px 8px 0 0; background: var(--card); color: var(--ink); font-weight: 600; box-shadow: 0 -1px 0 var(--line); }
+/* tools go on behind Done drawing (web/draw.js drMore): a soft shade at its edge, gone at the last tool */
+.dr-rail .dr-done::before { content: ""; position: absolute; left: 0; right: 0; bottom: 100%; height: 22px; pointer-events: none; opacity: 0; transition: opacity .15s;
+  background: linear-gradient(to top, color-mix(in srgb, var(--ink) 24%, transparent), transparent); }
+.dr-rail.more .dr-done::before { opacity: 1; }
+/* the chosen tool's options */
+.dr-pop { position: absolute; z-index: 8; left: calc(var(--ed-rail, 56px) + 6px); top: calc(var(--ed-row, 40px) + 6px); width: max-content; max-width: min(300px, calc(100% - var(--ed-rail, 56px) - 12px));
+  max-height: calc(100% - var(--ed-row, 40px) - 14px); overflow: auto; padding: 12px; background: var(--card); color: var(--ink); border: 1px solid var(--line); border-radius: 12px; box-shadow: var(--sh2); }
+.dr-opts { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+/* step buttons that move a frame shape without a drag */
+.dr-nudge { display: inline-flex; gap: 2px; }
+.dr-nudge button { min-width: 32px; min-height: 32px; padding: 0 6px; }
+/* the chosen tool's options: colour swatches, width, shape */
+.dr-opts { font-size: 13px; color: var(--ink2); }
+.dr-opts .hint { margin-left: 0; color: var(--ink3); }
+.dr-row { display: inline-flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.dr-sw { width: 28px; height: 28px; min-height: 0; padding: 0; border-radius: 50%; border: 2px solid var(--card);
+  box-shadow: 0 0 0 1px var(--ink3); cursor: pointer; }
+.dr-sw:hover { box-shadow: 0 0 0 1px var(--ink3); }
+.dr-sw[aria-pressed="true"] { box-shadow: 0 0 0 2px var(--card), 0 0 0 4px var(--accent); }
+.dr-opts input[type="color"] { width: 32px; height: 32px; padding: 0; border: 2px solid var(--card); border-radius: 50%;
+  box-shadow: 0 0 0 1px var(--line); background: none; overflow: hidden; cursor: pointer; }
+.dr-opts input[type="range"] { width: 120px; accent-color: var(--accent); }
+.dr-opts output { min-width: 2.2em; color: var(--ink); font-variant-numeric: tabular-nums; }
+.dr-opts select { border: 1px solid var(--field-line, #8a857c); border-radius: 8px; background: var(--card); padding: 4px 8px; }
+.dr-radio { border: 1px solid var(--line); border-radius: 10px; background: var(--card); padding: 2px 10px 5px; margin: 0;
+  display: inline-flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.dr-radio legend { font-size: 12px; font-weight: 700; letter-spacing: .06em; text-transform: uppercase; color: var(--ink3); padding: 0 4px; }
+/* what the last step did, at the foot of the page area; it goes by itself unless it asks for something (always in the
+   page, so that it is read out) */
+.dr-status { position: absolute; z-index: 7; bottom: 14px; left: calc(var(--ed-rail, 56px) + (100% - var(--ed-rail, 56px) - var(--ed-col, 0px)) / 2); transform: translateX(-50%);
+  max-width: min(460px, calc(100% - var(--ed-rail, 56px) - var(--ed-col, 0px) - 24px)); margin: 0; padding: 7px 14px; border-radius: 14px; background: var(--card); color: var(--ink);
+  border: 1px solid var(--line); box-shadow: var(--sh2); font-size: 13px; line-height: 20px; opacity: 0; pointer-events: none; }
+.dr-status.on { opacity: 1; pointer-events: auto; }
+.dr-status:not(.on) button { visibility: hidden; }
+.dr-status.warn { color: var(--warn); }
+
+/* the stage: at ×1 exactly on the page, which stays in sight round it; at ×2 and ×4 it fills the page area */
+.dr-scroll { grid-column: 2; grid-row: 2; z-index: 5; min-width: 0; min-height: 0; position: relative; overflow: auto; overscroll-behavior: contain; scroll-padding: 24px; background: var(--paper2); }
+.dr-scroll.one { background: none; }
+.dr-room { position: absolute; left: 0; top: 0; visibility: hidden; pointer-events: none; }
+.dr-stage { position: absolute; isolation: isolate; background: #fff; cursor: crosshair;
+  touch-action: none; -webkit-user-select: none; user-select: none; line-height: 0; }
+.dr-stage:empty { background: none; cursor: progress; }
+.dr-scroll:not(.one) .dr-stage { box-shadow: var(--sh2); }
+.dr-stage.pan { cursor: grab; touch-action: pan-x pan-y pinch-zoom; }
+.dr-stage.picking { cursor: copy; }
+.dr-stage:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+.dr-stage .dr-page { position: absolute; left: 0; top: 0; width: 100%; height: 100%; pointer-events: none; }
+.dr-handles { position: absolute; inset: 0; pointer-events: none; }
+.dr-h { position: absolute; width: 14px; height: 14px; min-height: 0; padding: 0; margin: -7px 0 0 -7px; border-radius: 50%;
+  background: #fff; border: 2px solid var(--accent); pointer-events: auto; cursor: move; touch-action: none; }
+.dr-h.sel, .dr-h:focus-visible { background: var(--accent); border-color: #fff; outline: none; box-shadow: 0 0 0 2px var(--accent); }
+@media (pointer: coarse) { .dr-h { width: 24px; height: 24px; margin: -12px 0 0 -12px; } }
+/* a 24 px hit area round the small corner dot (WCAG 2.5.8) */
+.dr-h::before { content: ""; position: absolute; left: 50%; top: 50%; width: 24px; height: 24px; margin: -12px 0 0 -12px; border-radius: 50%; }
+.dr-cur { position: absolute; width: 22px; height: 22px; margin: -11px 0 0 -11px; pointer-events: none;
+  border: 2px solid var(--accent); border-radius: 50%; box-shadow: 0 0 0 1px #fff; }
+.dr-cur[hidden] { display: none; }
+
+/* a phone (web/reader.css html.ed-phone): the tool row holds the drawing tools as icons (their names stay for screen readers);
+   what does not fit is one swipe away, Done drawing stays at its end; the options open under it, over the page */
+html.ed-phone .dr-rail { grid-column: 1; grid-row: 2; flex-direction: row; align-items: center; gap: 0; padding: 0 0 0 4px; overflow-x: auto; overflow-y: hidden;
+  overscroll-behavior-x: contain; border-right: 0; border-bottom: 1px solid var(--line); }
+html.ed-phone .dr-rail button { width: 40px; min-width: 40px; min-height: 48px; padding: 0; }
+html.ed-phone .dr-rail button > span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+html.ed-phone .dr-rail .dr-zoom { flex-direction: row; margin: 0 4px; border: 0; }
+html.ed-phone .dr-rail .dr-zoom button { font-size: 13px; }
+html.ed-phone .dr-rail .dr-done { right: 0; bottom: auto; width: 46px; min-width: 46px; height: 100%; margin: 0 0 0 auto; padding: 0; border-radius: 0; color: var(--accent); box-shadow: -1px 0 0 var(--line); }
+html.ed-phone .dr-rail .dr-done::before { left: auto; right: 100%; top: 0; bottom: 0; width: 22px; height: auto;
+  background: linear-gradient(to left, color-mix(in srgb, var(--ink) 24%, transparent), transparent); }
+html.ed-phone .ed.ed-draw :is(.ed-tr, .ed-turn .rd-turn button) { visibility: hidden; }
+html.ed-phone .dr-pop { left: 8px; right: 8px; top: 114px; width: auto; max-width: none; max-height: calc(100% - 114px - 96px); }
+html.ed-phone .dr-scroll { grid-column: 1; grid-row: 3; }
+html.ed-phone .dr-status { left: 50%; max-width: calc(100% - 24px); width: max-content; }
+/* a finger: 40 px for everything in the panel */
+@media (pointer: coarse) {
+  .dr-rail .dr-zoom button { min-height: 40px; }
+  .dr-pop :is(button, select), .dr-nudge button, .dr-status button { min-width: 40px; min-height: 40px; }
+  .dr-pop .dr-sw { width: 40px; height: 40px; min-width: 40px; }
+  .dr-pop :is(label.inline, .dr-radio label) { min-height: 40px; display: inline-flex; align-items: center; gap: 6px; }
+  .dr-opts input[type="color"] { width: 40px; height: 40px; }
+  .dr-opts input[type="range"] { min-height: 40px; width: 150px; }
+}

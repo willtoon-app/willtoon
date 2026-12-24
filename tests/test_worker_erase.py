@@ -1,0 +1,1805 @@
+# SPDX-License-Identifier: AGPL-3.0-only
+"""The erase on made-up pages: the mask is the letters, never the box, and the run says
+when ink is left. LaMa is a stub (it greys its mask and records it), TRANSAPP_MODELS points at an empty folder. Checks:
+- a caption box's clip does not cut the top line of the balloon just below it;
+- a balloon on grainy yellow paper is filled with its paper, not sent to LaMa;
+- a top line chained to the outline by light paper grain still goes;
+- a burst the balloon map missed: its letters go, its outline and white inside stay, LaMa never touches it;
+- a frame line crossing a caption's box stays;
+- outlined letters taken for a balloon: their dark outline goes too; on art with no balloon, the outline is not
+  taken for paper (no dark fill);
+- a kept piece is never touched;
+- the erase report (clean/<page>.json) names a piece with ink left (left_ink).
+- letters joined to an outline at a point, or left at a balloon's edge off its map, go; the outline stays.
+- a caption with no balloon: a face drawn next to it and a number beside it stay; outlined letters joined to a line, letters
+  on a band of colour and letters running onto screentone are erased (no flat blot on the tone); the report names a piece
+  left as it was; an unsure sound effect the erase kept and the translation letters is named for a second erase.
+- a piece whose mask is its whole box over a small balloon and a head beside it: only the balloon's inside is erased;
+  letters beside a balloon map that stops short of the outline go, the outline and the art beyond it stay.
+- a line written on a small plain box inside the art (a sign cut by the page's edge, a name tag on dark cloth, tilted
+  chat bubbles on a drawn phone's screen), with a mask that is the whole box and with a mask of letter shapes: the
+  letters go in the box's own colour; the box, its frame and the art around it stay. An erased line above a kept one on
+  flat cloth leaves the kept letters whole.
+- no balloon, letters chained to a drawing into one "drawn line": dark letters in a light outline touching a lit band
+  of the art (blobs darker and lighter than the ground apart), light letters on a red disc (a "line" that thick is
+  letters); big letters drawn white in a dark outline on white paper are no small balloons: all go, outline too; nor are
+  patches of a coat between fold lines under a sound word (no letter closed in by their paper): the word goes.
+- the erase report names a piece half left on art (its ink not measured, `same` low) "not_erased" (letters_left).
+- a balloon over the next panel's edge, partly see-through, with a mask that is its text's box: a full stop in a notch
+  of its map and letters' lower halves past the map's edge go (off_map_letters); the art seen through it stays.
+- the erase report: art seen through a balloon, drawn on where the letters were (not in the letters' colour, not on the
+  paper), is no ink left; letters left there are.
+- the erase report on a box-shaped mask that kept lines run through (a 4 px frame line, hatching round outlined letters):
+  erased well, no fault; half left, its letters still count (letters_left), also letters left over paler lines seen
+  through a balloon.
+- the erase report on light letters the erase cleaned: LaMa's redrawn lines (none of them a source pixel) are no ink
+  left, so a light letter over light art the erase cleaned well has no ink_left; a dark art band the erase never
+  touched, left beside the redrawn lines and running on past the piece, is no ink left either; letters still left
+  whole, or half left, are.
+- a roomy balloon holding one "!" or "?" beside a head under one box mask: the mark goes, the head and hat stay;
+  outline_width grows one ring at a time and stops at the first answer, the same answers on random masks.
+- outlined letters off balloons on a coloured or grey ground over speed or focus lines, their outline chained to the
+  lines (box and glyph masks): the letters go with their outline; the lines outside the box stay; no fault.
+- the erase report on a big page with a box-mask sound effect (its letter size = its box's height) takes seconds, not
+  minutes, and is the same as measured with page-wide masks (grown_within, report_cut).
+- a coat patch closed in by one button under a one-letter sound word (쾅, ド, 펑, ガ, TA): no coat px changed away from
+  the box and the word goes whole, the bar lowered only for a reading of marks alone.
+- a caption box no balloon map holds, its mask a box over its outline: letters chained to the outline and to each other go,
+  the outline, a line drawn from it into the box away from the letters, and the art round it stay; the wedge between a tail
+  and the box (outline and art) stays; a tall letter in the narrow end of a small mapped balloon is no wedge.
+- a sound effect in white letters with a thick dark outline, and one on dark art (strokes_in, light_letters): the letters
+  and their outline go, not only their counters; a burst's points and the light halo of dark letters are neither, nor is the
+  paper of a balloon or a caption off the balloon map, nor a panel's light ground.
+- a drawn box that was taken for a balloon, its mask wider than the box: its own line and the art past it stay, letters that hang on the
+  line go, the paper keeps its tone from side to side.
+Run: python tests/test_worker_erase.py (from the repo, with the worker's Python)"""
+import json
+import os
+import sys
+
+import numpy as np
+from PIL import Image, ImageDraw
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import pagekit  # noqa: E402
+from pagekit import Checker  # noqa: E402
+
+os.environ["TRANSAPP_MODELS"] = os.path.join(pagekit.SCRATCH, "no_models")
+from transapp.worker import inpaint as ip  # noqa: E402
+import cv2  # noqa: E402
+from transapp.worker.common import dilate  # noqa: E402
+
+check = Checker()
+lama_masks = []
+
+
+class GreyLama:
+    def __init__(self, *a, **kw):
+        pass
+
+    def __call__(self, img, mask):
+        lama_masks.append(mask.copy())
+        y = img.copy()
+        y[mask] = 128
+        return y
+
+
+ip.Lama = GreyLama
+
+
+def draw_text(p, xy, text, size=22, fill="black", anchor="lm", stroke=0, stroke_fill="black"):
+    """Made-up lettering; -> bool mask of the pixels it changed."""
+    from transapp.worker import fonts
+    before = np.array(p.im).astype(int)
+    p.dr.text(xy, text, font=fonts.font("ja_gothic", size, "en"), fill=fill, anchor=anchor, stroke_width=stroke,
+              stroke_fill=stroke_fill)
+    return np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+
+
+def bbox_of(m):
+    ys, xs = np.nonzero(m)
+    return [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
+
+
+def add_block(p, box, mask, bubble, kind="text", src="ABC"):
+    """A text block whose text mask is `mask` (or its box) and its piece (box: its balloon's, else the block's). -> unit
+    id."""
+    bid = len(p.blocks) + 1
+    m = mask if mask is not None else np.zeros((p.H, p.W), bool)
+    if mask is None:
+        m[box[1]:box[3], box[0]:box[2]] = True
+    p.tlab[m & (p.tlab == 0)] = bid
+    p.blocks.append({"id": bid, "kind": kind, "bbox": box, "score": 0.9, "bubble": bubble, "vertical": False, "src": src})
+    uid = len(p.units) + 1
+    ubox = bbox_of(p.blab == bubble + 1) if bubble is not None else box
+    p.units.append({"id": uid, "blocks": [bid], "bubble": bubble, "kind": kind, "bbox": ubox, "src": src,
+                    "vertical": False, "low": False})
+    return uid
+
+
+def add_map(p, region, paper=True):
+    """A balloon map region (bool) -> balloon index."""
+    i = len(p.bubbles)
+    p.blab[region & (p.blab == 0)] = i + 1
+    p.bubbles.append({"bbox": bbox_of(region), "score": 0.5, **({"paper": True} if paper else {})})
+    return i
+
+
+def run(p, name, trans, options=None):
+    job = pagekit.new_job(name, options or {"src": "en", "dst": "ko", "sfx": False})
+    p.write(job, clean=False)
+    pagekit.write_trans(job, trans)
+    del lama_masks[:]
+    ip.inpaint(job, [])
+    src = np.array(Image.open(os.path.join(job, "src", "001.png")).convert("RGB")).astype(int)
+    clean = np.array(Image.open(os.path.join(job, "clean", "001.png")).convert("RGB")).astype(int)
+    return job, src, clean
+
+
+def dark(im):
+    return im.sum(axis=2) < 300
+
+
+# ---- 1. a caption box (paper map) right above a balloon: the box's clip must not cut the balloon's top line
+p = pagekit.Page(600, 420, "en")
+p.dr.rectangle([150, 40, 450, 90], outline="black", width=3)                 # caption box
+cap = draw_text(p, (170, 65), "LATER THAT DAY")
+p.dr.ellipse([60, 96, 540, 330], outline="black", width=3)                   # balloon just below it
+top = draw_text(p, (220, 124), "TOP LINE")                                    # its first line, near the caption box
+rest = draw_text(p, (190, 170), "AND THE REST") | draw_text(p, (190, 210), "OF THE WORDS")
+box_cap = np.zeros((420, 600), bool)
+box_cap[43:88, 153:448] = True
+yy, xx = np.ogrid[:420, :600]
+ell = ((xx - 300) / 237.0) ** 2 + ((yy - 213) / 115.0) ** 2 <= 1
+bc = add_map(p, box_cap)
+bb = add_map(p, ell & (yy > 126))                                             # the map starts inside the top line
+u1 = add_block(p, [160, 50, 445, 120], dilate(cap, 2), bc)                    # the caption's box reaches the top line
+u2 = add_block(p, bbox_of(top | rest), dilate(top | rest, 2), bb)
+job, src, clean = run(p, "erase_clip", {u1: {"tr": "x"}, u2: {"tr": "x"}})
+check(top.sum() > 200 and dark(clean)[top].sum() <= 3, f"caption box above a balloon: the balloon's top line is erased "
+      f"({int(dark(clean)[top].sum())} of {int(top.sum())} px left)")
+frame = dark(src) & ~dilate(cap | top | rest, 3)
+check((dark(clean)[frame]).mean() > 0.99, "caption box above a balloon: frame and outline stay")
+
+# ---- 2. grainy yellow paper (old print): paper fill, no LaMa; letters gone, outline whole
+rng = np.random.default_rng(7)
+p = pagekit.Page(500, 320, "en")
+arr = np.array(p.im)
+arr[:] = (250, 236, 200)
+grain = rng.random((320, 500)) < 0.004
+arr[grain] = (215, 200, 165)                                                  # light specks of the paper
+p.im.paste(Image.fromarray(arr))
+p.dr.ellipse([60, 40, 440, 280], outline="black", width=3)
+let = draw_text(p, (130, 130), "OLD PAPER WORDS") | draw_text(p, (140, 180), "IN TWO LINES")
+inside = ((xx[:, :500] - 250) / 186.0) ** 2 + ((yy[:320] - 160) / 116.0) ** 2 <= 1
+bi = add_map(p, inside)
+u = add_block(p, bbox_of(let), dilate(let, 1), bi)
+job, src, clean = run(p, "erase_grain", {u: {"tr": "x"}})
+check(not lama_masks, f"grainy paper balloon: paper fill, LaMa not used ({len(lama_masks)} calls)")
+check(dark(clean)[let].sum() <= 3, f"grainy paper balloon: letters gone ({int(dark(clean)[let].sum())} px left)")
+ring = dark(src) & ~inside
+check(ring.sum() > 1000 and dark(clean)[ring].mean() > 0.99, "grainy paper balloon: outline whole")
+
+# ---- 3. a top line chained to the outline by light grain (no hole of the paper): still erased
+p = pagekit.Page(500, 320, "en")
+p.dr.ellipse([60, 40, 440, 280], outline="black", width=3)
+first = draw_text(p, (170, 70), "FIRST LINE")
+more = draw_text(p, (150, 140), "SECOND LINE") | draw_text(p, (150, 190), "THIRD LINE")
+fb = bbox_of(first)
+p.dr.line([(fb[0] + 4, fb[1]), (fb[0] + 4, 40)], fill=(228, 228, 228), width=1)   # a light grey scratch to the outline
+bi = add_map(p, inside)
+u = add_block(p, bbox_of(more), dilate(more, 1), bi)                          # the reader's mask misses the first line
+job, src, clean = run(p, "erase_chain", {u: {"tr": "x"}})
+check(first.sum() > 150 and dark(clean)[first].sum() <= 3, f"top line chained to the outline: erased "
+      f"({int(dark(clean)[first].sum())} of {int(first.sum())} px left)")
+check(dark(clean)[dark(src) & ~inside].mean() > 0.99, "top line chained to the outline: outline whole")
+
+# ---- 3b. the balloon map stops short of the outline; a line's first letter touches the outline: it goes, outline stays
+p = pagekit.Page(500, 320, "en")
+p.dr.ellipse([60, 40, 440, 280], outline="black", width=3)
+edge_l = draw_text(p, (64, 160), "WAVES AT THE EDGE")                        # its "W" drawn against the outline
+mid = draw_text(p, (150, 120), "AND A LINE ABOVE")
+bi = add_map(p, inside & (xx[:320, :500] > 110))                              # the map misses the balloon's left end
+u = add_block(p, bbox_of(edge_l | mid), dilate(edge_l | mid, 1), bi)
+job, src, clean = run(p, "erase_edge", {u: {"tr": "x"}})
+check(dark(clean)[edge_l].sum() <= 0.03 * edge_l.sum(), f"letters at the balloon's edge, off its map: erased "
+      f"({int(dark(clean)[edge_l].sum())} of {int(edge_l.sum())} px left)")
+oline = dark(src) & ~inside & ~dilate(edge_l, 2)
+check(oline.sum() > 1000 and dark(clean)[oline].mean() > 0.99, "letters at the balloon's edge: the outline stays")
+
+# ---- 3c. joined_letters: letters left after a paper fill, one joined to the outline at a point: they go, the line not
+p = pagekit.Page(260, 120, "en")
+p.dr.line([(40, 0), (40, 119)], fill="black", width=3)                        # the outline, through the window's edge
+wl = draw_text(p, (42, 60), "WIRE", size=26)                                  # its first letter touching the line
+src3 = np.array(p.im)
+lt = dilate(wl, 1) & (xx[:120, :260] >= 42)                                    # the reader's mask stops at the line
+jl = ip.joined_letters(src3, lt, np.ones((120, 260), bool), ip.letter_size(src3, lt), (255, 255, 255))
+got = jl[0] if jl is not None else np.zeros((120, 260), bool)
+lline = dark(src3.astype(int)) & (xx[:120, :260] <= 42) & ~dilate(wl & (xx[:120, :260] > 42), 3)
+check(jl is not None and got[wl & (xx[:120, :260] > 43)].mean() > 0.97 and not got[lline].any(),
+      f"joined_letters: the letters, not the outline ({int(got[wl].sum())} of {int(wl.sum())} letter px, "
+      f"{int(got[lline].sum())} line px)")
+
+# ---- 3d. still_ink: ink under the mask that touches the map's edge: a letter goes whole, an outline or a frame's strip stays
+page = np.full((120, 200, 3), (250, 248, 240), np.uint8)
+inb = np.zeros((120, 200), bool)
+inb[20:100, 20:180] = True
+ink = (30, 25, 20)
+page[20:46, 40:60] = (200, 40, 30)                                            # an initial the map's edge cuts
+page[82:100, 100:102] = page[82:84, 100:122] = ink                             # a letter standing on the edge
+page[20:60, 177:180] = ink                                                    # an outline along the edge ...
+for k in range(40):
+    page[60 + k, 177 - k // 2:180 - k // 2] = ink                             # ... that swings inwards
+page[60:74, 160:174] = ink
+page[66:69, 174:178] = ink                                                    # ... with a letter chained to it
+got = ip.still_ink(page, inb, inb, (250, 248, 240))
+check(got[20:46, 40:60].all() and got[82:100, 100:102].all(),
+      f"letters at the map's edge go whole ({int((~got[20:46, 40:60]).sum())} and {int((~got[82:100, 100:102]).sum())} px left)")
+check(got[60:74, 160:174].all() and not got[22:56, 178:180].any(),
+      f"... a letter chained to an outline goes, the outline stays ({int(got[22:56, 178:180].sum())} px of it taken)")
+page = np.full((120, 200, 3), (250, 248, 240), np.uint8)
+frame = np.zeros((120, 200), bool)
+frame[20:100, 20:23] = True                                                   # a sign's frame, kept ...
+page[frame] = ink
+page[20:100, 23:32] = (120, 118, 115)                                         # ... and a strip of hatching along it
+page[23:43, 60:75] = ink
+got = ip.still_ink(page, inb, inb, (250, 248, 240), frame)
+check(not got[:, :36].any() and got[23:43, 60:75].all(),
+      f"a strip along a kept frame stays, letters go ({int(got[:, :36].sum())} px of the strip taken)")
+
+# ---- 3e. edge_letters on a mask wider than its balloon: the colour beyond is not the paper
+cream, beyond = (253, 246, 217), (252, 240, 134)
+page = np.full((120, 200, 3), beyond, np.uint8)
+page[30:90, 30:170] = cream
+page[50:54, 60:66] = (254, 251, 226)                                          # grain of the clean paper
+own = np.zeros((120, 200), bool)
+own[20:100, 20:180] = True
+none = np.zeros((120, 200), bool)
+src4 = page.copy()
+for x in range(50, 150, 14):
+    src4[60:72, x:x + 3] = src4[60:63, x:x + 9] = (20, 20, 20)
+out = page.copy()
+ip.edge_letters(out, own.astype(np.int32), [{"id": 1}], {1}, own, src4, none, cream)
+check((out == page).all(), f"clean paper stays clean under a mask wider than its balloon ({int((out != page).any(axis=2).sum())} px painted)")
+page[22:30, :] = (246, 228, 120)                                              # a caption's ground right above the letters
+page[30:42, 50:53] = page[30:33, 50:59] = page[30:42, 100:103] = page[30:33, 100:109] = (20, 20, 20)
+letters = np.zeros((120, 200), bool)
+letters[30:44, 46:114] = True
+out = page.copy()
+near = np.full((120, 200), False)
+near[30:100, 20:180] = True
+page[30:46, 40:46] = page[30:46, 115:121] = page[45:48, 40:121] = beyond
+out = page.copy()
+ip.edge_letters(out, letters.astype(np.int32), [{"id": 1}], {1}, near, page, none, cream)
+left = int((out[30:44, 46:114].astype(int).sum(axis=2) < 200).sum())
+check(left == 0 and (out[22:29] == page[22:29]).all(), f"letters touching the ground beyond go ({left} px left), it stays")
+
+# ---- 4. a burst on dark art that the balloon map missed: letters go, outline and white inside stay, no LaMa there
+p = pagekit.Page(520, 360, "en")
+arr = np.array(p.im)
+arr[:, :] = (40, 40, 40)
+arr[::6, :] = (200, 200, 200)                                                 # striped dark art
+p.im.paste(Image.fromarray(arr))
+pts = []
+for k in range(24):
+    a = 2 * np.pi * k / 24
+    r = 150 if k % 2 == 0 else 105
+    pts.append((260 + r * np.cos(a), 180 + 0.7 * r * np.sin(a)))
+p.dr.polygon(pts, fill="white", outline="black")
+p.dr.line(pts + [pts[0]], fill="black", width=3)
+let = draw_text(p, (260, 165), "WHAM", size=30, anchor="mm") | draw_text(p, (260, 200), "BANG!", size=30, anchor="mm")
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 40, lb[1] - 30, lb[2] + 40, lb[3] + 30], None, None)   # the mask is the whole box
+bm = Image.new("L", (520, 360), 0)
+ImageDraw.Draw(bm).polygon(pts, fill=1)
+burst = np.array(bm) > 0
+job, src, clean = run(p, "erase_burst", {u: {"tr": "x"}})
+check(dark(clean)[let].sum() <= 3, f"burst off the map: letters gone ({int(dark(clean)[let].sum())} px left)")
+outline = dark(src) & dilate(burst, 4) & ~burst
+check(outline.sum() > 300 and (np.abs(clean - src).sum(axis=2)[outline] == 0).mean() > 0.98,
+      f"burst off the map: its outline stays ({int((np.abs(clean - src).sum(axis=2)[outline] > 0).sum())} px changed)")
+white = burst & ~dilate(let, 4) & ~dark(src)
+check((np.abs(clean - src).sum(axis=2)[white] <= 30).mean() > 0.98, "burst off the map: its white inside stays white")
+art = ~dilate(burst, 6)
+check((np.abs(clean - src).sum(axis=2)[art] == 0).all(), "burst off the map: the art around it is untouched")
+
+# ---- 4b. an open burst (no closed paper) whose "!" touches its outline at a point: the "!" goes, the outline stays
+p = pagekit.Page(520, 300, "en")
+let = draw_text(p, (260, 120), "ZAP!", size=40, anchor="mm")
+lb = bbox_of(let)
+excl = let & (xx[:300, :520] >= lb[2] - 12)                                   # the "!" (the last letters' columns)
+eb = bbox_of(excl)
+cx = (eb[0] + eb[2]) // 2
+p.dr.line([(0, lb[3] + 14), (519, lb[3] + 14)], fill="black", width=3)        # the outline, off the page's edges
+p.dr.line([(cx, eb[3] - 1), (cx, lb[3] + 14)], fill="black", width=2)         # a spike up to the "!" (one blob with it)
+u = add_block(p, [lb[0] - 8, lb[1] - 8, lb[2] + 8, lb[3] + 6], None, None)    # the mask is the whole box
+job, src, clean = run(p, "erase_joined", {u: {"tr": "x"}})
+check(dark(clean)[let].sum() <= 0.03 * let.sum(), f"letter joined to an outline: the letters go, the joined one too "
+      f"({int(dark(clean)[let].sum())} of {int(let.sum())} px left)")
+oline = np.zeros((300, 520), bool)
+oline[lb[3] + 12:lb[3] + 17, :] = True
+oline &= dark(src) & ~dilate(let, 4)
+check(oline.sum() > 1000 and dark(clean)[oline].mean() > 0.99, "letter joined to an outline: the outline stays")
+
+# ---- 5. a frame line crossing a caption's box on plain paper stays; the letters go
+p = pagekit.Page(500, 260, "en")
+let = draw_text(p, (110, 120), "CAPTION WORDS")
+p.dr.line([(60, 150), (460, 150)], fill="black", width=3)                     # a frame line through the box's bottom
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 10, lb[1] - 10, lb[2] + 10, 160], None, None)
+job, src, clean = run(p, "erase_frame", {u: {"tr": "x"}})
+line = np.zeros((260, 500), bool)
+line[148:153, 60:461] = True
+line &= dark(src)
+check(dark(clean)[let].sum() <= 3, f"frame line through a caption: letters gone ({int(dark(clean)[let].sum())} px left)")
+check(line.sum() > 800 and dark(clean)[line].mean() > 0.99, f"frame line through a caption: the line stays "
+      f"({int((~dark(clean)[line]).sum())} of {int(line.sum())} px lost)")
+
+# ---- 6. outlined letters (white, thick dark outline) on green art, taken for a paper balloon: the outline goes too
+p = pagekit.Page(400, 240, "en")
+arr = np.array(p.im)
+arr[:] = (110, 170, 90)
+p.im.paste(Image.fromarray(arr))
+let = draw_text(p, (200, 120), "GO GO", size=48, fill="white", anchor="mm", stroke=4, stroke_fill="black")
+body = let & (np.array(p.im).sum(axis=2) > 600)
+bi = add_map(p, dilate(body, 1))
+u = add_block(p, bbox_of(let), dilate(body, 1), bi)                          # the box holds the outline, the mask not
+job, src, clean = run(p, "erase_outlined", {u: {"tr": "x"}})
+blk = (src.sum(axis=2) < 150) & let
+check(blk.sum() > 300 and (clean.sum(axis=2)[blk] < 150).sum() <= 0.02 * blk.sum(),
+      f"outlined letters: the dark outline is erased ({int((clean.sum(axis=2)[blk] < 150).sum())} of {int(blk.sum())} px left)")
+
+# ---- 6aa. MissedText slice 4: an outlined caption's erase band must stop at its letters. A box WIDER than the lettering
+# (the layout model often gives one) used to band the box's whole length, wiping the drawing beside the caption (the
+# page-6 smudge). The drawing here is a separate dark shape to the right of the letters, in the same rows.
+p = pagekit.Page(420, 260, "en")
+arr = np.array(p.im)
+arr[:] = (200, 175, 130)                       # plain art ground: no balloon
+p.im.paste(Image.fromarray(arr))
+let = draw_text(p, (140, 130), "GO GO", size=44, fill="white", anchor="mm", stroke=4, stroke_fill="black")
+body = let & (np.array(p.im).sum(axis=2) > 600)
+dr = ImageDraw.Draw(p.im)
+art = np.zeros((p.H, p.W), bool)               # a drawn shape beside the caption, clear of its letters
+dr.rectangle([300, 100, 400, 170], outline=(20, 20, 20), width=5)
+art[100:171, 300:401] = (np.array(p.im).sum(axis=2)[100:171, 300:401] < 250)
+u = add_block(p, [80, 90, 420, 180], dilate(body, 1), None)     # the model's box: much wider than the letters
+# (the mask is the letters' FILL, as the layout model gives it — the outline being needed for the outlined path)
+job, src, clean = run(p, "erase_band_wide", {u: {"tr": "x"}})
+left = int((clean.sum(axis=2)[art] < 250).sum())
+check(art.sum() > 500 and left >= 0.9 * int(art.sum()),
+      f"a box wider than an outlined caption does not wipe the drawing beside it ({left} of {int(art.sum())} px of the "
+      f"drawing left)")
+# the caption's own letters ARE erased: the paper fill leaves the ground's own colour where their white fill was
+left_white = int((clean.sum(axis=2)[body] > 600).sum())
+check(left_white <= 0.02 * int(body.sum()),
+      f"and the caption's own letters are still erased, as before ({left_white} of {int(body.sum())} px of their white "
+      f"fill left)")
+
+# ---- 6b. the same letters on art with no balloon: their dark outline is no "paper" (no black fill over them)
+p = pagekit.Page(400, 240, "en")
+arr = np.array(p.im)
+arr[:] = (200, 170, 120)
+p.im.paste(Image.fromarray(arr))
+let = draw_text(p, (200, 120), "GO GO", size=48, fill="white", anchor="mm", stroke=4, stroke_fill="black")
+body = let & (np.array(p.im).sum(axis=2) > 600)
+u = add_block(p, bbox_of(let), dilate(body, 1), None)
+job, src, clean = run(p, "erase_outlined_art", {u: {"tr": "x"}})
+check((clean.sum(axis=2)[let] < 150).sum() <= 0.02 * let.sum(),
+      f"outlined letters on art: no dark blob left ({int((clean.sum(axis=2)[let] < 150).sum())} of {int(let.sum())} px dark)")
+
+# ---- 7. a kept piece beside an erased one is never touched; 8. the erase report names ink left
+p = pagekit.Page(600, 300, "en")
+p.dr.ellipse([30, 40, 290, 260], outline="black", width=3)
+p.dr.ellipse([310, 40, 570, 260], outline="black", width=3)
+gone = draw_text(p, (80, 150), "ERASE ME")
+keep = draw_text(p, (360, 150), "KEEP ME")
+inA = ((xx[:300, :600] - 160) / 128.0) ** 2 + ((yy[:300] - 150) / 108.0) ** 2 <= 1
+inB = ((xx[:300, :600] - 440) / 128.0) ** 2 + ((yy[:300] - 150) / 108.0) ** 2 <= 1
+ba, bb2 = add_map(p, inA, paper=False), add_map(p, inB, paper=False)
+uA = add_block(p, bbox_of(gone), dilate(gone, 1), ba)
+uB = add_block(p, bbox_of(keep), dilate(keep, 1), bb2)
+job, src, clean = run(p, "erase_kept", {uA: {"tr": "x"}, uB: {"tr": "x", "keep": True}})
+check(dark(clean)[gone].sum() <= 3, "kept beside erased: the erased piece is gone")
+zone = dilate(keep, 6)
+check((np.abs(clean - src).sum(axis=2)[zone] == 0).all(), "kept beside erased: the kept piece is untouched")
+rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"]
+check(str(uA) in rep and rep[str(uA)]["ink"] == 0 and "fault" not in rep[str(uA)] and str(uB) not in rep,
+      f"erase report: the erased piece is clean, the kept one not listed ({rep})")
+# the same page with the letters left (a clean picture = the source): the report names the fault
+lay = json.load(open(os.path.join(job, "layout", "001.json")))
+r2 = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko"}, src.astype(np.uint8), src.astype(np.uint8))["units"]
+check(r2[str(uA)].get("fault") == "ink_left" and r2[str(uA)]["ink"] >= ip.INK_FAULT,
+      f"erase report: letters left are named ink_left ({r2[str(uA)]})")
+
+# ---- 9. a caption on plain paper with no balloon, its mask grown past the box: a face drawn just above it (its outline
+# touching the mask) and a big red number beside it stay; only the letters go
+p = pagekit.Page(600, 320, "en")
+let = draw_text(p, (60, 220), "PAY NOW", size=22)
+lb = bbox_of(let)
+p.dr.ellipse([lb[0] + 10, lb[1] - 150, lb[0] + 130, lb[1] - 4], outline="black", width=3)        # a face
+for ex in (lb[0] + 45, lb[0] + 95):
+    p.dr.ellipse([ex - 6, lb[1] - 100, ex + 6, lb[1] - 86], fill="black")                    # its eyes
+p.dr.arc([lb[0] + 50, lb[1] - 70, lb[0] + 90, lb[1] - 40], 20, 160, fill="black", width=3)    # its mouth
+num = draw_text(p, (lb[2] + 6, 220), "738", size=44, fill=(210, 20, 20))                    # a price beside it
+u = add_block(p, [lb[0] - 2, lb[1] - 2, lb[2] + 2, lb[3] + 2], dilate(let, 6), None)
+job, src, clean = run(p, "erase_face", {u: {"tr": "x"}})
+changed = np.abs(clean - src).sum(axis=2) > 30
+face = dark(src) & ~dilate(let, 8) & (yy[:320, :600] < lb[1] - 10)
+check(dark(clean)[let].sum() <= 0.03 * let.sum(), f"caption beside a face: letters gone ({int(dark(clean)[let].sum())} px left)")
+check(face.sum() > 500 and not changed[face].any(), f"caption beside a face: the face is untouched "
+      f"({int(changed[face].sum())} of {int(face.sum())} px changed)")
+check(num.sum() > 300 and changed[num].mean() < 0.03, f"caption beside a number: the number stays "
+      f"({int(changed[num].sum())} of {int(num.sum())} px changed)")
+
+# ---- 10. white letters in a black outline, no balloon, their outline joined to a frame line, the mask the whole box
+# (a found piece): erased, outline too; the line away from the letters stays
+p = pagekit.Page(560, 260, "en")
+p.dr.line([(0, 150), (559, 150)], fill="black", width=3)
+let = draw_text(p, (280, 128), "DING DONG", size=48, fill="white", anchor="mm", stroke=4, stroke_fill="black")
+lb = bbox_of(let)
+u = add_block(p, [lb[0], lb[1], lb[2], lb[3]], None, None)
+job, src, clean = run(p, "erase_outl_line", {u: {"tr": "x"}})
+blk = dark(src) & let
+check(blk.sum() > 500 and dark(clean)[blk].sum() <= 0.03 * blk.sum(), f"outlined letters joined to a line: the outline "
+      f"is erased ({int(dark(clean)[blk].sum())} of {int(blk.sum())} px left)")
+far = dark(src) & ~dilate(let, 8) & (np.abs(yy[:260, :560] - 150) <= 2)
+check(far.sum() > 300 and dark(clean)[far].mean() > 0.99, "outlined letters joined to a line: the line stays")
+r3 = ip.erase_report(job, "001", json.load(open(os.path.join(job, "layout", "001.json"))), {"src": "en", "dst": "ko"},
+                     src.astype(np.uint8), src.astype(np.uint8))["units"][str(u)]
+check(r3.get("fault") in ("not_erased", "ink_left") and r3.get("same", 0) >= ip.SAME_FAULT,
+      f"erase report: a piece left as it was is a fault ({r3})")
+
+# ---- 11. dark letters on a coloured band (a sash) over a body of another colour, no balloon: erased (LaMa), not
+# kept as a "line" crossing the box
+p = pagekit.Page(420, 260, "en")
+arr = np.array(p.im)
+arr[:] = (100, 170, 200)
+arr[100:160, :] = (250, 230, 120)
+p.im.paste(Image.fromarray(arr))
+let = draw_text(p, (210, 130), "HELP SAVE", size=28, fill=(170, 20, 20), anchor="mm")
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 4, lb[1] - 4, lb[2] + 4, lb[3] + 4], dilate(let, 2), None)
+job, src, clean = run(p, "erase_sash", {u: {"tr": "x"}})
+gone = (np.abs(clean - src).sum(axis=2) > 60)[let].mean()
+check(gone > 0.95, f"letters on a band of colour: erased ({gone:.2f} of the letter px changed)")
+rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+check(rep.get("same", 1) < ip.SAME_FAULT and rep.get("fault") != "not_erased", f"erase report: an erased piece on art "
+      f"is no fault ({rep})")
+
+# ---- 12. dark letters with a white halo running from white paper onto screentone, no balloon: the part on the tone is
+# LaMa's (a paper fill there leaves the halo as a white blot), the part on paper is filled
+p = pagekit.Page(600, 200, "en")
+arr = np.array(p.im)
+tone = np.zeros((200, 600), bool)
+tone[:, 300:] = ((np.arange(200)[:, None] % 3) < 2) & ((np.arange(600)[None, 300:] % 3) < 2)   # 2x2 dots every 3 px
+arr[tone] = (60, 60, 60)
+p.im.paste(Image.fromarray(arr))
+let = draw_text(p, (80, 100), "WORDS ON TONE", size=40, stroke=4, stroke_fill="white")
+body = let & dark(np.array(p.im).astype(int))
+u = add_block(p, bbox_of(let), dilate(body, 2), None)
+job, src, clean = run(p, "erase_tone", {u: {"tr": "x"}})
+on_tone = body & (xx[:200, :600] >= 310)
+check(on_tone.sum() > 200 and dark(clean)[on_tone].mean() < 0.05, f"letters running onto screentone: erased there "
+      f"({int(dark(clean)[on_tone].sum())} of {int(on_tone.sum())} px left)")
+white_blot = on_tone & (clean.sum(axis=2) >= 750)
+check(white_blot.sum() <= 0.1 * on_tone.sum(), f"letters running onto screentone: no flat white blot on the tone "
+      f"({int(white_blot.sum())} of {int(on_tone.sum())} px pure white)")
+
+# ---- 13. an unsure sound effect kept by the erase (no translation yet) that the translation then letters: named by
+# unerased, so the page is erased again before it is lettered
+p = pagekit.Page(600, 300, "en")
+p.dr.ellipse([30, 40, 290, 260], outline="black", width=3)
+said = draw_text(p, (80, 150), "HELLO")
+bang = draw_text(p, (380, 150), "BANG", size=40)
+inA = ((xx[:300, :600] - 160) / 128.0) ** 2 + ((yy[:300] - 150) / 108.0) ** 2 <= 1
+uA = add_block(p, bbox_of(said), dilate(said, 1), add_map(p, inA, paper=False))
+uS = add_block(p, bbox_of(bang), dilate(bang, 1), None, kind="sfx", src="BANG")
+p.units[-1]["low"] = True
+job, src, clean = run(p, "erase_unsure", {uA: {"tr": "x"}}, {"src": "en", "dst": "ko", "sfx": True})
+check(ip.unerased(job, "001") == [], f"unsure sound effect not translated yet: nothing to erase again ({ip.unerased(job, '001')})")
+pagekit.write_trans(job, {uA: {"tr": "x"}, uS: {"tr": "탕", "keep": False}})
+check(ip.unerased(job, "001") == [uS], f"unsure sound effect lettered after the erase kept it: named "
+      f"({ip.unerased(job, '001')})")
+pagekit.write_trans(job, {uA: {"tr": "x"}, uS: {"tr": "탕", "keep": True}})
+check(ip.unerased(job, "001") == [], "unsure sound effect kept: nothing to erase again")
+# a lettered piece none of whose blocks is in the layout (no box to erase): never named, or the page would be erased
+# again at every edit
+lp = os.path.join(job, "layout", "001.json")
+with open(lp, encoding="utf-8") as fh:
+    lay_ = json.load(fh)
+lay_["units"].append({"id": 99, "blocks": [999], "kind": "text", "bubble": None, "bbox": [10, 10, 60, 40], "src": "HI"})
+with open(lp, "w", encoding="utf-8") as fh:
+    json.dump(lay_, fh)
+pagekit.write_trans(job, {uA: {"tr": "x"}, uS: {"tr": "탕", "keep": True}, 99: {"tr": "안녕", "keep": False}})
+check(ip.unerased(job, "001") == [], f"a piece without known blocks: nothing to erase again ({ip.unerased(job, '001')})")
+
+# ---- 14. a sound effect drawn over art (yellow ground, a face with a hat under it), its mask the whole box: LaMa gets
+# the letters' strokes, the face and the hat inside the box stay
+p = pagekit.Page(520, 320, "en")
+arr = np.array(p.im)
+arr[:] = (240, 220, 80)
+p.im.paste(Image.fromarray(arr))
+p.dr.ellipse([200, 150, 300, 290], fill=(235, 190, 160), outline="black", width=3)            # a face
+p.dr.polygon([(190, 165), (310, 165), (285, 120), (215, 120)], fill=(200, 190, 170), outline="black")   # its hat
+p.dr.line([(190, 165), (310, 165)], fill="black", width=3)
+for ex in (232, 268):
+    p.dr.ellipse([ex - 5, 200, ex + 5, 210], fill="black")
+let = draw_text(p, (260, 70), "KLONK", size=64, fill=(30, 40, 30), anchor="mm")
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 30, lb[1] - 20, lb[2] + 30, 230], None, None, kind="sfx", src="KLONK")
+job, src, clean = run(p, "erase_sfx_art", {u: {"tr": "x"}}, {"src": "en", "dst": "ko", "sfx": True})
+changed = np.abs(clean - src).sum(axis=2) > 30
+art = (yy[:320, :520] >= 118) & ~dilate(let, 6)
+check(dark(clean)[let].sum() <= 0.03 * let.sum(), f"sound effect over art: letters gone "
+      f"({int(dark(clean)[let].sum())} of {int(let.sum())} px left)")
+check(changed[art].mean() < 0.01, f"sound effect over art: the face and the hat in its box stay "
+      f"({int(changed[art].sum())} of {int(art.sum())} px changed)")
+
+# ---- 15. a piece off the balloon map whose mask is its whole box, the box spanning a small balloon and the drawing
+# beside it (a head with a light hat): only the balloon's inside is erased (its letters, also a first line drawn into
+# the outline), the head, the hat and the outline stay
+p = pagekit.Page(520, 300, "en")
+arr = np.array(p.im)
+arr[:] = (240, 190, 170)
+p.im.paste(Image.fromarray(arr))
+p.dr.ellipse([40, 60, 260, 200], fill="white", outline="black", width=3)                     # the balloon
+let = draw_text(p, (90, 120), "WAIT, IS", size=22) | draw_text(p, (80, 155), "THAT SO", size=22)
+p.dr.ellipse([270, 150, 350, 260], fill=(235, 190, 160), outline="black", width=3)           # a head
+p.dr.polygon([(255, 165), (365, 165), (340, 120), (280, 120)], fill=(245, 240, 225), outline="black")   # its hat
+p.dr.line([(255, 165), (365, 165)], fill="black", width=3)
+u = add_block(p, [70, 95, 360, 200], None, None)
+job, src, clean = run(p, "erase_box_balloon", {u: {"tr": "x"}})
+changed = np.abs(clean - src).sum(axis=2) > 30
+inside = ((xx[:300, :520] - 150) / 107.0) ** 2 + ((yy[:300] - 130) / 67.0) ** 2 <= 1
+check(dark(clean)[let].sum() <= 0.03 * let.sum(), f"box over a balloon and a head: the letters go "
+      f"({int(dark(clean)[let].sum())} of {int(let.sum())} px left)")
+art = ~dilate(inside, 4) & (yy[:300, :520] >= 95) & (yy[:300, :520] < 200) & (xx[:300, :520] < 360)
+check(art.sum() > 5000 and changed[art].mean() < 0.01, f"box over a balloon and a head: the drawing beside the balloon "
+      f"stays ({int(changed[art].sum())} of {int(art.sum())} px changed)")
+oline = dark(src) & dilate(inside, 4) & ~inside & ~dilate(let, 2)
+check(oline.sum() > 300 and dark(clean)[oline].mean() > 0.98, "box over a balloon and a head: the outline stays")
+
+# ---- 16. a balloon whose map stops short of its left end, with art against its outline there: the first letters of a
+# line, beside the map and off it, go (the reader's mask holds them); the outline and the art stay
+p = pagekit.Page(500, 320, "en")
+p.dr.ellipse([-80, 100, 75, 260], fill=(120, 60, 30))                                          # hair against the balloon
+p.dr.ellipse([60, 40, 440, 280], fill="white", outline="black", width=3)
+first = draw_text(p, (72, 150), "WE")                                                  # two letters left of the map
+rest = draw_text(p, (112, 150), "LL THEN") | draw_text(p, (110, 190), "PLANS AHEAD")
+inside = ((xx[:320, :500] - 250) / 186.0) ** 2 + ((yy[:320] - 160) / 116.0) ** 2 <= 1
+bi = add_map(p, inside & (xx[:320, :500] > 108))
+u = add_block(p, bbox_of(first | rest), dilate(first | rest, 1), bi)
+job, src, clean = run(p, "erase_short_map", {u: {"tr": "x"}})
+check(first.sum() > 80 and dark(clean)[first].sum() <= 0.05 * first.sum(), f"letters beside a balloon map that stops "
+      f"short: erased ({int(dark(clean)[first].sum())} of {int(first.sum())} px left)")
+oline = dark(src) & ~inside & ~dilate(first, 2)
+check(oline.sum() > 1000 and dark(clean)[oline].mean() > 0.99, "letters beside a short balloon map: outline and art stay")
+
+
+# ---- 17 … 19. a line written on a small plain box inside the art (a sign, a name tag, a chat bubble on a drawn phone):
+# only the letters go, in the box's own colour; the box, its frame and the art around it stay, and LaMa (which greys what
+# it is given here) is never asked. Each with a mask that is the whole box (no letter shapes) and with a mask of letter
+# shapes.
+def box_checks(name, res, uids, let, ground, colour, frame, art, lama=False):
+    """Check a box on an erased page (`res` = run(...)): `let` its letters, `ground` its plain ground away from them,
+    `colour` that ground's colour, `frame` its frame (or None), `art` what lies around it."""
+    job, src, clean = res
+    changed = np.abs(clean - src).sum(axis=2) > 36
+    gone = (np.abs(clean - np.asarray(colour)).sum(axis=2) <= 60)[let].mean()
+    check(let.sum() > 150 and gone > 0.97, f"{name}: the letters go, in the box's colour ({gone:.3f} of {int(let.sum())} px)")
+    check(ground.sum() > 500 and changed[ground].mean() < 0.02, f"{name}: the box's ground stays "
+          f"({int(changed[ground].sum())} of {int(ground.sum())} px changed)")
+    if frame is not None:
+        check(frame.sum() > 100 and changed[frame].mean() < 0.02, f"{name}: its frame stays "
+              f"({int(changed[frame].sum())} of {int(frame.sum())} px changed)")
+    check(changed[art].mean() < 0.002, f"{name}: the art around it is untouched ({int(changed[art].sum())} px changed)")
+    if not lama:
+        check(not lama_masks, f"{name}: LaMa is not asked ({len(lama_masks)} calls, {sum(int(m.sum()) for m in lama_masks)} px)")
+    rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"]
+    check(all("fault" not in rep[str(u)] for u in uids), f"{name}: the erase report names no fault ({rep})")
+
+
+def textured(p, base, seed):
+    """A striped, grainy ground over the whole page (drawn art: nothing an exact paper fill may be used on)."""
+    rng = np.random.default_rng(seed)
+    arr = np.zeros((p.H, p.W, 3), int) + np.asarray(base)
+    arr[::5] -= 20
+    arr += rng.integers(-10, 11, arr.shape)
+    p.im.paste(Image.fromarray(arr.clip(0, 255).astype(np.uint8)))
+
+
+# ---- 17. a green sign with a darker frame and dark letters on a textured wall, cut by the page's edge with its last
+# letter; the text box is wider than the sign (it holds the wall around it)
+for kind in ("box", "letters"):
+    p = pagekit.Page(420, 300, "en")
+    textured(p, (180, 150, 120), 17)
+    p.dr.rectangle([250, 60, 440, 130], fill=(150, 220, 110), outline=(60, 130, 50), width=4)
+    let = draw_text(p, (300, 95), "DEPOT 12", size=30, fill=(40, 110, 40))
+    inside = np.zeros((300, 420), bool)
+    inside[64:127, 254:] = True
+    frame = np.zeros((300, 420), bool)
+    frame[60:131, 250:] = True
+    frame &= ~inside
+    art = np.ones((300, 420), bool)
+    art[56:135, 246:] = False
+    u = add_block(p, [240, 50, 420, 140], None if kind == "box" else dilate(let, 2), None)
+    check(let[:, -1].any(), "sign cut by the page's edge: its last letter is cut too (the made-up page)")
+    box_checks(f"sign on a wall, mask = {kind}", run(p, "erase_sign", {u: {"tr": "x"}}), [u], let,
+               inside & ~dilate(let, 4), (150, 220, 110), frame, art)
+
+# ---- 18. a light name tag with a thin dark frame on dark cloth, its digits written by hand: (a) the reader made it a
+# paper box and the text mask covers that whole box; (b) the box's map holds the frame and a rim of cloth round the
+# tag, the mask is the tag itself; (c) the paper box of (a) with a mask of letter shapes; (d, e) no paper box at all
+# (off the map)
+for kind in ("paper box, mask = box", "paper box with a rim of cloth, mask = box", "paper box, mask = letters",
+             "off the map, mask = box", "off the map, mask = letters"):
+    p = pagekit.Page(460, 300, "en")
+    arr = np.zeros((300, 460, 3), np.uint8) + np.array((30, 32, 50), np.uint8)
+    arr[:, 300:] = (36, 38, 58)                                                # a fold of the cloth
+    p.im.paste(Image.fromarray(arr))
+    quad = [(100, 80), (360, 90), (356, 196), (104, 186)]                       # sewn on a little askew
+    p.dr.polygon(quad, fill=(200, 198, 190))
+    p.dr.line(quad + [quad[0]], fill=(20, 22, 38), width=2)
+    let = draw_text(p, (128, 138), "40-917", size=56, fill=(25, 25, 40))
+    tm_ = Image.new("L", (460, 300), 0)
+    ImageDraw.Draw(tm_).polygon(quad, fill=1)
+    tag = np.array(tm_) > 0
+    paper_px = np.abs(np.array(p.im).astype(int) - (200, 198, 190)).sum(axis=2) < 30
+    frame = dilate(tag, 2) & ~paper_px & ~dilate(let, 3)
+    art = ~dilate(tag, 4)
+    tb = bbox_of(tag)
+    m = np.zeros((300, 460), bool)
+    m[tb[1] - 2:tb[3] + 2, tb[0] - 2:tb[2] + 2] = True                         # (a mask larger than its text box)
+    if "rim" in kind:
+        bi = add_map(p, dilate(tag, 6))
+        u = add_block(p, [tb[0] + 4, tb[1] + 6, tb[2] - 4, tb[3] - 6], tag & ~dilate(~tag, 1), bi)
+    elif kind.startswith("paper box"):
+        bi = add_map(p, tag & ~dilate(~tag, 2))
+        u = add_block(p, [tb[0] + 4, tb[1] + 6, tb[2] - 4, tb[3] - 6], dilate(let, 2) if kind.endswith("letters") else m, bi)
+    else:
+        u = add_block(p, [tb[0] - 6, tb[1] - 6, tb[2] + 6, tb[3] + 6], dilate(let, 2) if kind.endswith("letters") else None,
+                      None)
+    box_checks(f"name tag on dark cloth, {kind}", run(p, "erase_tag", {u: {"tr": "x"}}), [u], let,
+               tag & paper_px & ~dilate(let, 4), (200, 198, 190), frame, art)
+
+
+# ---- 19. chat bubbles on a drawn phone's flat screen, tilted 13 degrees: two yellow ones read as one piece and a white
+# one whose piece also holds a header line on the screen itself; the text boxes hold more of the screen than of the
+# bubbles. The header line (on the screen, beside its bubble) goes too: its letters alone, the bubble is none of them
+def tilted(size, draw, angle=13):
+    """What `draw(ImageDraw)` paints on a transparent layer, turned by `angle` -> RGBA image."""
+    layer = Image.new("RGBA", size, (0, 0, 0, 0))
+    draw(ImageDraw.Draw(layer))
+    return layer.rotate(-angle, resample=Image.BICUBIC, center=(size[0] // 2, size[1] // 2))
+
+
+def chat_page(kind):
+    from transapp.worker import fonts
+    p = pagekit.Page(480, 420, "en")
+    arr = np.zeros((420, 480, 3), np.uint8) + np.array((150, 186, 208), np.uint8)
+    p.im.paste(Image.fromarray(arr))
+    f = fonts.font("ja_gothic", 17, "en")
+    bubbles = [((250, 235, 60), [200, 210, 360, 240], "what was that?"), ((250, 235, 60), [190, 246, 350, 276], "call me back"),
+               ((253, 253, 253), [110, 110, 290, 140], "see you at nine")]
+    head = (120, 84, "Mira K.")                                                   # a header line on the screen
+    lets, quads, boxes_ = [], [], []
+    for col, bb, text in bubbles:
+        boxes_.append(np.array(tilted((480, 420), lambda d: d.rounded_rectangle(bb, radius=4, fill=col + (255,))))[..., 3] > 127)
+        quads.append(np.array(tilted((480, 420), lambda d: d.rectangle([bb[0] + 6, bb[1] + 3, bb[2] - 6, bb[3] - 3],
+                                                                         fill=(0, 0, 0, 255))))[..., 3] > 127)
+        lay_ = tilted((480, 420), lambda d: d.rounded_rectangle(bb, radius=4, fill=col + (255,)))
+        p.im.paste(lay_, (0, 0), lay_)
+        txt = tilted((480, 420), lambda d: d.text((bb[0] + 12, (bb[1] + bb[3]) // 2), text, font=f, fill=(40, 40, 40, 255),
+                                                  anchor="lm"))
+        p.im.paste(txt, (0, 0), txt)
+        lets.append(np.array(txt)[..., 3] > 60)
+    txt = tilted((480, 420), lambda d: d.text(head[:2], head[2], font=f, fill=(50, 70, 90, 255), anchor="lm"))
+    p.im.paste(txt, (0, 0), txt)
+    hlet = np.array(txt)[..., 3] > 60
+    hquad = np.array(tilted((480, 420), lambda d: d.rectangle([head[0] - 3, head[1] - 12, head[0] + 70, head[1] + 12],
+                                                              fill=(0, 0, 0, 255))))[..., 3] > 127
+    if kind == "box":
+        m1, m2 = quads[0] | quads[1], quads[2] | hquad
+    else:
+        m1, m2 = dilate(lets[0] | lets[1], 2), dilate(lets[2] | hlet, 2)
+    u1 = add_block(p, bbox_of(quads[0] | quads[1]), m1, None)
+    u2 = add_block(p, bbox_of(quads[2] | hquad), m2, None)
+    return p, (u1, u2), lets, boxes_, hlet
+
+
+for kind in ("box", "letters"):
+    p, uids, lets, bxs, hlet = chat_page(kind)
+    res = run(p, "erase_chat", {u: {"tr": "x"} for u in uids})
+    art = ~dilate(bxs[0] | bxs[1] | bxs[2] | hlet, 6)
+    for j, (nm, colour) in enumerate((("yellow chat bubble 1", (250, 235, 60)), ("yellow chat bubble 2", (250, 235, 60)),
+                                      ("white chat bubble", (253, 253, 253)))):
+        ground = bxs[j] & ~dilate(~bxs[j], 2) & ~dilate(lets[j], 4)
+        box_checks(f"{nm} tilted on a screen, mask = {kind}", res, list(uids), lets[j], ground, colour, None, art, lama=True)
+    hink = hlet & (np.abs(res[1] - (150, 186, 208)).sum(axis=2) > 90)
+    left = (np.abs(res[2] - res[1]).sum(axis=2) <= 24)[hink].mean()
+    check(hink.sum() > 100 and left < 0.05, f"header line beside a chat bubble, mask = {kind}: its letters go "
+          f"({left:.3f} of {int(hink.sum())} px left as they were)")
+
+# ---- 20. light letters printed on flat dark cloth, two lines: the upper one is erased, the lower one kept (a sound word);
+# the erased line's mask is its box and reaches into the tops of the kept letters, which the kept piece's own mask (a
+# band over their lower part) does not hold: the upper letters go in the cloth's colour, the kept letters stay whole.
+# With the mask as large as the box (the fill of complete_glyphs) and larger than it (letters_on_paper)
+for kind, grow in (("mask = its box", 0), ("mask larger than its box", 8)):
+    p = pagekit.Page(420, 300, "en")
+    arr = np.zeros((300, 420, 3), np.uint8) + np.array((55, 57, 70), np.uint8)
+    p.im.paste(Image.fromarray(arr))
+    up = draw_text(p, (140, 110), "HOLD", size=44, fill=(205, 196, 182))
+    low = draw_text(p, (150, 156), "FAST", size=34, fill=(205, 196, 182))
+    ub, lb = bbox_of(up), bbox_of(low)
+    band = np.zeros((300, 420), bool)
+    band[lb[1] + 10:lb[3] + 2, lb[0] - 2:lb[2] + 2] = True
+    uK = add_block(p, [lb[0] - 2, lb[1] - 2, lb[2] + 2, lb[3] + 2], band, None, kind="sfx", src="FAST")
+    eb = [ub[0] - 6, ub[1] - 6, ub[2] + 6, lb[1] + 8 - grow]
+    m = np.zeros((300, 420), bool)
+    m[eb[1] - grow:eb[3] + grow, eb[0] - grow:eb[2] + grow] = True
+    uE = add_block(p, eb, m, None)
+    job, src, clean = run(p, "erase_above_kept", {uE: {"tr": "x"}})
+    gone = (np.abs(clean - (55, 57, 70)).sum(axis=2) <= 60)[up].mean()
+    check(up.sum() > 500 and gone > 0.97, f"line above a kept line on cloth, {kind}: its letters go, in the cloth's colour "
+          f"({gone:.3f})")
+    hurt = (np.abs(clean - src).sum(axis=2) > 0)[low]
+    check(low.sum() > 400 and not hurt.any(), f"line above a kept line on cloth, {kind}: the kept letters stay whole, also "
+          f"above their own mask ({int(hurt.sum())} px changed)")
+    check(not lama_masks, f"line above a kept line on cloth, {kind}: LaMa is not asked ({len(lama_masks)} calls)")
+
+# ---- 21. dark letters in a thin light outline on light grey art (a see-through balloon the map does not hold), a lit
+# band of the art running down through the box, the mask the whole box: the outline of the letters on the band touches
+# it, so those letters, their outline and the band were one blob through two sides of the region, a "drawn line" cut
+# off the mask, and they stayed. Blobs darker and lighter than the ground kept apart, the letters go; the band away
+# from them stays
+p = pagekit.Page(480, 280, "en")
+arr = np.zeros((280, 480, 3), np.uint8) + np.array((191, 194, 192), np.uint8)
+p.im.paste(Image.fromarray(arr))
+p.dr.rectangle([228, 0, 246, 279], fill=(252, 252, 250))
+let = draw_text(p, (240, 100), "FIRST TIME", size=34, anchor="mm", stroke=2, stroke_fill="white") | \
+    draw_text(p, (240, 142), "LOOK HERE.", size=34, anchor="mm", stroke=2, stroke_fill="white")
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 3, lb[1] - 3, lb[2] + 3, lb[3] + 3], None, None)
+job, src, clean = run(p, "erase_halo_band", {u: {"tr": "x"}})
+blk = dark(src) & let
+check(blk.sum() > 800 and dark(clean)[blk].sum() <= 0.03 * blk.sum(), f"outlined letters touching a lit band: the "
+      f"letters go ({int(dark(clean)[blk].sum())} of {int(blk.sum())} px left)")
+band = np.zeros((280, 480), bool)
+band[:, 230:245] = True
+band &= ~dilate(let, 12) & ((yy[:280, :480] < lb[1] - 12) | (yy[:280, :480] > lb[3] + 12))
+check(band.sum() > 2000 and (np.abs(clean - src).sum(axis=2)[band] == 0).all(), "outlined letters touching a lit band: "
+      "the band away from them stays")
+
+# ---- 22. big letters drawn white in a thick dark outline on white paper (no balloon map), the mask the whole box: the
+# letters' white insides, closed by the outline and holding its inner rings, were taken for small balloons and only
+# their insides were erased: the outline stayed round the new letters. A "balloon" whose paper is nowhere wider than
+# its letters are high is a stroke: the box is erased the other ways, outline too
+p = pagekit.Page(560, 260, "en")
+let = draw_text(p, (280, 130), "BOB 88", size=84, fill="white", anchor="mm", stroke=5, stroke_fill="black")
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 2, lb[1] - 2, lb[2] + 2, lb[3] + 2], None, None)
+job, src, clean = run(p, "erase_fill_balloons", {u: {"tr": "x"}})
+blk = dark(src) & let
+check(blk.sum() > 2000 and dark(clean)[blk].sum() <= 0.03 * blk.sum(), f"big outlined letters on paper of their fill: "
+      f"the outline goes too ({int(dark(clean)[blk].sum())} of {int(blk.sum())} px left)")
+
+# ---- 23. light letters on a black panel, two lines, a red disc drawn behind the first line's end and cut by the
+# region's corner (no balloon map), a mask of letter shapes: the letters on the disc were one light blob with it, through
+# two sides of the region, a "drawn line" cut off the mask, and they stayed. A "line" that thick is no drawn line: its
+# part in the mask is erased (LaMa), the rest of the disc stays
+p = pagekit.Page(480, 300, "en")
+arr = np.zeros((300, 480, 3), np.uint8) + np.array((8, 8, 12), np.uint8)
+p.im.paste(Image.fromarray(arr))
+p.dr.ellipse([240, -140, 580, 160], fill=(150, 40, 40))
+let = draw_text(p, (110, 110), "IT GOT EASIER", size=28, fill=(232, 232, 232)) | \
+    draw_text(p, (110, 150), "AND FASTER", size=28, fill=(232, 232, 232))
+lb = bbox_of(let)
+m = dilate(let, 1)
+u = add_block(p, [lb[0] - 2, lb[1] - 2, lb[2] + 2, lb[3] + 2], m, None)
+job, src, clean = run(p, "erase_fat_line", {u: {"tr": "x"}})
+same = (np.abs(clean - src).sum(axis=2) <= 24)[let]
+check(let.sum() > 1500 and same.mean() <= 0.03, f"light letters touching a red disc: all the letters go ({same.mean():.3f} "
+      f"of {int(let.sum())} px left as they were)")
+yy3, xx3 = np.ogrid[:300, :480]
+disc = (((xx3 - 410) / 170.0) ** 2 + ((yy3 - 10) / 150.0) ** 2 <= 0.95) & ~dilate(m, 8)
+check(disc.sum() > 5000 and (np.abs(clean - src).sum(axis=2)[disc] == 0).all(), "light letters touching a red disc: "
+      "the disc away from them stays")
+
+# ---- 24. the erase report on a piece half left on art: the mask is the whole box over a dark drawing (most of it
+# outside the box), the erase redrew the drawing's part and the first line but left the second line as it was. Its ink
+# is not measured (the area is art) and one median of the whole mask counts the redrawn drawing as letters, so `same`
+# stays under SAME_FAULT: the piece was lettered over with no fault. Its letters taken against their local ground
+# (letters_left) are half left: "not_erased". Erased well, the same page has no fault
+p = pagekit.Page(520, 300, "en")
+p.dr.ellipse([300, 40, 620, 330], fill=(60, 62, 66))
+l1 = draw_text(p, (70, 120), "WHAT A DAY", size=30)
+l2 = draw_text(p, (70, 165), "IT WAS", size=30)
+lb = bbox_of(l1 | l2)
+u = add_block(p, [lb[0] - 4, lb[1] - 4, 420, lb[3] + 4], None, None)
+job = pagekit.new_job("erase_report_left", {"src": "en", "dst": "ko", "sfx": False})
+p.write(job, clean=False)
+pagekit.write_trans(job, {u: {"tr": "x"}})
+src = np.array(Image.open(os.path.join(job, "src", "001.png")).convert("RGB"))
+lay = json.load(open(os.path.join(job, "layout", "001.json")))
+redrawn = src.copy()
+art = (src.astype(int).sum(axis=2) < 300) & ~dilate(l1 | l2, 3)
+redrawn[art] = np.clip(src[art].astype(int) + 14, 0, 255).astype(np.uint8)   # LaMa's redraw: near, never the same
+redrawn[dilate(l1, 1)] = 255
+half = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko"}, src, redrawn)["units"][str(u)]
+check(half.get("ink") is None and half.get("same", 0) < ip.SAME_FAULT and half.get("left", 0) >= ip.LEFT_FAULT
+      and half.get("fault") == "not_erased", f"erase report: a piece half left on art is not_erased ({half})")
+redrawn[dilate(l2, 1)] = 255
+well = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko"}, src, redrawn)["units"][str(u)]
+check(well.get("left", 1) < 0.05 and "fault" not in well, f"erase report: the same piece erased well has no fault ({well})")
+
+# ---- 25. a sound word (white letters in a grey edge) drawn across a light coat that darker fold lines cut into small
+# patches, each with notches of the lines in it; the mask the whole box, no balloon map. The patches are closed regions
+# of the box's commonest colour holding "letters" (the notches, taken in by the closing), so they were taken for small
+# balloons: they were filled, the word stayed ("not_erased", then kept as drawn). No patch closes in a letter with its
+# own paper: the word goes
+p = pagekit.Page(420, 300, "en")
+arr = np.zeros((300, 420, 3), np.uint8) + np.array((52, 55, 68), np.uint8)
+p.im.paste(Image.fromarray(arr))
+coat, fold = (150, 175, 220), (88, 108, 160)
+corners = [(112, 84), (308, 88), (304, 224), (116, 221)]
+p.dr.polygon(corners, fill=coat)
+for a, b in list(zip(corners, corners[1:] + corners[:1])) + [((172, 85), (184, 222)), ((250, 87), (240, 223)),
+                                                              ((114, 150), (306, 158))]:
+    p.dr.line([a, b], fill=fold, width=3)
+for a, b in (((140, 85), (146, 106)), ((280, 88), (274, 110)), ((114, 196), (134, 193)), ((305, 200), (285, 197)),
+             ((178, 152), (165, 134)), ((245, 156), (258, 176)), ((210, 222), (214, 202)), ((140, 151), (146, 170)),
+             ((210, 86), (206, 104)), ((175, 120), (158, 117)), ((243, 120), (262, 118)), ((182, 190), (164, 192))):
+    p.dr.line([a, b], fill=fold, width=3)   # notches of the fold lines into each patch
+let = draw_text(p, (210, 150), "TAP", size=50, fill="white", anchor="mm", stroke=3, stroke_fill=(122, 122, 126))
+lb = bbox_of(let)
+box = [lb[0] - 6, lb[1] - 6, lb[2] + 6, lb[3] + 6]
+tm = np.zeros((300, 420), bool)
+tm[box[1]:box[3], box[0]:box[2]] = True
+check(ip.box_balloons(np.array(p.im), box, tm, np.zeros((300, 420), bool)) is None,
+      "sound word across patches of a coat: the patches are no small balloons")
+u = add_block(p, box, None, None)
+job, src, clean = run(p, "erase_coat_patches", {u: {"tr": "x"}})
+fill = let & (src.sum(axis=2) > 700)   # the letters' white (their grey edge is as grey as the LaMa stub's)
+gone = (np.abs(clean - src).sum(axis=2) > 60)[fill].mean()
+rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+check(fill.sum() > 800 and gone > 0.97 and rep.get("fault") != "not_erased", f"sound word across patches of a coat: "
+      f"the word goes ({gone:.3f} of {int(fill.sum())} letter px changed; report {rep})")
+
+# ---- 26. a line the whole-page search found (its mask the reader's quad round the line) on art that is no plain paper
+# (a soft turn from light to a shadow, two drawn lines): big round letters, white in a grey edge, whose bottoms reach past
+# the quad. The strokes past it stayed (LaMa, given the rest of a round letter at the mask's edge, drew a pale oval
+# there); they go now, and the drawn lines away from the letters stay. (The stub fills grey: only the white is measured)
+p = pagekit.Page(420, 260, "en")
+yy, xx = np.mgrid[0:260, 0:420]
+t = np.clip((xx + 0.6 * yy - 120) / 300.0, 0, 1)[..., None]
+p.im.paste(Image.fromarray(((1 - t) * np.array((236, 238, 242)) + t * np.array((70, 78, 104))).astype(np.uint8)))
+ImageDraw.Draw(p.im).line([(10, 250), (150, 190)], fill=(30, 30, 40), width=3)
+ImageDraw.Draw(p.im).line([(300, 10), (410, 70)], fill=(30, 30, 40), width=2)
+let = draw_text(p, (210, 120), "OGO", size=72, fill="white", anchor="mm", stroke=2, stroke_fill=(122, 122, 126))
+lb = bbox_of(let)
+quad = np.zeros((260, 420), bool)
+quad[lb[1] - 2:lb[3] - 8, lb[0] - 2:lb[2] + 2] = True   # the reader's quad: the letters' bottoms reach 8 px past it
+u = add_block(p, [lb[0] - 2, lb[1] - 2, lb[2] + 2, lb[3] - 8], quad, None)
+p.blocks[-1]["found"] = True
+srcpx = np.array(p.im).astype(int)
+job, src, clean = run(p, "erase_found_past", {u: {"tr": "x"}})
+past = let & ~dilate(quad, 3) & (srcpx.sum(axis=2) > 700)   # (the erase mask is the quad grown by 2 px)
+gone = (np.abs(clean - src).sum(axis=2) > 30)[past].mean()
+rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+check(past.sum() > 100 and gone > 0.95 and not rep.get("fault"), f"round letters reaching past a found line's quad: "
+      f"their strokes past it go ({gone:.3f} of {int(past.sum())} white px changed; report {rep})")
+side = ~dilate(let | quad, 16)
+check((np.abs(clean - src).sum(axis=2)[side] == 0).all(), "round letters reaching past a found line's quad: the drawn "
+      "lines away from the letters stay")
+
+
+# ---- 27. a paper balloon over a panel's edge, the art seen through part of it; the mask the whole box. The paper-box clip
+# keeps the mask on the balloon map, which leaves out some of the piece's own letters; they stayed under the new text.
+# (a) the map holds the pale see-through art but has a notch round the line's full stop (black, in a white edge): the
+# box's ink on the map is mostly that art, so the letters' colour is the ink that stands out most; the stop goes.
+# (b) the map stops at the panel's edge seen through the balloon, through the middle of the second line, with see-through
+# lines below it on the balloon's paper: the letters' lower halves (a window round the cut alone halved them at its
+# edge) go. The balloon's paper fill takes them as handled (it looks at the mask from before the clip) but paints only
+# letters its paper closes in, and these touch the lines: they go to LaMa; the art away from the text stays.
+def see_through_balloon(notch):
+    p = pagekit.Page(640, 360, "en")
+    p.dr.rectangle([440 if notch else 330, 0, 640, 360], fill=(70, 72, 80))                 # the next panel's art
+    p.dr.ellipse([60, 50, 600, 310], fill="white", outline="black", width=4)
+    yy_, xx_ = np.mgrid[0:360, 0:640]
+    ins = ((xx_ - 330) / 266.0) ** 2 + ((yy_ - 180) / 126.0) ** 2 <= 1
+    if notch:
+        arr = np.array(p.im)
+        see = ins & (xx_ >= 440)
+        arr[see] = (200, 200, 205)                                                          # seen through the balloon
+        for x in range(455, 600, 34):
+            arr[see & (np.abs(xx_ - x - (yy_ - 180) * 0.3) < 1.5)] = (176, 176, 182)
+        p.im.paste(Image.fromarray(arr))
+        let = draw_text(p, (110, 150), "WELL THEN", size=40, stroke=3, stroke_fill="white")
+        let |= draw_text(p, (230, 205), "SEE YOU THERE", size=40, stroke=3, stroke_fill="white")
+        lb = bbox_of(let)
+        stop = np.zeros((360, 640), bool)
+        stop[lb[3] - 9:lb[3] - 1, lb[2] + 6:lb[2] + 14] = True
+        arr = np.array(p.im)
+        arr[dilate(stop, 3)] = 255
+        arr[stop] = 0
+        p.im.paste(Image.fromarray(arr))
+        cut = np.zeros((360, 640), bool)
+        cut[lb[3] - 18:, lb[2] - 2:lb[2] + 22] = True
+        region = ins & ~cut
+        gone_px = stop
+    else:
+        arr = np.array(p.im)
+        for x in range(70, 600, 14):                                                        # lines seen through it
+            arr[ins & (yy_ > 200) & (np.abs(xx_ - x - (yy_ - 200) * 0.35) < 2.0)] = (190, 190, 194)
+        edge = ins & (np.abs(yy_ - 200) <= 1) & ((xx_ % 24) < 20)                            # the panel's edge, seen through
+        arr[edge] = (190, 190, 194)
+        p.im.paste(Image.fromarray(arr))
+        let = draw_text(p, (130, 140), "WHEN I WAS", size=40)
+        low = draw_text(p, (150, 200), "SMALL AND", size=40)
+        let |= low
+        region = ins & (yy_ < 199)
+        gone_px = low & (yy_ > 203)
+        lb = bbox_of(let)
+    bi = add_map(p, region)
+    box = [lb[0] - 4, lb[1] - 4, lb[2] + (26 if notch else 4), lb[3] + 4]
+    u = add_block(p, box, None, bi)
+    return p, u, let, gone_px, ins, box
+
+
+for notch in (True, False):
+    p, u, let, gone_px, ins, box = see_through_balloon(notch)
+    job, src, clean = run(p, "erase_off_map_" + ("notch" if notch else "edge"), {u: {"tr": "x"}})
+    left = int(dark(clean)[gone_px].sum())
+    name = "the full stop in a notch of the map" if notch else "the lower halves past the map's edge"
+    check(gone_px.sum() > 40 and left <= 0.1 * gone_px.sum(), f"see-through balloon, {name}: erased ({left} of "
+          f"{int(gone_px.sum())} dark px left)")
+    near = np.zeros((360, 640), bool)
+    near[box[1] - 6:box[3] + 6, box[0] - 6:box[2] + 6] = True
+    stay = ~near & (~ins | (src.sum(axis=2) < 200))
+    check((np.abs(clean - src).sum(axis=2)[stay] == 0).all(), f"see-through balloon, {name}: the outline and the art "
+          f"away from the text stay")
+
+# ---- 28. the erase report on a paper balloon whose right part shows the art behind it (a pale ground with strokes): the
+# erase drew that art on where the letters were (its strokes cross their place: ink in both pictures, so they counted as
+# ink left and the piece was named ink_left). Art seen through the balloon is no letter left: no fault. Letters left on
+# that same art (their own colour) are still named
+p = pagekit.Page(520, 300, "en")
+yy, xx = np.mgrid[0:300, 0:520]
+p.dr.ellipse([40, 30, 480, 270], fill="white", outline="black", width=4)
+ins = ((xx - 260) / 216.0) ** 2 + ((yy - 150) / 116.0) ** 2 <= 1
+zone = ins & (xx >= 290)
+arr = np.array(p.im)
+arr[zone] = (222, 222, 226)
+p.im.paste(Image.fromarray(arr))
+let = draw_text(p, (90, 125), "SO THAT IS HOW", size=34) | draw_text(p, (90, 175), "IT ALL GOES ON", size=34)
+bi = add_map(p, ins)
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 4, lb[1] - 4, lb[2] + 4, lb[3] + 4], None, bi)
+job = pagekit.new_job("erase_report_see_through", {"src": "en", "dst": "ko", "sfx": False})
+p.write(job, clean=False)
+pagekit.write_trans(job, {u: {"tr": "x"}})
+src = np.array(Image.open(os.path.join(job, "src", "001.png")).convert("RGB"))
+lay = json.load(open(os.path.join(job, "layout", "001.json")))
+redrawn = src.copy()
+redrawn[dilate(let, 2) & ~zone] = 255
+redrawn[dilate(let, 2) & zone] = (222, 222, 226)
+stripes = zone & (np.abs((xx + yy) % 14 - 7) <= 1)                    # the art's strokes, drawn on across the letters
+redrawn[stripes & let] = (165, 165, 172)
+art = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko"}, src, redrawn)["units"][str(u)]
+check(int((stripes & let).sum()) >= 3 * ip.INK_FAULT and "fault" not in art, f"erase report: art seen through a balloon, "
+      f"drawn on where the letters were, is no ink left ({art})")
+far = let & (xx >= 340)
+redrawn[far] = src[far]                                                   # letters left on that art
+left = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko"}, src, redrawn)["units"][str(u)]
+check(far.sum() >= 3 * ip.INK_FAULT and left.get("fault") == "ink_left", f"erase report: letters left on art seen "
+      f"through a balloon are named ink_left ({left})")
+
+# ---- 29. the erase report on a box-shaped mask that lines kept by the erase run through (case 5's page with a 4 px frame
+# line; outlined letters over hatching): erased well, no fault (lines running on past the window round the mask lay half
+# in a box wider than it and counted as letters left: "not_erased", so the piece was kept as drawn). Half left, the
+# letters still count (letters_left >= LEFT_FAULT; over the hatching, the letters chained to it split off where thin;
+# over paler lines, ink of the letters' colour is labelled apart)
+def half_back(job, u, let, src, clean, opts):
+    """The report on the erased page with the letters' right half put back as in the source."""
+    xm = (bbox_of(let)[0] + bbox_of(let)[2]) // 2
+    back = dilate(let, 3) & (np.arange(src.shape[1])[None, :] >= xm)
+    mixed = clean.copy()
+    mixed[back] = src[back]
+    lay = json.load(open(os.path.join(job, "layout", "001.json")))
+    return ip.erase_report(job, "001", lay, opts, src.astype(np.uint8), mixed.astype(np.uint8))["units"][str(u)]
+
+
+p = pagekit.Page(500, 260, "en")
+let = draw_text(p, (110, 120), "CAPTION WORDS")
+p.dr.line([(60, 150), (460, 150)], fill="black", width=4)
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 10, lb[1] - 10, lb[2] + 10, 160], None, None)
+job, src, clean = run(p, "erase_report_line", {u: {"tr": "x"}})
+rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+check(dark(clean)[let].sum() <= 3 and "fault" not in rep, f"erase report: a 4 px frame line through a caption's box, "
+      f"erased well, has no fault ({rep})")
+half = half_back(job, u, let, src, clean, {"src": "en", "dst": "ko", "sfx": False})
+check(half.get("left", 0) >= ip.LEFT_FAULT, f"erase report: the same caption half left counts its letters ({half})")
+p = pagekit.Page(520, 320, "en")
+arr = np.array(p.im)
+arr[:] = (240, 220, 80)
+yy, xx = np.ogrid[:320, :520]
+arr[((xx + yy) % 14 < 2) & (yy > 20) & (yy < 300)] = (40, 40, 40)                  # hatching
+p.im.paste(Image.fromarray(arr))
+let = draw_text(p, (260, 150), "KLONK", size=64, fill="white", anchor="mm", stroke=4, stroke_fill="black")
+lb = bbox_of(let)
+u = add_block(p, [lb[0] - 30, lb[1] - 20, lb[2] + 30, lb[3] + 20], None, None)
+job, src, clean = run(p, "erase_report_hatch", {u: {"tr": "x"}})
+rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+check((np.abs(clean - src).sum(axis=2) > 24)[let].mean() > 0.9 and "fault" not in rep, f"erase report: outlined letters "
+      f"over hatching, erased well, have no fault ({rep})")
+half = half_back(job, u, let, src, clean, {"src": "en", "dst": "ko", "sfx": False})
+check(half.get("left", 0) >= ip.LEFT_FAULT and half.get("fault") == "not_erased", f"erase report: the same letters half "
+      f"left are not_erased ({half})")
+# case 27's page with the letters' lower halves left over the paler lines seen through the balloon (they run on past the
+# window): the dark letters are no part of those lines (ink of the letters' colour is labelled apart)
+p, u, let, gone_px, ins, box = see_through_balloon(False)
+job, src, clean = run(p, "erase_report_see_through_left", {u: {"tr": "x"}})
+mixed = clean.copy()
+mixed[dilate(gone_px, 2)] = src[dilate(gone_px, 2)]
+lay = json.load(open(os.path.join(job, "layout", "001.json")))
+half = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko"}, src.astype(np.uint8),
+                       mixed.astype(np.uint8))["units"][str(u)]
+check(half.get("left", 0) >= ip.LEFT_FAULT and half.get("fault") == "not_erased", f"erase report: letters' lower halves "
+      f"left over paler lines seen through a balloon are not_erased ({half})")
+
+# ---- 30. outlined letters (white, a dark outline) off balloons on a coloured or grey ground over speed or focus lines,
+# their outline chained to the lines: the letters' bodies are blobs of their own, so the paper fill runs and looks for
+# letters past the box (past_box); seeded with every blob the mask touches, letters, outline and lines were one seed,
+# taken whole, and every line through the box was paper-filled over its whole length. The letters go with their
+# outline; the lines outside the box stay; no fault
+for name, ground, art, glyph, lx in (("speed lines, yellow ground", (240, 220, 80), "speed", False, (30, 490)),
+                                      ("focus lines, yellow ground", (240, 220, 80), "focus", False, (30, 490)),
+                                      ("speed lines, grey ground, a glyph mask", (175, 175, 175), "speed", True,
+                                       (30, 490)),
+                                      ("short speed lines, yellow ground", (240, 220, 80), "speed", False, (70, 450))):
+    p = pagekit.Page(520, 320, "en")
+    arr = np.array(p.im)
+    arr[:] = ground
+    yy, xx = np.ogrid[:320, :520]
+    if art == "speed":
+        lines = (yy % 14 < 2) & (yy > 20) & (yy < 300) & (xx >= lx[0]) & (xx < lx[1])
+    else:   # from a point far below the panel
+        lines = ((np.degrees(np.arctan2(yy - 900.0, xx - 260.0)) * 2) % 3 < 0.35) & (yy > 20) & (yy < 300) & \
+            (xx >= lx[0]) & (xx < lx[1])
+    arr[lines] = (40, 40, 40)
+    p.im.paste(Image.fromarray(arr))
+    let = draw_text(p, (260, 150), "KLONK", size=64, fill="white", anchor="mm", stroke=4, stroke_fill="black")
+    lb = bbox_of(let)
+    box = [lb[0] - 30, lb[1] - 20, lb[2] + 30, lb[3] + 20]
+    u = add_block(p, box, dilate(let, 2) if glyph else None, None)
+    job, src, clean = run(p, "erase_outlined_lines", {u: {"tr": "x"}})
+    changed = np.abs(clean - src).sum(axis=2) > 24
+    inb = np.zeros((320, 520), bool)
+    inb[box[1]:box[3], box[0]:box[2]] = True
+    out_art = lines & ~dilate(inb, 3)
+    rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+    check(changed[let].mean() > 0.97, f"outlined letters over {name}: the letters and their outline go "
+          f"({changed[let].mean():.3f} of their px changed)")
+    check("fault" not in rep, f"outlined letters over {name}: no fault (the lines' bits that the outline cuts off, in a "
+          f"counter or between two letters, go with the letters; kept, the report took them for letters left) ({rep})")
+    check(out_art.sum() > 1500 and not changed[out_art].any(), f"outlined letters over {name}: the lines outside the "
+          f"box stay ({int(changed[out_art].sum())} of {int(out_art.sum())} px changed)")
+
+# ---- 31 … 33. the erase report on light letters the erase cleaned well: LaMa's own redrawn lines are no letter left.
+# `left_ink` counted any blob of the erased page that is ink in the source too, and with a box-shaped mask over art its
+# "letters' colour" can be the art under the box, while its "on paper" way lets LaMa's redrawn art through: a light line
+# on a light ground, cleaned well (the clean page differs from the source only inside the erase mask, so a letter left
+# keeps its own pixels), was named ink_left. A counted blob now has to be partly as in the source (LEFT_EXACT), and its
+# unchanged pixels mostly off source ink that runs on past the piece (LEFT_ART): art the erase never touched.
+def report_on(job, u, src, clean):
+    """The erase report of one piece on the page `clean` (the report read from a made-up clean picture)."""
+    lay = json.load(open(os.path.join(job, "layout", "001.json")))
+    return ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko", "sfx": False}, src.astype(np.uint8),
+                           clean.astype(np.uint8))["units"][str(u)]
+
+
+# light letters on a pale block that is no paper (a shirt-like ground); the whole box redrawn with LaMa's dark fold
+# lines, no pixel inside it as in the source
+p = pagekit.Page(520, 340, "en")
+p.dr.rectangle([60, 80, 429, 209], fill=(150, 170, 200))
+draw_text(p, (110, 145), "SO", size=40, fill=(238, 244, 250))
+draw_text(p, (190, 145), "ME", size=40, fill=(238, 244, 250))
+u = add_block(p, [60, 80, 430, 210], None, None)
+job = pagekit.new_job("erase_report_redrawn_light", {"src": "en", "dst": "ko", "sfx": False})
+p.write(job, clean=False)
+pagekit.write_trans(job, {u: {"tr": "x"}})
+src = np.array(Image.open(os.path.join(job, "src", "001.png")).convert("RGB"))
+clean = src.copy()
+clean[80:210, 60:430] = (163, 183, 213)          # off the source by 39 (over SAME_DIFF: no pixel left as it was)
+for y in (105, 118, 132, 145, 158, 172, 185):          # LaMa's fold lines, drawn where the letters were
+    clean[y:y + 3, 70:420] = (60, 80, 110)
+rep = report_on(job, u, src, clean)
+same_in_mask = (np.abs(clean - src).sum(axis=2) <= ip.SAME_DIFF)[p.tlab == p.units[u - 1]["blocks"][0]].sum()
+check(same_in_mask <= 30 and rep.get("ink", 0) < ip.INK_FAULT and rep.get("fault") != "ink_left",
+      f"erase report: light letters the erase cleaned, its box redrawn whole by LaMa, are no ink left ({rep}, "
+      f"{int(same_in_mask)} px as in the source under the mask)")
+
+# a dark art band crosses the box and runs on off both page sides; a piece of it left as in the source beside the
+# letters, the letters' place redrawn. The piece is art the erase never touched, not a letter left
+p = pagekit.Page(520, 340, "en")
+arr = np.array(p.im)
+arr[:] = (150, 170, 200)
+p.im.paste(Image.fromarray(arr))
+p.dr.rectangle([0, 140, 519, 178], fill=(35, 45, 55))
+draw_text(p, (110, 158), "SO", size=40, fill=(238, 244, 250))
+draw_text(p, (190, 158), "ME", size=40, fill=(238, 244, 250))
+u = add_block(p, [60, 90, 430, 230], None, None)
+job = pagekit.new_job("erase_report_band_left", {"src": "en", "dst": "ko", "sfx": False})
+p.write(job, clean=False)
+pagekit.write_trans(job, {u: {"tr": "x"}})
+src = np.array(Image.open(os.path.join(job, "src", "001.png")).convert("RGB"))
+clean = np.zeros_like(src)
+clean[:] = (158, 178, 208)
+clean[140:179, 300:360] = src[140:179, 300:360]       # the band left, a piece of it, no letters there
+clean[140:179, 80:290] = (70, 88, 112)                # LaMa redrew the band where the letters were
+for y in (145, 155, 165):
+    clean[y:y + 3, 80:290] = (45, 60, 80)
+rep = report_on(job, u, src, clean)
+check("fault" not in rep, f"erase report: a dark art band the erase never touched, left beside LaMa's redrawn lines, "
+      f"is no ink left ({rep})")
+
+# letters still left: whole, and half (an erase that stopped half way through them) - both still named ink_left
+p = pagekit.Page(520, 340, "en")
+arr = np.array(p.im)
+arr[:] = (150, 170, 200)
+p.im.paste(Image.fromarray(arr))
+draw_text(p, (110, 145), "SO", size=40, fill=(238, 244, 250))
+draw_text(p, (190, 145), "ME", size=40, fill=(238, 244, 250))
+u = add_block(p, [60, 80, 430, 210], None, None)
+job = pagekit.new_job("erase_report_letters_kept", {"src": "en", "dst": "ko", "sfx": False})
+p.write(job, clean=False)
+pagekit.write_trans(job, {u: {"tr": "x"}})
+src = np.array(Image.open(os.path.join(job, "src", "001.png")).convert("RGB"))
+whole = report_on(job, u, src, src.copy())
+check(whole.get("ink", 0) >= ip.INK_FAULT and whole.get("fault") == "ink_left",
+      f"erase report: light letters left whole are named ink_left ({whole})")
+clean = np.zeros_like(src)
+clean[:] = (158, 178, 208)
+ink = np.abs(src.astype(np.int32) - np.array([150, 170, 200])).sum(axis=2) > 20
+half = np.arange(520)[None, :] < 200
+clean[ink & half] = src[ink & half]
+halfrep = report_on(job, u, src, clean)
+check(halfrep.get("ink", 0) >= ip.INK_FAULT and halfrep.get("fault") == "ink_left",
+      f"erase report: light letters left half are named ink_left ({halfrep})")
+
+# The erase report on a big page. A box-mask sound effect's letter size is its box's height, and growing its letters'
+# mask by that over the whole page took minutes; the report grows it within the piece's boxes only (grown_within) and
+# measures each piece on a cut-out of the page round it (report_cut): the same pixels and the same report, in seconds
+import time  # noqa: E402
+
+rng = np.random.default_rng(7)
+band, same_px = ip.GROW_BAND, 0
+for case in range(120):
+    H, W = int(rng.integers(30, 160)), int(rng.integers(30, 160))
+    m = rng.random((H, W)) < (0.003 if case % 3 else 0.0)
+    if case % 3 == 0:   # a box-shaped mask
+        a, b = sorted(int(v) for v in rng.integers(0, H, 2))
+        c, d = sorted(int(v) for v in rng.integers(0, W, 2))
+        m[a:b + 1, c:d + 1] = True
+    r = int(rng.choice([0, 2, 4, 24, 25, 40, 77, 150]))
+    y0, x0 = int(rng.integers(-5, H)), int(rng.integers(-5, W))
+    win = (y0, y0 + int(rng.integers(0, H)), x0, x0 + int(rng.integers(0, W)))
+    ip.GROW_BAND = 0 if case % 4 == 0 else band   # also the fallback that runs the kernel on the cut-out
+    ref = np.zeros((H, W), bool)
+    sl = (slice(max(0, win[0]), max(0, win[1])), slice(max(0, win[2]), max(0, win[3])))
+    ref[sl] = dilate(m, r)[sl]
+    same_px += bool((ip.grown_within(m, r, win) == ref).all())
+ip.GROW_BAND = band
+check(same_px == 120, f"erase report: grown_within gives the pixels of the mask grown over the whole page ({same_px}/120)")
+
+
+def big_page(W, H, sh):
+    """White letters on a dark box (a sound effect whose mask is its box, sh high), a caption in the page's top-left
+    corner, a balloon cut by the page's bottom edge, a sign on a dark shape (ground_box). -> page, made-up erase,
+    sound effect's unit id."""
+    p = pagekit.Page(W, H, "en")
+    sb = [W // 8, H // 2, W // 8 + int(3.2 * sh), H // 2 + sh]
+    p.dr.rectangle([sb[0], sb[1], sb[2] - 1, sb[3] - 1], fill=(20, 20, 20))
+    draw_text(p, ((sb[0] + sb[2]) // 2, (sb[1] + sb[3]) // 2), "BOOM", size=int(0.7 * sh), fill="white", anchor="mm")
+    uS = add_block(p, sb, None, None, kind="sfx", src="BOOM")
+    cap = draw_text(p, (6, 24), "AT THE TOP", size=28)
+    add_block(p, [0, 0] + bbox_of(cap)[2:], dilate(cap, 1), None)
+    p.balloon(W // 2, H - 60, 200, 110, src="EDGE", vertical=False, glyphs=True)
+    p.dr.ellipse([W - 520, 80, W - 40, 460], fill=(60, 62, 66))
+    p.dr.rectangle([W - 430, 220, W - 130, 290], fill=(225, 222, 205))
+    draw_text(p, (W - 280, 255), "SHOP", size=44, anchor="mm")
+    add_block(p, [W - 410, 228, W - 150, 282], None, None)   # its mask: the box round the letters, inside the sign
+    src = np.array(p.im)
+    clean = src.copy()
+    clean[np.isin(p.tlab, [b["id"] for b in p.blocks if b["kind"] != "sfx"]) & (src.sum(axis=2) < 300)] = 255
+    left = np.zeros(src.shape[:2], bool)
+    left[sb[1]:sb[3], sb[0]:(sb[0] + sb[2]) // 2] = True
+    clean[left] = 20   # the sound effect's left half erased, its right half left as it was
+    return p, clean, uS
+
+
+def big_report(name, p, clean):
+    job = pagekit.new_job(name, {"src": "en", "dst": "ko", "sfx": True})
+    p.write(job, clean=False)
+    pagekit.write_trans(job, {u["id"]: {"tr": "x"} for u in p.units})
+    lay = json.load(open(os.path.join(job, "layout", "001.json")))
+    src = np.array(p.im)
+    t0 = time.perf_counter()
+    rep = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko", "sfx": True}, src, clean)["units"]
+    return job, lay, src, rep, time.perf_counter() - t0
+
+
+# the same report as page-wide masks (every piece on the whole page, its letters grown over the whole page)
+p, clean, uS = big_page(1400, 1000, 250)
+job, lay, src, rep, _ = big_report("erase_report_cut", p, clean)
+cut_, grow_ = ip.report_cut, ip.grown_within
+ip.report_cut = lambda shape, *a: (0, 0, (slice(0, shape[0]), slice(0, shape[1])))
+ip.grown_within = lambda m, r, win: dilate(m, r)
+try:
+    whole = ip.erase_report(job, "001", lay, {"src": "en", "dst": "ko", "sfx": True}, src, clean)["units"]
+finally:
+    ip.report_cut, ip.grown_within = cut_, grow_
+same_rep = json.dumps(rep, sort_keys=True) == json.dumps(whole, sort_keys=True)
+check(len(rep) == len(p.units) and same_rep, "erase report: measured on cut-outs, the same report as on the whole page "
+      + (f"({len(rep)} pieces)" if same_rep else f"({rep} / {whole})"))
+
+# a 12 MP page whose sound effect's letter size is its box's height (450 px): grown over the whole page that one mask
+# alone took about a minute here; the whole report now takes a few seconds (bound 30 s, for a busy machine)
+p, clean, uS = big_page(3000, 4000, 450)
+ssz = ip.letter_size(np.array(p.im), p.tlab == p.units[uS - 1]["blocks"][0])
+job, lay, src, rep, took = big_report("erase_report_big", p, clean)
+check(ssz >= 400 and str(uS) in rep and took < 30,
+      f"erase report: a 12 MP page with a box-mask sound effect (letter size {ssz:.0f} px) in {took:.1f} s")
+
+# ---- 34. a roomy balloon holding one mark ("!" / "?") beside a head under one box mask: the balloon's letters go and
+# the head stays. box_balloons needs one balloon closing in BALLOON_LETTERS letters; "!" and "?" are two ink blobs each,
+# so a roomy balloon holding only one of them answered None and LaMa redrew a strip of the head. It now asks for
+# min(2, the piece's marks) when the reading has no letter: one mark is enough, the outline still never taken for a
+# balloon (test 25's coat patches), and a one-letter word keeps the full bar (test 36)
+for mark in ("!", "?"):
+    p = pagekit.Page(520, 300, "en")
+    arr = np.array(p.im)
+    arr[:] = (240, 190, 170)
+    p.im.paste(Image.fromarray(arr))
+    p.dr.ellipse([40, 60, 260, 200], fill="white", outline="black", width=3)
+    let = draw_text(p, (150, 130), mark, size=48, anchor="mm")
+    p.dr.ellipse([275, 150, 355, 260], fill=(235, 190, 160), outline="black", width=3)      # a head
+    p.dr.polygon([(260, 165), (370, 165), (345, 120), (285, 120)], fill=(245, 240, 225), outline="black")   # its hat
+    p.dr.line([(260, 165), (370, 165)], fill="black", width=3)
+    u = add_block(p, [70, 95, 360, 200], None, None)
+    p.blocks[-1]["src"] = mark
+    p.units[-1]["src"] = mark
+    job, src, clean = run(p, "erase_roomy_mark", {u: {"tr": "x"}})
+    changed = np.abs(clean - src).sum(axis=2) > 30
+    art = np.zeros((300, 520), bool)
+    art[120:261, 261:371] = True                     # the hat and the head under the box's right part
+    check(dark(clean)[let].sum() <= 0.03 * let.sum() and not changed[art].any(),
+          f"a roomy balloon holding only {mark} beside a head: the mark goes and the head and hat stay "
+          f"({int(dark(clean)[let].sum())} of {int(let.sum())} letter px left; {int(changed[art].sum())} of "
+          f"{int(art.sum())} art px changed)")
+
+# ---- 35. outline_width grows one ring at a time and stops at the first answer: the same answers as growing all
+# max(LINE_W, r) rings first (it cost 0.28 s per block at r 36 for an answer the first ring already gave), on random
+# masks (the erase suite's own cases above pass with it)
+def slow_outline_width(lets, line, r):
+    """outline_width as it was: every ring up to max(LINE_W, r) grown before the answer ("a line merely passing": 2)."""
+    edge = int((dilate(lets, 1) & ~lets).sum())
+    a = [0] + [int((dilate(lets, j) & line).sum()) for j in range(1, max(ip.LINE_W, r) + 1)]
+    if not edge or a[1] < 0.5 * edge:
+        return 2
+    k = 1
+    while k < len(a) - 1 and a[k + 1] - a[k] >= 0.5 * a[1]:
+        k += 1
+    return max(2, k + 1)
+
+
+rng2 = np.random.default_rng(11)
+same_answers = 0
+for case in range(60):
+    H, W = int(rng2.integers(40, 160)), int(rng2.integers(40, 160))
+    lets = np.zeros((H, W), bool)
+    yy, xx = np.ogrid[:H, :W]
+    for _ in range(int(rng2.integers(1, 5))):
+        y, x, rr = int(rng2.integers(10, H - 10)), int(rng2.integers(10, W - 10)), int(rng2.integers(3, 9))
+        lets |= (xx - x) ** 2 + (yy - y) ** 2 <= rr * rr
+    if case % 3 == 0:   # a 4 px outline closing round the letters: an answer above 2
+        lets |= (dilate(lets, 4) & ~dilate(lets, 3))
+    r = int(rng2.choice([2, 4, 18, 36]))
+    line = dilate(lets, int(rng2.integers(1, max(2, r)))) & ~lets
+    line &= rng2.random((H, W)) < float(rng2.choice([0.4, 1.0]))
+    same_answers += ip.outline_width(lets, line, r) == slow_outline_width(lets, line, r)
+check(same_answers == 60,
+      f"outline width: the lazy rings give the same answer as growing every ring ({same_answers}/60)")
+# a line merely passing: the first ring answers 2, so the rings past it are never grown (they cost 0.28 s at r 36)
+seed = np.zeros((120, 240), bool)
+seed[50:70, 50:70] = True                       # one letter blob
+ring = dilate(seed, 2) & ~seed
+passing = ring & (np.arange(120)[:, None] < 55)   # the line's ink on the first ring's top only: less than half its edge
+grew = []
+real_dilate = ip.dilate
+
+
+def counting(im, k):
+    grew.append(k)
+    return real_dilate(im, k)
+
+
+ip.dilate = counting
+try:
+    ans = ip.outline_width(seed, passing, 36)
+finally:
+    ip.dilate = real_dilate
+check(ans == 2 and max(grew) <= 3, f"outline width: a line merely passing answers 2 from its first ring without growing "
+      f"the 36 (kernels grown: {sorted(set(grew))})")   # k+1 is grown once more before the ring's growth is judged
+
+
+# ---- 36. a coat patch closing in one button (a ring with a dot) is no balloon for a one-letter sound word. The bar was
+# lowered to the piece's letters and marks for every reading: a short word asks for one, and the patch
+# closed in one button's dot answered a balloon. The word was then kept as drawn inside the patch and the coat round it
+# was filled: 2431 px of coat changed outside the box, 0.001 of the word's white, "not_erased". The bar is lowered only
+# for a reading of marks alone now ("!", "?", "…": each is two ink blobs, so one is still a balloon at 1); a reading with
+# any letter or digit asks BALLOON_LETTERS, so this patch is no balloon and the word goes whole with nothing else touched.
+check([ip.balloon_need(s) for s in ("쾅", "ド", "펑", "ガ")] == [ip.BALLOON_LETTERS] * 4 and
+      [ip.balloon_need(s) for s in ("!", "?", "？", "…")] == [1, 1, 1, 1] and ip.balloon_need("") is None and
+      ip.balloon_need("TA") == ip.BALLOON_LETTERS and ip.balloon_need("7") == ip.BALLOON_LETTERS,
+      "balloon need: a letter or digit keeps BALLOON_LETTERS, a mark alone asks 1, no mark and no letter asks nothing")
+
+
+def coat_with_buttons(specs, word):
+    """Test 25's coat page with buttons (cx, cy, ring radius, ring width, dot radius) of the fold colour on it and `word`
+    drawn across it; -> page, its letter mask and its box (the letters' bbox grown by 10 px)."""
+    p = pagekit.Page(420, 300, "ja")
+    arr = np.zeros((300, 420, 3), np.uint8) + np.array((52, 55, 68), np.uint8)
+    p.im.paste(Image.fromarray(arr))
+    coat, fold = (150, 175, 220), (88, 108, 160)
+    corners = [(112, 84), (308, 88), (304, 224), (116, 221)]
+    p.dr.polygon(corners, fill=coat)
+    for a, b in list(zip(corners, corners[1:] + corners[:1])) + [((172, 85), (184, 222)), ((250, 87), (240, 223)),
+                                                                 ((114, 150), (306, 158))]:
+        p.dr.line([a, b], fill=fold, width=3)
+    for a, b in (((140, 85), (146, 106)), ((280, 88), (274, 110)), ((114, 196), (134, 193)), ((305, 200), (285, 197)),
+                 ((178, 152), (165, 134)), ((245, 156), (258, 176)), ((210, 222), (214, 202)), ((140, 151), (146, 170)),
+                 ((210, 86), (206, 104)), ((175, 120), (158, 117)), ((243, 120), (262, 118)), ((182, 190), (164, 192))):
+        p.dr.line([a, b], fill=fold, width=3)   # notches of the fold lines into each patch
+    for cx, cy, r, bw, dot in specs:
+        p.dr.ellipse([cx - r, cy - r, cx + r, cy + r], outline=fold, width=bw)
+        if dot:
+            p.dr.ellipse([cx - dot, cy - dot, cx + dot, cy + dot], fill=fold)
+    let = draw_text(p, (210, 150), word, size=50, fill="white", anchor="mm", stroke=3, stroke_fill=(122, 122, 126))
+    lb = bbox_of(let)
+    return p, let, [lb[0] - 10, lb[1] - 10, lb[2] + 10, lb[3] + 10]
+
+
+buttons = [(270, 168, 10, 3, 3), (230, 170, 7, 3, 3), (224, 182, 12, 2, 3)]   # one patch closes in the first button
+p, let, box = coat_with_buttons(buttons, "쾅")
+tm = np.zeros((300, 420), bool)
+tm[box[1]:box[3], box[0]:box[2]] = True
+check(ip.box_balloons(np.array(p.im), box, tm, np.zeros((300, 420), bool), need=1) is not None and
+      ip.box_balloons(np.array(p.im), box, tm, np.zeros((300, 420), bool), need=2) is None,
+      "a coat patch closing in one button: a balloon at need 1, none at 2 (the fault shape this test pins)")
+
+for word in ("쾅", "ド", "TA", "펑", "ガ"):
+    p, let, box = coat_with_buttons(buttons, word)
+    coat = np.all(np.array(p.im) == np.array((150, 175, 220)), axis=2)     # the coat's own colour, folds and all
+    u = add_block(p, box, None, None)      # the mask is the whole box, as the reader gives it for a sound word
+    p.blocks[-1]["src"] = word
+    p.units[-1]["src"] = word
+    job, src, clean = run(p, "erase_coat_button", {u: {"tr": "x"}}, {"src": "ja", "dst": "ko", "sfx": False})
+    changed = np.abs(clean - src).sum(axis=2) > 30
+    bx = np.zeros((300, 420), bool)
+    bx[box[1]:box[3], box[0]:box[2]] = True
+    far = coat & ~dilate(bx, 8)                    # the coat away from the box: the word's own edge reaches 8 px at most
+    white = let & (src.sum(axis=2) > 700)
+    rep = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+    check(not changed[far].any() and changed[white].mean() > 0.97 and rep.get("fault") is None,
+          f"a coat patch with buttons under {word}: no coat px changed away from the box "
+          f"({int(changed[far].sum())} of {int(far.sum())}) and the word goes whole "
+          f"({changed[white].mean():.3f} of {int(white.sum())} white px changed; report {rep})")
+
+# ---- texts on art near each other: the eraser model gets them in parts of the page that can overlap; each text is filled by
+# one part alone, the one it lies whole in (a part that held only a piece of a text filled that piece again: a patch with a
+# straight edge across the art)
+rng = np.random.RandomState(5)
+art = rng.randint(60, 200, (400, 640, 3)).astype(np.uint8)
+three = {1: (100, 100, 140, 120), 2: (280, 110, 420, 130), 3: (150, 200, 260, 220)}   # (the third joins the first one's part, which
+#                                                                                        then reaches into the second)
+tl3 = np.zeros((400, 640), np.int32)
+for i, (x0, y0, x1, y1) in three.items():
+    tl3[y0:y1, x0:x1] = i
+lay3 = {"w": 640, "h": 400, "src": "en", "bubbles": [], "units": [],
+        "blocks": [{"id": i, "kind": "text", "bbox": list(b), "src": "x"} for i, b in three.items()]}
+parts = []
+
+
+def numbered(crop, m):
+    parts.append((crop.shape[:2], int(m.sum())))
+    return np.full_like(crop, len(parts))   # (a colour of its own per part)
+
+
+m3 = dilate(tl3 > 0, 3)
+out3, _ = ip.erase_picture(art, lay3, tl3, np.zeros((400, 640), np.uint8), m3, [1, 2, 3], numbered)
+shades = {i: sorted(np.unique(out3[tl3 == i]).tolist()) for i in three}
+check(len(parts) == 2 and all(len(v) == 1 for v in shades.values()) and shades[1] == shades[3] != shades[2],
+      f"three texts on art in two overlapping parts: each is filled by one part alone ({shades}, {parts})")
+check((out3[~m3] == art[~m3]).all(), "... and nothing else of the art is touched")
+
+# ---- ⚡ a page's FIRST erase beside its translation (jobs._FirstErase): with `first` the erase takes
+# no keep choice from the page's translation file — it is the erase the stage before the translation wrote (the keep
+# defaults), whatever that file holds by then, and its report lists what its mask erased
+p = pagekit.Page(600, 300, "en")
+p.dr.ellipse([30, 40, 290, 260], outline="black", width=3)
+p.dr.ellipse([310, 40, 570, 260], outline="black", width=3)
+gone = draw_text(p, (80, 150), "ERASE ME")
+keep = draw_text(p, (360, 150), "KEEP ME")
+yy2, xx2 = np.ogrid[:300, :600]
+inA = ((xx2 - 160) / 128.0) ** 2 + ((yy2 - 150) / 108.0) ** 2 <= 1
+inB = ((xx2 - 440) / 128.0) ** 2 + ((yy2 - 150) / 108.0) ** 2 <= 1
+ba, bb2 = add_map(p, inA, paper=False), add_map(p, inB, paper=False)
+uA = add_block(p, bbox_of(gone), dilate(gone, 1), ba)
+uB = add_block(p, bbox_of(keep), dilate(keep, 1), bb2)
+job, src, with_tr = run(p, "erase_first", {uA: {"tr": "x"}, uB: {"tr": "x", "keep": True}})
+
+
+def erased_files(job):
+    with open(os.path.join(job, "clean", "001.png"), "rb") as f:
+        png = f.read()
+    return png, json.load(open(os.path.join(job, "clean", "001.json")))["units"]
+
+
+png_tr, rep_tr = erased_files(job)
+lay = json.load(open(os.path.join(job, "layout", "001.json")))
+opts = {"src": "en", "dst": "ko", "sfx": False}
+ids_tr, ids_first = ip.erase_mask(job, "001", lay, opts)[1], ip.erase_mask(job, "001", lay, opts, True)[1]
+check(ip.keep_choices(job, "001") == {uA: {"tr": "x"}, uB: {"tr": "x", "keep": True}} and ip.keep_choices(job, "001", True) == {},
+      "keep_choices: the translation file's lines by piece id; none for a first erase")
+ip.inpaint(job, ["001"], first=True)
+png_first, rep_first = erased_files(job)
+os.remove(os.path.join(job, "trans", "001.json"))
+ids_none = ip.erase_mask(job, "001", lay, opts)[1]
+ip.inpaint(job, ["001"])
+png_stage, rep_stage = erased_files(job)
+check(str(uB) not in rep_tr and str(uA) in rep_tr and len(ids_tr) < len(ids_first) and ids_first == ids_none,
+      f"(with its translation file the page keeps the piece its line keeps: {sorted(rep_tr)}; a first erase's mask is "
+      f"the one of a page without the file)")
+check(png_first == png_stage and rep_first == rep_stage and png_first != png_tr,
+      "a first erase with the translation file there = the erase of the page without it (the stage before the "
+      "translation): the same erased page, byte for byte, and the same report")
+check(str(uB) in rep_first and rep_first[str(uB)].get("fault") is None and dark(np.array(Image.open(
+    os.path.join(job, "clean", "001.png")).convert("RGB")).astype(int))[keep].sum() <= 3,
+    f"…the piece the file keeps is erased and listed in the report, as its mask erased it ({rep_first})")
+
+# ---- a caption box the balloon map missed (only its paper gives it), its text mask a box that reaches over its outline:
+# letters that touch the outline, chained to the next ones, are no holes of the paper
+def caption(tail):
+    p = pagekit.Page(520, 420, "en")
+    p.dr.rectangle([0, 0, 520, 420], fill=(120, 170, 110))                        # art in colour round it
+    for k in range(0, 520, 26):
+        p.dr.line([(k, 0), (k + 60, 420)], fill=(90, 130, 80), width=3)
+    p.dr.rectangle([140, 60, 340, 340], fill=(250, 238, 205), outline="black", width=3)
+    if tail:
+        p.dr.polygon([(339, 236), (404, 252), (339, 250)], fill=(250, 238, 205))
+        p.dr.line([(339, 235), (404, 252), (339, 251)], fill="black", width=2)
+    drawn = np.zeros((420, 520), bool)
+    if not tail:
+        before = np.array(p.im).astype(int)
+        p.dr.line([(142, 300), (190, 318)], fill="black", width=3)                # a crack drawn into the box, off the text
+        drawn = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    lets = [draw_text(p, (175 + 66 * c, 78 + 30 * k), ch, size=28, anchor="mm") for c, col in enumerate(("AKRTEK", "WHERE", "TKEAT")[:1 if tail else 3])
+            for k, ch in enumerate(col)]
+    let = np.any(lets, axis=0)
+    before = np.array(p.im).astype(int)
+    p.dr.line([(175, 60), (175, 226)], fill="black", width=2)                     # the first column hangs on the outline
+    let |= np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    u = add_block(p, [134, 54, 384 if tail else 346, 262], None, None)            # (the finder's box: letters and outline)
+    return p, u, let, drawn
+
+
+for tail in (False, True):
+    p, u, let, drawn = caption(tail)
+    job, src, clean = run(p, f"erase_caption_{int(tail)}", {u: {"tr": "x"}})
+    inner = np.zeros(let.shape, bool)
+    inner[64:337, 144:337] = True
+    n = int(dark(clean)[let & inner].sum())
+    what = "a caption box with a tail" if tail else "a caption box"
+    check(let.sum() > 1000 and n <= 0.01 * let.sum(), f"{what} off the balloon map: letters chained to its outline go "
+          f"({n} of {int(let.sum())} px left)")
+    e = json.load(open(os.path.join(job, "clean", "001.json")))["units"][str(u)]
+    check(e.get("fault") is None and e["left"] < 0.1, f"{what}: its report says clean, the kept outline is no letter left ({e})")
+    line = dark(src) & ~inner & ~dilate(let, 3)
+    line[:55], line[345:], line[:, :135], line[:, 410 if tail else 345:] = False, False, False, False
+    check(line.sum() > 1500 and dark(clean)[line].mean() > 0.985, f"{what}: its outline stays ({dark(clean)[line].mean():.3f})")
+    art = ~inner & ~dilate(line | let, 4)
+    art[58:343, 138:343] = False
+    if tail:
+        art[230:258, 338:410] = False
+    moved = np.abs(clean - src).sum(axis=2) > 30
+    check(not moved[art].any(), f"{what}: the art round it stays, also beside a tail ({int(moved[art].sum())} px changed)")
+    if drawn.any():
+        check(dark(clean)[drawn].mean() > 0.95, "a line drawn from the outline into the box, off the letters, stays")
+
+# letters of the last row beside the tail's neck leave the box's corner narrower than a tail: it is the box all the same
+ins = np.zeros((220, 160), bool)
+ins[40:180, 40:110] = True
+ins[180:204, 50:60] = True                                                    # the tail
+ins[150:180, 74:98] = False                                                   # letters hanging on the outline
+h = ip.body_hull(ins, 12)
+check(h[152:178, 74:108].all(), f"a caption box's body holds its corner beside the tail ({h[152:178, 74:108].mean():.2f})")
+check(not h[184:].any() and not h[:, 113:].any() and not h[:, :37].any(), "... and not the tail nor what lies outside the box")
+
+# a drawn box whose tail begins wide, on art about as dark as its letters, its text mask one rectangle over the outline: the corner between
+# the box and the tail was taken for a letter and painted in the box's paper, with the outline
+p = pagekit.Page(320, 220, "en")
+p.dr.rectangle([0, 0, 320, 220], fill=(75, 95, 65))
+shape = [(100, 60), (204, 60), (204, 126), (194, 130), (192, 143), (184, 143), (180, 130), (176, 126), (100, 126)]
+p.dr.polygon(shape, fill=(250, 226, 186))
+p.dr.line(shape + shape[:1], fill=(60, 42, 40), width=2)
+art = np.array(p.im).astype(int)
+inside = art.sum(axis=2) > 500
+let = np.any([draw_text(p, (114 + 19 * c, 76 + 15 * k), ch, size=15, fill=(60, 42, 40), anchor="mm") for c, col in enumerate(("KA", "TOR", "MIB", "GEN", "RUS"))
+              for k, ch in enumerate(col)], axis=0)
+rect, off = np.zeros(inside.shape, bool), np.zeros(inside.shape, bool)
+rect[68:130, 93:207] = True
+res = ip.paper_balloon(np.array(p.im), inside, rect, off, True, rect, taken=True)
+fill = off if res is None else res[0]
+check(let.sum() > 800 and (fill | ~let)[inside].all(), f"a drawn box with a wide tail: its letters go ({int((let & inside & ~fill).sum())} px left)")
+check(not fill[~inside & ~let].any(), f"... and its outline and the art in the corner beside the tail stay ({int(fill[~inside & ~let].sum())} px painted)")
+
+# a balloon of the reader's own that is shaped like a box: a letter at its end, off the balloon's map, whose stroke runs along the outline
+# 2 px off it goes whole (the rule for drawn boxes above left that stroke)
+p = pagekit.Page(500, 200, "ko")
+p.dr.rounded_rectangle([50, 50, 450, 150], 30, fill="white", outline="black", width=5)
+let = np.array(p.im.convert("L")) < 128
+for box in ((55, 88, 72, 90), (57, 88, 59, 101), (70, 88, 72, 101), (64, 99, 66, 113), (55, 111, 77, 113), (100, 88, 102, 113), (100, 98, 114, 100)):
+    p.dr.rectangle(box, fill="black")
+let = (np.array(p.im.convert("L")) < 128) & ~let
+inside, rect, off = (np.zeros(let.shape, bool) for _ in range(3))
+inside[55:146, 59:440], inside[84:118, 59:69], rect[84:118, 48:120] = True, False, True
+res = ip.paper_balloon(np.array(p.im.convert("RGB")), inside, rect, off, True, rect)
+fill = off if res is None else res[0]
+left = int((let & ~fill)[:, 56:].sum())
+check(let.sum() > 250 and left == 0, f"a box-shaped balloon the reader found: a letter with a stroke along the line goes ({left} px left)")
+
+# beyond the body: a letter's stub at a small balloon's outline (5 px out) goes with its letter, the wedge at a tail stays
+body = np.zeros((120, 120), bool)
+body[20:100, 40:75] = True
+stub, wedge = np.zeros((120, 120), bool), np.zeros((120, 120), bool)
+stub[80:90, 60:80] = True
+wedge[30:50, 60:84] = True
+w = ip.wedges(stub | wedge, body, 4, body)
+check(not (w & stub).any() and w[30:50, 78:84].all() and not (w & body).any(), "a stub 5 px beyond a small balloon's body is no wedge, 9 px is one")
+check(not ip.wedges(stub | wedge, body, 12, body).any(), "... on a big balloon the limit grows with it")
+wide = body.copy()
+wide[25:60, 40:90] = True                                                     # the balloon's map reaches round it: a letter's end
+check(not ip.wedges(stub | wedge, body, 4, wide).any(), "a piece 9 px beyond the body but in the balloon's map is lettering, no wedge")
+
+# a tall first letter in the narrow end of a small mapped balloon, its ends on the outline: it goes whole (its outer half was
+# taken for the wedge at a tail and stayed as two smudges)
+big, let, oval = np.full((360, 560, 3), 255, np.uint8), np.zeros((360, 560), np.uint8), np.zeros((360, 560), np.uint8)
+cv2.ellipse(big, (280, 168), (180, 80), 0, 0, 360, (0, 0, 0), 12)
+cv2.ellipse(oval, (280, 168), (174, 74), 0, 0, 360, 255, -1)
+lines = [(30, 36, 42, 36), (36, 36, 36, 41), (36, 41, 30, 50), (36, 41, 41, 50), (45, 33, 45, 52), (41, 42, 45, 42)]
+lines += [ln for q in range(52, 100, 9) for ln in ((q, 36, q, 50), (q, 37, q + 6, 37))]
+for ax, ay, bx, by in lines:
+    cv2.line(let, (ax * 4, ay * 4), (bx * 4, by * 4), 255, 12)
+big[let > 0] = 0
+im, let, oval = (cv2.resize(m, (140, 90), interpolation=cv2.INTER_AREA) for m in (big, let, oval))
+let, oval, own = (let > 127) & (oval > 127), oval > 127, np.zeros((90, 140), bool)
+own[31:54, 28:107] = True
+res = ip.paper_balloon(im, oval, dilate(let, 2) & oval, np.zeros((90, 140), bool), True, own)
+got = 0 if res is None else (res[0] & let).sum() / let.sum()
+check(got >= 0.95, f"a small balloon's first letter with its ends on the outline goes whole ({got:.2f})")
+
+# a burst's points reach in between its letters, with paper on both sides of them too: they are its outline
+p = pagekit.Page(620, 460, "en")
+p.dr.rectangle([0, 0, 620, 460], fill=(120, 170, 110))
+star = [(310 + (260 if k % 2 else 165) * np.cos(np.pi * k / 14), 230 + (190 if k % 2 else 105) * np.sin(np.pi * k / 14)) for k in range(28)]
+p.dr.polygon(star, fill="white")
+p.dr.line(star + star[:2], fill="black", width=5)
+edge = np.abs(np.array(p.im).astype(int)).sum(axis=2) < 150
+let = draw_text(p, (310, 205), "RUSTAN", size=52, anchor="mm") | draw_text(p, (300, 262), "MIGA", size=52, anchor="mm")
+before = np.array(p.im).astype(int)
+p.dr.line([(350, 262), (star[4][0], star[4][1])], fill="black", width=4)          # a letter hangs on one of the points
+let |= np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+u = add_block(p, [150, 110, 470, 350], None, None)
+job, src, clean = run(p, "erase_burst", {u: {"tr": "x"}})
+line = edge & ~dilate(let, 4)
+check(line.sum() > 3000 and dark(clean)[line].mean() > 0.985, f"a burst's outline keeps its points ({dark(clean)[line].mean():.3f})")
+
+# ---- a sound effect in white letters: the letters go, not their counters alone
+for name, ground, edge in (("in a dark outline", (240, 205, 130), 9), ("on dark art", (22, 26, 40), 5)):
+    p = pagekit.Page(560, 300, "en")
+    p.dr.rectangle([0, 0, 560, 300], fill=ground)
+    p.dr.rectangle([0, 236, 560, 300], fill=(150, 110, 70))                       # a floor under it
+    let = draw_text(p, (120, 130), "BOOAD", size=72, stroke=edge) if edge > 5 else np.zeros((300, 560), bool)
+    let = let | draw_text(p, (120, 130), "BOOAD", size=72, fill="white", stroke=5, stroke_fill="white")   # letters far
+    #                                                                              thicker than their outline
+    u = add_block(p, [bbox_of(let)[0] - 6, bbox_of(let)[1] - 6, bbox_of(let)[2] + 6, bbox_of(let)[3] + 6], None, None, kind="sfx",
+                  src="BOOAD")
+    job, src, clean = run(p, f"erase_light_{edge}", {u: {"tr": "x"}}, {"src": "en", "dst": "ko", "sfx": True})
+    white = let & (src.min(axis=2) > 230)
+    n = int((clean.min(axis=2) > 230)[white].sum())
+    check(white.sum() > 2000 and n <= 0.01 * white.sum(), f"white letters {name}: gone ({n} of {int(white.sum())} px left)")
+    lt = ip.light_letters(np.array(p.im), p.tlab == p.blocks[-1]["id"], ip.sfx_strokes(np.array(p.im), p.tlab == p.blocks[-1]["id"]))
+    check(lt is not None and lt[let].mean() > 0.97 and not (lt & ~dilate(let, 16)).any(),
+          f"white letters {name}: light_letters gives them with their outline")
+    check(not (np.abs(clean - src).sum(axis=2) > 30)[~dilate(p.tlab > 0, 8)].any(), f"white letters {name}: the art beyond stays")
+# dark letters with light specks in them stay sfx_strokes' own
+p = pagekit.Page(560, 300, "en")
+p.dr.rectangle([0, 0, 560, 300], fill=(240, 205, 130))
+let = draw_text(p, (120, 130), "BOOAD", size=72)
+bx = bbox_of(let)
+tm = np.zeros((300, 560), bool)
+tm[bx[1] - 6:bx[3] + 6, bx[0] - 6:bx[2] + 6] = True
+st = ip.sfx_strokes(np.array(p.im), tm)
+check(st is not None and ip.light_letters(np.array(p.im), tm, st) is None, "dark letters with light counters are no light letters")
+# ... nor is the light halo of dark letters on dark art (it was taken for them, and with it the light rims of lines beside them)
+p = pagekit.Page(560, 300, "en")
+p.dr.rectangle([0, 0, 560, 300], fill=(130, 82, 34))
+for y in (86, 176):
+    p.dr.line([(96, y), (180, y + (30 if y < 100 else -30))], fill="white", width=14)
+    p.dr.line([(96, y), (180, y + (30 if y < 100 else -30))], fill="black", width=5)
+let = draw_text(p, (190, 130), "BOOAD", size=44, stroke=6, stroke_fill="white")
+bx = bbox_of(let)
+tm = np.zeros((300, 560), bool)
+tm[bx[1] - 6:bx[3] + 6, bx[0] - 6:bx[2] + 6] = True
+st = ip.sfx_strokes(np.array(p.im), tm)
+check(st is not None and ip.light_letters(np.array(p.im), tm, st) is None, "the light halo of dark letters is no light lettering")
+# ... nor light fields of the drawing, closed in by its lines
+p = pagekit.Page(560, 300, "en")
+p.dr.rectangle([0, 0, 560, 300], fill=(40, 40, 90))
+for x in (60, 200, 340):
+    p.dr.rectangle([x, 60, x + 128, 200], fill=(240, 225, 180))
+tm = np.zeros((300, 560), bool)
+tm[52:208, 52:476] = True
+dk = np.zeros((300, 560), bool)
+dk[60:200, 190:199] = True
+check(ip.light_letters(np.array(p.im), tm, dk) is None, "light fields closed in by drawn lines are no light letters")
+# ... nor the paper of a balloon or a caption box off the balloon map whose text is called a sound effect (paper_piece): it was
+# taken whole, with its outline
+for shape in ("balloon", "caption"):
+    for words, w, h in ((("NO WAY", "HERE"), 92, 58), (("STOP!",), 74, 34), (("OH",), 44, 34)):
+        p = pagekit.Page(560, 300, "en")
+        p.dr.rectangle([0, 0, 560, 300], fill=(60, 90, 70))
+        (p.dr.ellipse if shape == "balloon" else p.dr.rectangle)([280 - w, 150 - h, 280 + w, 150 + h], fill="white", outline="black", width=4)
+        let = np.any([draw_text(p, (280, 150 + 38 * (k - (len(words) - 1) / 2)), ln, size=30, anchor="mm") for k, ln in enumerate(words)], axis=0)
+        bx = bbox_of(let)
+        for g in (14, 26):
+            tm = np.zeros((300, 560), bool)
+            tm[bx[1] - g:bx[3] + g, bx[0] - g:bx[2] + g] = True
+            st = ip.sfx_strokes(np.array(p.im), tm)
+            got = None if st is None else ip.light_letters(np.array(p.im), tm, st)
+            check(got is None, f"a {shape}'s paper with {len(words)} line(s) of dark letters is no light lettering (mask + {g} px)")
+    # (a "!" alone: its bar and its dot fill their own hulls, as counters do)
+    for size, w, h in ((44, 26, 36), (64, 40, 52)):
+        p = pagekit.Page(560, 300, "en")
+        p.dr.rectangle([0, 0, 560, 300], fill=(60, 90, 70))
+        (p.dr.ellipse if shape == "balloon" else p.dr.rectangle)([280 - w, 150 - h, 280 + w, 150 + h], fill="white", outline="black", width=4)
+        bx = bbox_of(draw_text(p, (280, 150), "!", size=size, anchor="mm"))
+        for g in (14, 26):
+            tm = np.zeros((300, 560), bool)
+            tm[bx[1] - g:bx[3] + g, bx[0] - g:bx[2] + g] = True
+            st = ip.sfx_strokes(np.array(p.im), tm)
+            check(st is not None and ip.light_letters(np.array(p.im), tm, st) is None,
+                  f"a {shape}'s paper with nothing but ! in it is no light lettering (size {size}, mask + {g} px)")
+# ... while a light letter with two counters goes with its outline: they are of one size (8), or lie across their line
+for word in ("8", "B", "88"):
+    p = pagekit.Page(560, 300, "en")
+    p.dr.rectangle([0, 0, 560, 300], fill=(200, 90, 60))
+    let = draw_text(p, (280, 150), word, size=110, fill="white", stroke=9, stroke_fill="black", anchor="mm")
+    st = ip.sfx_strokes(np.array(p.im), dilate(let, 3))
+    lt = None if st is None else ip.light_letters(np.array(p.im), dilate(let, 3), st)
+    check(lt is not None and lt[let].mean() > 0.95, f"light letters with two counters ({word}) go with their outline")
+# a drawn line that runs on from light letters (a tile's joint, a door's edge) stays, also the part of it in the mask
+p = pagekit.Page(560, 300, "en")
+p.dr.rectangle([0, 0, 560, 300], fill=(225, 220, 195))
+p.dr.line([(166, 100), (166, 40)], fill=(90, 80, 70), width=2)
+p.dr.line([(384, 180), (520, 180)], fill=(20, 20, 20), width=2)
+for x in (150, 250, 350):
+    p.dr.rounded_rectangle([x, 100, x + 34, 200], 8, fill="white", outline="black", width=5)
+tm = np.zeros((300, 560), bool)
+tm[70:216, 130:410] = True
+line = np.zeros((300, 560), bool)
+line[40:88, 165:168] = line[179:182, 397:520] = True
+st = ip.sfx_strokes(np.array(p.im), tm)
+lt = ip.light_letters(np.array(p.im), tm, st if st is not None else np.array(p.im).sum(axis=2) < 200)
+check(lt is not None and lt[108:193, 150:156].all() and not lt[line].any(), "a drawn line that touches light letters stays")
+# (the white rim of one dark digit in a black outline is no paper: the digit goes with both outlines)
+p = pagekit.Page(560, 300, "en")
+p.dr.rectangle([0, 0, 560, 300], fill=(200, 60, 60))
+let = draw_text(p, (280, 150), "5", size=90, stroke=13, anchor="mm")
+let = let | draw_text(p, (280, 150), "5", size=90, fill="white", stroke=8, stroke_fill="white", anchor="mm")
+let = let | draw_text(p, (280, 150), "5", size=90, anchor="mm")
+st = ip.sfx_strokes(np.array(p.im), dilate(let, 2))
+lt = None if st is None else ip.light_letters(np.array(p.im), dilate(let, 2), st)
+check(lt is not None and lt[let].mean() > 0.97, "a dark digit in a white and a black outline goes with both")
+# ... nor a panel's light ground that runs on out of the look round the mask: only a bit of it was seen, and that lay in the mask
+p = pagekit.Page(560, 420, "en")
+p.dr.rectangle([0, 0, 560, 420], fill=(150, 60, 40))
+p.dr.rectangle([0, 0, 560, 70], fill=(250, 220, 90))
+p.dr.rectangle([150, 118, 410, 232], fill=(250, 220, 90), outline=(20, 20, 30), width=8)
+p.dr.rectangle([268, 60, 292, 132], fill=(250, 220, 90))                      # its way out, into the ground round it
+for x in (262, 293):
+    p.dr.line([(x, 60), (x, 124)], fill=(20, 20, 30), width=10)
+p.dr.polygon([(334, 118), (410, 118), (410, 232), (306, 232)], fill=(20, 20, 30))   # (a dark figure in the panel)
+let = draw_text(p, (236, 178), "OO", size=88, anchor="mm")                     # (two round spots: paper_piece says nothing of them)
+tm = np.zeros((420, 560), bool)
+tm[126:226, 158:404] = True
+st = ip.sfx_strokes(np.array(p.im), tm)
+check(st is not None and ip.light_letters(np.array(p.im), tm, st) is None, "a light ground that runs on beyond the mask is no light lettering")
+
+# ---- a drawn box that was taken for a balloon (worker/paper_box.py), its text mask one rectangle from past its line on the left to
+# the middle and letter shapes on the right, as the finder gives them: the line under the rectangle stays, also with the box's own
+# paper colour beyond it, and so does the art there. Letters that hang on the line go: alone in a side, two side by side, in a corner
+PAPER, INK = (236, 206, 156), (66, 46, 42)
+
+
+def drawn_box(tilt, step, shade=0, art=0):
+    """-> (page, unit, letters, the line, the art). `tilt`: px the box's top and bottom rise over its width; `step`: px its lower right
+    part ends higher; `shade`: how much darker its paper is on the right; `art`: a drawing on all four sides of the box."""
+    p = pagekit.Page(420, 330, "en")
+    p.dr.rectangle([0, 0, 420, 330], fill=PAPER)
+    p.dr.rectangle([0, 0, 420, 46], fill=(176, 104, 76))                       # art above and on the right, paper on the left and below
+    p.dr.rectangle([318, 0, 420, 330], fill=(96, 130, 84))
+    if art:
+        p.dr.rectangle([0, 46, 420, 330], fill=(96, 130, 84))
+        p.dr.rectangle([0, 200, 420, 330], fill=(190, 130, 80))
+        for k in range(12):
+            p.dr.line([(8 + 34 * k, 330), (20 + 34 * k, 262)], fill=(50, 80, 50), width=3)
+            p.dr.line([(0, 60 + 22 * k), (99, 70 + 22 * k)], fill=(50, 80, 50), width=2)
+    for k in range(6):
+        p.dr.line([(20 + 60 * k, 0), (44 + 60 * k, 46)], fill=(110, 60, 50), width=3)
+    shape = [(100, 60 + tilt), (300, 60), (300, 250 - step), (190, 250 - step + tilt // 2), (190, 250 + tilt // 2), (170, 250), (166, 268),
+             (158, 268), (156, 250), (100, 250 + tilt)]
+    p.dr.polygon(shape, fill=PAPER)
+    if shade:
+        a = np.array(p.im).astype(int)
+        inner = Image.new("L", (420, 330))
+        ImageDraw.Draw(inner).polygon(shape, fill=255)
+        a[np.array(inner) > 0] -= (np.clip((np.arange(420) - 100) / 200, 0, 1) * shade).astype(int)[None, :, None].repeat(330, 0)[np.array(inner) > 0]
+        p.im.paste(Image.fromarray(a.clip(0, 255).astype(np.uint8)))
+    clean = np.array(p.im)
+    p.dr.line(shape + shape[:1], fill=INK, width=3)
+    line = np.abs(np.array(p.im).astype(int) - clean).sum(axis=2) > 90
+    ImageDraw.floodfill(free := Image.fromarray((~line).astype(np.uint8) * 255).copy(), (140, 150), 128)
+    inside = np.array(free) == 128
+    let = np.any([draw_text(p, (122 + 31 * c, 84 + 30 * k), ch, size=26, fill=INK, anchor="mm") for c, col in enumerate(("KATRE", "TORNE", "MIBAN", "GENT", "RUSE", "AKTE"))
+                  for k, ch in enumerate(col)], axis=0)
+    before = np.array(p.im).astype(int)
+    for a, b in (((286, 114), (299, 110)), ((286, 144), (299, 140)), ((286, 174), (299, 170)),       # letters' ends on the right side's line
+                 ((284, 75), (299, 62)), ((176, 62 + tilt // 2), (176, 76)), ((206, 62 + tilt // 2), (206, 76))):
+        p.dr.line([a, b], fill=INK, width=3)
+    let |= np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    ink = np.abs(np.array(p.im).astype(int) - np.array(PAPER)).sum(axis=2) > 200
+    # the box's map as the search gives it: its paper joined up, holes closed, letters that hang on the line cut out of it
+    n, lab, st, _ = cv2.connectedComponentsWithStats((inside & ~ink).astype(np.uint8), connectivity=4)
+    body = lab == 1 + st[1:, cv2.CC_STAT_AREA].argmax()
+    n, lab = cv2.connectedComponents((~body).astype(np.uint8), connectivity=8)
+    body |= ~np.isin(lab, np.unique(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]))) & (lab > 0)
+    body = body & ~dilate(~inside, 1)
+    mask = np.zeros((330, 420), bool)
+    mask[52:262, 86:216] = True
+    mask |= dilate(let, 2) & inside
+    bi = add_map(p, body)
+    p.bubbles[bi]["taken"] = True
+    u = add_block(p, bbox_of(mask), mask, bi)
+    art = ~dilate(inside, 4)
+    return p, u, let & inside & ~dilate(line, 2), line & ~dilate(let, 3), art
+
+
+for tilt, step, shade, art in ((0, 0, 0, 0), (6, 0, 0, 0), (0, 14, 0, 0), (4, 12, 14, 0), (0, 0, 0, 1), (6, 14, 0, 1)):
+    p, u, let, line, art = drawn_box(tilt, step, shade, art)
+    what = "a drawn box" + (", crooked" if tilt else "") + (", with a step" if step else "") + (", darker on one side" if shade else "")
+    what += ", on paper" if (src_px := np.array(p.im)[150, 60].sum()) > 500 else ", in a drawing"
+    job, src, clean = run(p, f"erase_taken_{tilt}_{step}_{shade}_{src_px}", {u: {"tr": "x"}})
+    n = int((np.abs(clean - src).sum(axis=2) > 90)[line].sum())
+    check(line.sum() > 1500 and n <= 0.01 * line.sum(), f"{what}: its own line stays under a mask wider than the box ({n} of {int(line.sum())} px painted)")
+    n = int((np.abs(clean - src).sum(axis=2) > 0)[art].sum())
+    check(n == 0, f"... and so does the art round it ({n} px changed)")
+    n = int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 200)[let].sum())
+    check(let.sum() > 3000 and n <= 0.01 * let.sum(), f"... its letters go, also those that hang on the line ({n} of {int(let.sum())} px left)")
+    at = [np.median(clean[90:230, x - 4:x + 4].reshape(-1, 3), axis=0).sum() for x in (110, 150, 200, 250, 290)]
+    want = [sum(PAPER) - 3 * int((x - 100) / 200 * shade) for x in (110, 150, 200, 250, 290)]
+    check(max(abs(a - b) for a, b in zip(at, want)) <= 24, f"... and its paper keeps its own tone from side to side ({[int(a - b) for a, b in zip(at, want)]})")
+
+check.done()

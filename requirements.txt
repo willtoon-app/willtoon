@@ -1,0 +1,11 @@
+# The service (python -m transapp). The page worker (transapp/worker) has its own heavier needs (torch, …): the
+# installer (tools/install.py) installs both with the same exact versions.
+aiohttp==3.14.5
+pillow==12.3.0
+# .rar / .cbr and .7z / .cb7 uploads and links (libarchive 3.6.0 through libarchive-c)
+libarchive-c==5.3
+# PSD / PSB uploads (pageimport.py); also reads the layered PSD export back for its composite
+psd-tools==1.27.0
+# the layered PSD / PSB export: PhotoshopAPI writes the file
+photoshopapi==0.9.1
+# optional: poppler-utils (pdftoppm, pdfinfo, pdfimages for .pdf uploads)

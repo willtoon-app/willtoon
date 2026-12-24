@@ -1,0 +1,177 @@
+/* SPDX-License-Identifier: AGPL-3.0-only */
+/* The lines of a page (web/lines.js): the rows of ✎ Edit mode's lines column (web/reader.js), each row with its line
+   editor (kind, chips, keep, size, font, direction, translate again); the count of changed pages on Apply. */
+
+/* field borders: at least 3 : 1 against every row background (the dark look's value: style.css) */
+:root { --ln-field: #858179; }
+.mg-edit {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh); padding: 0; overflow: hidden;
+}
+.ln-dhead { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 10px; padding: 12px 16px; border-bottom: 1px solid var(--line); background: var(--paper); }
+.ln-dhead > b { font-family: var(--head); font-size: 19px; }
+.ln-count { font-size: 13px; color: var(--ink3); }
+.ln-pages { font-size: 13px; font-weight: 600; color: var(--accent); flex: 1; }
+.ln-pages:empty { flex: 1; }
+.mg-edit .mg-edit-head { padding: 10px 16px; margin: 0; border-bottom: 1px solid var(--line); }
+
+/* the count of changed pages on 💾 Apply */
+/* the count is for the eye; screen readers get it in words through aria-describedby (#ln-pages), not as a bare number */
+#mg-apply[data-n]::after { content: attr(data-n); content: attr(data-n) / ""; display: inline-grid; place-items: center; min-width: 20px; height: 20px; margin-left: 8px; padding: 0 6px;
+  border-radius: 999px; background: #fff; color: var(--accent-fill); font-size: 12px; font-weight: 700; }
+
+/* the table */
+#mg-units.mg-units { display: block; }
+.ln-grid { display: grid; grid-template-columns: 34px minmax(0, 1fr) minmax(0, 1.15fr) 104px; gap: 12px; align-items: start; }
+#mg-units .mg-unit { display: block; padding: 10px 16px; border: 0; border-bottom: 1px solid var(--line); border-radius: 0; background: var(--card); box-shadow: none; }
+#mg-units .mg-unit:hover { background: var(--paper); }
+#mg-units .mg-unit:focus-visible { outline: 3px solid var(--accent); outline-offset: -3px; }
+/* the chosen line: background, a bar at its left edge and the number in reverse (not colour alone) */
+#mg-units .mg-unit.sel { background: var(--accent-soft); box-shadow: inset 4px 0 0 var(--accent); }
+#mg-units .mg-unit.over { box-shadow: inset 4px 0 0 var(--warn); }
+#mg-units .mg-unit.sel.over { box-shadow: inset 4px 0 0 var(--accent); }
+/* a pill as wide as its digits (one line always: ↑ and every digit, 1 to 999, also in the phones' 28 px column, which a
+   wider pill overruns into the gap beside it) */
+.ln-n { display: inline-flex; flex-wrap: nowrap; align-items: center; justify-content: center; gap: 1px; box-sizing: border-box;
+  width: max-content; min-width: 26px; height: 26px; padding: 0 4px; border: 0; border-radius: 13px; white-space: nowrap;
+  background: var(--paper2); font: inherit; font-size: 12px; font-weight: 700; line-height: 1; font-variant-numeric: tabular-nums; color: var(--ink2); }
+.ln-n > span { flex: none; white-space: nowrap; }
+.mg-unit.sel .ln-n { background-color: var(--accent-fill); color: #fff; }
+/* the number is the way back to its box on the page (web/reader.js rdBackTo): a 26 px button (over the 24 px minimum); its ↑ shows on
+   the chosen row and under the pointer or the keyboard (the jump's back-reference, as ↑3 in a PDF) */
+button.ln-n { position: relative; cursor: pointer; justify-self: start; align-self: start; }
+button.ln-n:focus-visible { outline: 3px solid var(--accent); outline-offset: 2px; }
+.ln-n .ln-up { display: none; font-size: 10px; }
+.mg-unit.sel .ln-n .ln-up, button.ln-n:hover .ln-up, button.ln-n:focus-visible .ln-up { display: inline; }
+.mg-unit.sel button.ln-n, button.ln-n:hover, button.ln-n:focus-visible { padding: 0 3px; }
+button.ln-n:hover { background-color: var(--ink); color: var(--paper); }
+/* a jump's landing (web/reader.js rdFlash): the row flashes once */
+@keyframes ln-flash { 0%, 35% { box-shadow: inset 4px 0 0 var(--accent), inset 0 0 0 2px var(--accent); } 100% { box-shadow: inset 4px 0 0 var(--accent); } }
+#mg-units .mg-unit.rd-flash { animation: ln-flash 1.6s ease-out 1; }
+#mg-units .mg-u-src { color: var(--ink2); font-size: 15px; background: none; padding: 2px 0; margin: 0; }
+#mg-units .mg-u-src .mg-src-input { display: block; width: 100%; margin-top: 6px; }
+#mg-units .mg-u-src .mg-src-input[hidden] { display: none; }
+#mg-units .mg-src-edit { min-height: 24px; padding: 2px 4px; }
+.ln-tr textarea { width: 100%; min-height: 44px; border: 1px solid var(--ln-field); border-radius: 8px; padding: 6px 8px; background: var(--card); font-size: 15px; resize: vertical; }
+.ln-tr textarea:focus { border-color: var(--ink2); }
+.ln-tr textarea:focus-visible { outline: 3px solid var(--accent); outline-offset: 1px; }
+.mg-unit.ln-changed .ln-tr textarea { border-color: var(--accent); border-width: 2px; }
+.ln-ctl { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 14px; margin: 8px 0 0 46px; font-size: 13px; color: var(--ink2); }
+#mg-units .ln-ctl .mg-u-head, #mg-units .ln-ctl .mg-u-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; margin: 0; padding: 0; border: 0; color: var(--ink2); }
+#mg-units .ln-ctl .mg-u-head > b { display: none; }
+#mg-units .ln-ctl label.inline { color: var(--ink2); min-height: 28px; }
+.ln-ctl select { min-height: 28px; padding: 3px 26px 3px 8px; font-size: 13px; border: 1px solid var(--ln-field); border-radius: 6px; background-color: var(--card); }
+/* a line's menus (here and in the line card) are as wide as their chosen text. Without this the browser sizes a select from
+   its options measured without the language's own letter forms (OpenType 'locl'), while the chosen text is drawn with them:
+   in Korean the brackets and spaces are wider, so the old size menu's "Aa 자동 (36 px)" lost its end to "…" (2 - 3 px short) */
+#mg-units select, #rd-card select { field-sizing: content; }
+/* … but on a phone, where they have 16 px letters (style.css), never wider than the card or the list (a long font name
+   ends in …; the open menu shows it whole) */
+@media (pointer: coarse) and (max-width: 960px) {
+  #mg-units select, #rd-card select, #mg-units label.inline, #rd-card label.inline { min-width: 0; max-width: 100%; text-overflow: ellipsis; }
+  #mg-units .ln-ctl .mg-u-head, #mg-units .ln-ctl .mg-u-tools { min-width: 0; max-width: 100%; }
+}
+/* 🔠 Letter size [−] [100] % [+] [↺] (web/lines.js lnEditor; here and in the line card): the field holds a whole percent,
+   wide enough for "200"; the browser's own up / down arrows are not drawn (− and + are the buttons beside it) */
+.ln-size { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 4px 6px; max-width: 100%; }
+.ln-size-ctl { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.ln-size input[data-scale] { width: 4.2em; min-height: 28px; padding: 3px 4px; font-size: 13px; text-align: center; font-variant-numeric: tabular-nums;
+  border: 1px solid var(--ln-field); border-radius: 6px; background-color: var(--card); appearance: textfield; -moz-appearance: textfield; }
+.ln-size input[data-scale]::-webkit-inner-spin-button, .ln-size input[data-scale]::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.ln-size .ln-size-b { min-width: 28px; min-height: 28px; padding: 2px 6px; justify-content: center; font-size: 15px; line-height: 1;
+  border-color: var(--ln-field); border-radius: 6px; background: var(--card); color: var(--ink); }
+.ln-size .ln-size-b:hover { background: var(--paper2); }
+/* the translation box grows with its text up to about 10 lines, then scrolls (web/reader.js grows it in browsers without
+   field-sizing) */
+.ln-tr textarea, #rd-card textarea[data-tr] { field-sizing: content; max-height: 16em; max-height: calc(10lh + 18px); }
+#mg-units .mg-src-input { border-color: var(--ln-field); }
+
+/* the language of the lines: one font list per language, Korean breaks between words, Japanese keeps its line-start rules */
+/* the same rules in the line card beside the page (web/reader.js renders the same editor there) */
+#mg-units .mg-u-src:lang(en), #rd-card .mg-u-src:lang(en) { word-break: normal; overflow-wrap: anywhere; }
+/* (the font list of the line's own language, style.css :lang rules: the page's faces when it is the page's language, the
+   device's fonts otherwise) */
+#mg-units .mg-u-src:lang(ja), #mg-units .mg-src-input:lang(ja), #rd-card .mg-u-src:lang(ja), #rd-card .mg-src-input:lang(ja) { font-family: var(--sans); }
+#mg-units .mg-u-src:lang(ko), #mg-units .mg-src-input:lang(ko), #rd-card .mg-u-src:lang(ko), #rd-card .mg-src-input:lang(ko) { font-family: var(--sans); }
+#mg-units :lang(ja), #rd-card :lang(ja) { word-break: normal; line-break: strict; line-height: 1.6; }
+#mg-units :lang(ko), #rd-card :lang(ko) { word-break: keep-all; overflow-wrap: anywhere; line-height: 1.6; }
+
+/* "Move the text" beside the chips of a line whose text spills (the lines table and the line card); not on a kept line */
+.mv-go { min-height: 28px; padding: 3px 10px; font-size: 13px; white-space: nowrap; }
+.mg-unit.skip .mv-go, .rd-unit.skip .mv-go { display: none; }
+@media (max-width: 520px) { .mv-go { min-height: 44px; } }
+
+/* the state chip: a word and a dot, never colour alone */
+.ln-chip { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: 999px; white-space: nowrap; }
+.ln-chip.done { background: var(--paper2); color: var(--ink2); }
+.ln-chip.work { background: var(--paper2); color: var(--ink); box-shadow: inset 0 0 0 1px var(--ink3); }
+.ln-chip.look { background: var(--warn-soft); color: var(--warn); }
+.ln-dot { width: 7px; height: 7px; border-radius: 50%; background: currentColor; }
+
+/* compact rows: number, source and chip on top, the translation under them */
+@media (max-width: 720px) {
+  .ln-grid { grid-template-columns: 28px 1fr auto; grid-template-areas: "n s c" "n t t"; gap: 6px 10px; }
+  .ln-grid .ln-n { grid-area: n; } .ln-grid .mg-u-src { grid-area: s; } .ln-grid .ln-tr { grid-area: t; } .ln-grid .ln-st { grid-area: c; }
+  .ln-ctl { margin-left: 0; }
+}
+
+
+/* 🤖 a line your AI agent lettered itself (web/lines.js lnLookChip / lnLookBtn): its chip in the line's head, and
+   "Use this app's lettering" while it is chosen (sent on 💾 Apply) */
+.mg-agent { color: var(--ok); }
+.mg-u-tools [data-app-look].on { border-color: var(--ok); color: var(--ok); background: var(--ok-soft); }
+
+/* motion only for those who did not ask the system for less */
+@media (prefers-reduced-motion: no-preference) {
+  #mg-units .mg-unit { transition: background-color .12s; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #mg-units .mg-unit, .mg-edit button { transition: none; }
+  #mg-units .mg-unit.rd-flash { animation: none; }
+}
+
+/* A finger's areas in a line's row: 40 px (a tablet), 44 px (a phone). Each is the control itself, so what is measured is what
+   takes the press, and it lies in empty room only: never over a neighbour, the line's words or its field.
+   - The number stays the pill it is, inside a clear border, 40 px wide on a phone too: at its left is the tick, at its right the
+     words, and a browser lets an area reach some px further than it is (a number of three digits and ↑ fills the room at its
+     right itself, so it has no border there).
+   - "Correct the source" stands beside a short line, as high as its words: it reaches up into the row's own edge. Under a
+     longer line the gap between the two is as much as it reaches up, so it starts where the words end. The 6 px between it and
+     the field stay: a browser gives a tap between two things to the nearer one, so the field's edge needs that room. */
+@media (pointer: coarse), (max-width: 520px) {
+  #mg-units { --ln-tap: 40px; }
+  #mg-units button.ln-n { min-width: 40px; height: var(--ln-tap); margin: calc((26px - var(--ln-tap)) / 2) -7px; border: solid transparent; border-width: calc((var(--ln-tap) - 26px) / 2) 7px;
+    border-radius: 20px / calc(var(--ln-tap) / 2); background-clip: padding-box; }
+  #mg-units button.ln-n.ln-n3 { margin-right: 0; border-right-width: 0; border-radius: 20px 13px 13px 20px / calc(var(--ln-tap) / 2); }
+  #mg-units button.ln-n:focus-visible { outline-offset: -5px; }
+  #mg-units .mg-u-src { display: flex; flex-wrap: wrap; align-items: flex-start; gap: calc((var(--ln-tap) - 24px) / 2) 6px; }
+  #mg-units .mg-src-text { min-width: 0; }
+  #mg-units .mg-u-src .hint { margin-left: 0; line-height: 24px; }
+  #mg-units .mg-src-edit { min-width: 44px; min-height: var(--ln-tap); margin: calc((24px - var(--ln-tap)) / 2) 0 -2px; padding: 2px 4px 2px 0; text-align: start; }
+}
+@media (max-width: 520px) { #mg-units { --ln-tap: 44px; } }
+/* Fingers on a wider screen (a tablet): 40 px to tap */
+@media (pointer: coarse) {
+  .ln-ctl select, .ln-ctl button, #mg-units .ln-ctl label.inline, .mv-go,
+  .ln-size input[data-scale] { min-height: 40px; }
+  .ln-size .ln-size-b { min-width: 40px; min-height: 40px; }
+  #rd-card .mg-src-edit { min-height: 40px; }
+}
+/* Fingers (the rule web/exports.css keeps, and web/style.css repeats for the bars): at 520 px and narrower the things a
+   person taps in this panel take a 44 px height — the pickers (mode, translate, font) were 28 px, "Correct the source"
+   25 px, and each line's field 28 px. The words stay where they were and nothing above 520 px changes. */
+@media (max-width: 520px) {
+  .ln-ctl select, #mg-units .ln-ctl label.inline, .ln-ctl button.link,
+  .ln-ctl input { min-height: 44px; }
+  /* the letter size's − / + / ↺ and its field, in the table and in the line card */
+  .ln-size .ln-size-b { min-width: 44px; min-height: 44px; }
+  .ln-size input[data-scale] { min-height: 44px; }
+  #mg-units .ln-ctl label.inline { align-items: center; }
+  .ln-ctl button.link { display: inline-flex; align-items: center; }
+  /* "Correct the source" in the reader's card (24 px in web/reader.css; the one in the lines' rows: above) */
+  #rd-card .mg-src-edit { min-height: 44px; align-items: center; }
+  /* The project-font <select> is as wide as its longest option. In Japanese that option is written in full-width CJK
+     (`Comic Neue Bold（プロジェクトのフォント）`), so the control is 293 px where English's is 202 — wider than this
+     panel, which then clips it. `min-width: 0` on the tools row and its label lets the flex item shrink below its
+     content width so the select can fit; nothing changes above 520 px, and a select that already fitted keeps its size. */
+  #mg-units .ln-ctl .mg-u-tools, #mg-units .ln-ctl .mg-u-tools label.inline { min-width: 0; }
+}

@@ -1,0 +1,156 @@
+<!doctype html>
+<!-- SPDX-License-Identifier: AGPL-3.0-only -->
+<!-- How to use Willtoon (Español). Written by a script from the app's own words, so a button has the same name here and
+     in the app; a change by hand is lost at its next run. No script but theme_boot.js (the app's light or dark look). -->
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="icon" href="../favicon-32.png" sizes="32x32" type="image/png">
+<link rel="icon" href="../favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="../apple-touch-icon.png">
+<title>Cómo usar Willtoon</title>
+<script src="../theme_boot.js" integrity="sha384-sx45LVVBz+oEvgIS6wm9lgtz39DI8mfxwJaCOTjRWualVRNE4CVi5eRY69MMvZ/5" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="../uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
+<link rel="stylesheet" href="../howto.css" integrity="sha384-6ThlFwhu5XjTEvk4HDYM6nGxrBzahhKhrjkqEuD7VhjQm8j5USYW13n44CdPot6c" crossorigin="anonymous">
+</head>
+<body>
+<header class="top">
+<a class="brand" href="/"><img class="logo-l" src="../logo.svg" width="122" height="38" alt="Willtoon"><img class="logo-d" src="../logo-dark.svg" width="122" height="38" alt="Willtoon"></a>
+<span class="spacer"></span>
+<a class="to-toc" href="#toc">En esta página</a>
+<details class="langs"><summary aria-label="Idioma: Español">Español<svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg></summary><nav aria-label="Idioma"><a href="en.html" hreflang="en" lang="en">English</a> <a href="de.html" hreflang="de" lang="de">Deutsch</a> <a href="es.html" hreflang="es" lang="es" aria-current="page">Español</a> <a href="fr.html" hreflang="fr" lang="fr">Français</a> <a href="id.html" hreflang="id" lang="id">Bahasa Indonesia</a> <a href="it.html" hreflang="it" lang="it">Italiano</a> <a href="ja.html" hreflang="ja" lang="ja">日本語</a> <a href="ko.html" hreflang="ko" lang="ko">한국어</a> <a href="pl.html" hreflang="pl" lang="pl">Polski</a> <a href="pt.html" hreflang="pt" lang="pt">Português</a> <a href="ru.html" hreflang="ru" lang="ru">Русский</a> <a href="uk.html" hreflang="uk" lang="uk">Українська</a> <a href="vi.html" hreflang="vi" lang="vi">Tiếng Việt</a> <a href="zh-hans.html" hreflang="zh-hans" lang="zh-hans">简体中文</a> <a href="zh-hant.html" hreflang="zh-hant" lang="zh-hant">繁體中文</a></nav></details>
+</header>
+<main>
+<div class="hero">
+<h1>Cómo usar Willtoon</h1>
+<p class="lead">De las páginas de tu cómic a una traducción terminada, paso a paso.</p>
+</div>
+<nav class="toc" id="toc" aria-labelledby="toc-h">
+<p id="toc-h">En esta página</p>
+<ol>
+<li><a href="#add-pages">Añadir páginas</a></li>
+<li><a href="#options">Elegir idiomas y opciones</a></li>
+<li><a href="#translate">Traducir</a></li>
+<li><a href="#read">Leer</a></li>
+<li><a href="#edit">Corregir líneas y páginas en Modo edición</a><ul><li><a href="#edit-lines">Líneas</a></li><li><a href="#edit-boxes">Cajas de texto</a></li><li><a href="#edit-missed">Texto que faltó</a></li><li><a href="#edit-draw">Dibujar</a></li><li><a href="#edit-find">Buscar · Nombres propios</a></li><li><a href="#edit-again">Volver a hacer líneas</a></li><li><a href="#edit-undo">Deshacer · Rehacer</a></li></ul></li>
+<li><a href="#ai-agent">Usar tu propio agente de IA</a></li>
+<li><a href="#download">Descargar</a></li>
+<li><a href="#settings">Ajustes</a></li>
+<li><a href="#keys">Atajos de teclado</a></li>
+<li><a href="#privacy">Privacidad y seguridad</a></li>
+</ol>
+</nav>
+<div class="doc">
+<section id="add-pages">
+<h2>Añadir páginas</h2>
+<ol class="steps"><li>Pulsa <b>Nuevo proyecto</b>. Suelta las páginas de tu cómic en el recuadro o haz clic en él para elegir archivos.</li><li>Puedes añadir imágenes y archivos .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif y .psd.</li><li>Las páginas siguen el orden de sus nombres de archivo: 001, 002, 003.</li></ol>
+<p class="warn">Añade solo páginas que tengas derecho a usar.</p>
+<p>Guarda los archivos de Photoshop con Maximize Compatibility activado; si no, no se pueden leer.</p>
+<p>¿Tus páginas están en una página web? <b>Herramientas útiles</b>, al pie de la aplicación, enumera programas para guardarlas en tu dispositivo.</p>
+<p>También puedes pegar un enlace directo a una imagen, un archivo comprimido, un .pdf o un .epub. Un enlace a una página web no funciona.</p>
+</section>
+<section id="options">
+<h2>Elegir idiomas y opciones</h2>
+<ol class="steps"><li><b>De</b> es el idioma de las páginas. <b>A</b> es el idioma en el que quieres leer.</li><li>Revisa <b>Sentido de lectura</b>. Sigue el idioma de las páginas. Cámbialo si una edición se lee al revés, como una edición en inglés de un manga japonés que sigue leyéndose de derecha a izquierda.</li></ol>
+<p class="warn">Los idiomas y el orden de los globos no se pueden cambiar después. Para cambiarlos, añade las páginas otra vez como un proyecto nuevo. Si la aplicación nota que las páginas están en un idioma distinto del que elegiste, te pregunta antes de seguir.</p>
+<dl><div><dt>Rotulación</dt><dd>La fuente de las palabras traducidas. Más adelante puedes dar otra fuente a una línea suelta.</dd></div></dl>
+<h3>¿Quién traduce?</h3>
+<dl><div><dt>Esta aplicación</dt><dd>Los modelos de esta aplicación traducen y rotulan cada página.</dd></div><div><dt>Mi agente de IA</dt><dd>Tu propio agente de IA traduce y rotula cada línea; esta aplicación encuentra, lee y borra el texto.</dd></div><div><dt>Yo</dt><dd>Tú escribes cada traducción; esta aplicación encuentra, lee, borra y rotula el texto.</dd></div><div><dt>Mixto</dt><dd>Elige para cada página cuando estén leídas: esta aplicación, tu agente de IA o tú.</dd></div><div><dt>Nota de estilo</dt><dd>Escribe lo que el traductor debe saber, como la forma de hablar de un personaje. La nota llega al traductor de esta aplicación y a tu agente de IA. Las líneas ya traducidas no cambian.</dd></div></dl>
+<h3>Texto en la ilustración</h3>
+<dl><div><dt>Traducir todo</dt><dd>Carteles, ropa y pantallas de la ilustración se traducen y se rotulan a juego.</dd></div><div><dt>Solo globos y narración</dt><dd>El texto en la ilustración y los efectos de sonido se quedan como están dibujados; puedes traducir uno en la lista de líneas.</dd></div></dl>
+<h3>Más para este proyecto</h3>
+<p>Abre <b>Más para este proyecto</b> para el resto. Las opciones habituales ya vienen puestas.</p>
+<dl><div><dt>Tamaño de letra del proyecto</dt><dd>Hace más grande o más pequeña toda la rotulación nueva.</dd></div><div><dt>Formato de página</dt><dd>Elige <b>Tira vertical (webtoon)</b> cuando tus imágenes sean cortes de una sola tira larga. Se unen y se vuelven a cortar entre viñetas. Esto no se puede cambiar después.</dd></div><div><dt>Mostrar al traductor cada imagen de página</dt><dd>Activado: el traductor también mira la página para ver quién habla. Desactivado: recibe solo el texto. Es un poco más rápido.</dd></div><div><dt>Traducir también los efectos de sonido</dt><dd>Desactivado: los efectos de sonido se quedan tal como están dibujados. Activado: se borran y se rotulan en el idioma nuevo. Los pequeños sobre un fondo liso salen mejor.</dd></div><div><dt>Buscar también texto fuera de los globos (carteles, ropa, efectos de sonido)</dt><dd>También lee carteles, ropa y pantallas dibujadas. Las páginas tardan más.</dd></div><div><dt>Dejar fuera de la lectura las páginas en blanco y las de solo texto</dt><dd>Las páginas en blanco se quedan como vinieron. Las de solo texto también, cuando la mayor parte del proyecto es texto.</dd></div></dl>
+</section>
+<section id="translate">
+<h2>Traducir</h2>
+<p>Pulsa <b>Traducir</b>. Cada página aparece en cuanto está rotulada, así que puedes empezar a leer mientras termina el resto.</p>
+<p>Los carteles y efectos de sonido del dibujo reciben sus letras definitivas después, página a página.</p>
+<p>Puedes cerrar la página. El trabajo sigue adelante.</p>
+<p><b>En curso</b> muestra los proyectos que se están traduciendo y cuánto ha avanzado cada uno. Haz clic en un proyecto para abrirlo.</p>
+<p><b>Detener</b> termina el trabajo y guarda las páginas terminadas. <b>Continuar</b> sigue más tarde.</p>
+</section>
+<section id="read">
+<h2>Leer</h2>
+<p>Toca el lado izquierdo o derecho de la página, desliza o usa las teclas de flecha.</p>
+<p><b>Lado a lado</b> muestra el original a la izquierda y la traducción a la derecha. Los dos botones de al lado muestran solo un idioma.</p>
+<p><b>Modo lectura</b> llena la ventana con la página. Haz clic en la página para mostrar u ocultar las barras.</p>
+<p>Si la página siguiente queda en el lado equivocado, pulsa el botón de pasar página junto al número de página. El orden de las líneas no cambia.</p>
+<p>Para omitir una página, como la de los nombres de los autores o un anuncio, abre ⋯ arriba del proyecto y pulsa <b>Ocultar esta página</b>. <b>Mostrar de nuevo</b> la vuelve a mostrar.</p>
+<p class="warn"><b>Borrar esta página para siempre</b> elimina la página y todos sus archivos. Esto no se puede deshacer.</p>
+<p>Haz clic en la estrella de un proyecto para mantenerlo en <b>Marcados</b>, arriba de la lista. Arrastra los proyectos para cambiar su orden.</p>
+</section>
+<section id="edit">
+<h2>Corregir líneas y páginas en Modo edición</h2>
+<ol class="steps"><li>Pulsa <b>Modo edición</b> debajo de la página.</li><li>Elige un texto en la página o una línea en la lista.</li><li>Escribe el texto nuevo.</li><li>Si quieres, sigue con otras páginas: tus cambios se conservan. Después pulsa <b>Aplicar</b>. Todas las páginas con cambios se vuelven a rotular juntas.</li></ol>
+<figure><img src="img/edit-en.webp" width="1400" height="888" alt="Modo edición con las herramientas a la izquierda, la página en el centro y las líneas a la derecha" loading="lazy" decoding="async"></figure>
+<p>Pulsa el número de página de arriba, escribe otro y pulsa Enter para ir a esa página.</p>
+<p>Mientras se trabaja en otro proyecto, el botón dice «<b>Esperando la tarjeta gráfica</b>». Tu página se rotula en cuanto la tarjeta queda libre.</p>
+<p class="warn">Tus cambios no aparecen en las páginas hasta que pulsas <b>Aplicar</b>. Si cierras <b>Modo edición</b> antes, se te pregunta una sola vez para todas las páginas: elige <b>Aplicar ahora</b>, <b>Guardar para después</b> o <b>Descartar</b>. Los cambios que guardes para después se pierden si abres otro proyecto o si recargas o cierras la pestaña.</p>
+<h3 id="edit-lines">Líneas</h3>
+<p>La lista muestra las líneas de la página en orden de lectura.</p>
+<p>Pulsa ↑ o ↓ para elegir una línea. Pulsa Enter para editarla. Pulsa Esc para volver a la lista.</p>
+<p><b>Siguiente por revisar</b> te lleva a la siguiente línea marcada como <b>Revisar</b>.</p>
+<dl><div><dt>Corregir el original</dt><dd>Úsalo cuando el original se leyó mal. La línea se traduce de nuevo cuando pulsas <b>Aplicar</b>.</dd></div><div><dt>dejar el original</dt><dd>Marca esto para dejar un texto tal como está dibujado.</dd></div></dl>
+<h3 id="edit-boxes">Cajas de texto</h3>
+<p>Arrastra un texto para moverlo. Arrastra sus bordes o esquinas para cambiar el tamaño de la caja. Luego pulsa <b>Aplicar</b>.</p>
+<p><b>Caja de texto: automática</b> deja que la aplicación vuelva a colocar el texto.</p>
+<p class="warn">Abre ⋯ arriba del proyecto y pulsa <b>Releer página</b>. Marca las páginas. La aplicación las vuelve a empezar desde cero. Se pierden tus líneas editadas y las cajas de texto que ajustaste a mano en ellas.</p>
+<h3 id="edit-missed">Texto que faltó</h3>
+<p>Pulsa <b>+ Caja de texto</b> y dibuja una caja alrededor del texto. La aplicación lo lee y lo traduce. Corrige cualquiera de los dos si hace falta y pulsa <b>Añadir</b>.</p>
+<p>Ajusta la caja bien pegada al texto. La aplicación borra solo las letras de dentro, no el dibujo. Si no encuentra letras, tu texto queda sobre la imagen.</p>
+<p>El proyecto puede avisar de que algunas zonas siguen en el idioma original. Pulsa <b>Mostrar el primero</b> para ver una. <b>Corregir</b> la traduce. <b>No es un error</b> la deja como está.</p>
+<h3 id="edit-draw">Dibujar</h3>
+<p>Pinta sobre la página, por ejemplo para reparar un borde borrado. Tu dibujo queda encima y la página de abajo sigue igual. Cuando termines, pulsa <b>Guardar</b> y luego <b>Terminar dibujo</b>.</p>
+<figure><img src="img/draw-en.webp" width="1400" height="888" alt="Las herramientas de dibujo a la izquierda de una página" loading="lazy" decoding="async"></figure>
+<dl><div><dt>Relleno</dt><dd>Haz clic dentro de un área para rellenarla de color. Si el color se escapa por un hueco, pulsa <b>Deshacer</b> y sube <b>Tolerancia de huecos</b>.</dd></div><div><dt>Pincel</dt><dd>Pinta con el color que elegiste. Mantén pulsado Shift para hacer una línea recta.</dd></div><div><dt>Goma</dt><dd><b>Borra a blanco de papel</b>: pinta de blanco sobre el dibujo. <b>Borra solo mis ediciones</b>: quita solo lo que pintaste.</dd></div><div><dt>Formas de marco</dt><dd>Convierte el borde de una viñeta en una forma. Arrastra sus esquinas para modificarla.</dd></div></dl>
+<h3>Reparar un borde borrado</h3>
+<ol class="steps"><li>Elige <b>Pincel</b> y activa <b>Línea recta</b>.</li><li>Pulsa <b>Tomar color de la página</b> y haz clic en el borde. El pincel ahora tiene ese color. Luego dibuja a lo largo del borde.</li><li>Para un globo redondo, dibuja tramos cortos. Mantén pulsado Shift y haz clic para añadir el tramo siguiente.</li></ol>
+<h3 id="edit-find">Buscar · Nombres propios</h3>
+<p><b>Buscar</b> busca en todas las páginas, tanto en el original como en la traducción. <b>Reemplazar</b> cambia un lugar, una página o todos. En <b>Modo edición</b>, las palabras nuevas esperan hasta que pulsas <b>Aplicar</b>.</p>
+<p><b>Nombres propios</b> muestra cómo está escrito cada nombre. <b>Cambiar la grafía en todas partes</b> corrige un nombre en cada línea donde aparece. En <b>Modo edición</b>, las líneas corregidas esperan hasta que pulsas <b>Aplicar</b>.</p>
+<h3 id="edit-again">Volver a hacer líneas</h3>
+<ol class="steps"><li>Marca las líneas y escribe qué debe cambiar.</li></ol>
+<ul><li><b>Que lo haga mi agente de IA</b>: tu agente de IA puede cambiar el texto y la rotulación.</li><li><b>Rehacer con esta aplicación</b>: esta aplicación vuelve a traducir las líneas. Solo cambia el texto.</li></ul>
+<h3 id="edit-undo">Deshacer · Rehacer</h3>
+<p>Avanza y retrocede por los cambios de la página, los haya hecho quien los haya hecho. El botón del reloj al lado muestra la lista de cambios.</p>
+</section>
+<section id="ai-agent">
+<h2>Usar tu propio agente de IA</h2>
+<p>Tu agente de IA puede leer un proyecto, traducirlo y corregir líneas igual que tú.</p>
+<p>Solo pide a tu agente de IA que se conecte a Willtoon.</p>
+<p>Paso a paso para cada agente: <a href="https://willtoon.com/connect" target="_blank" rel="noopener noreferrer">willtoon.com/connect</a></p>
+</section>
+<section id="download">
+<h2>Descargar</h2>
+<p>Abre ⋯ arriba del proyecto y pulsa <b>Descargar .cbz</b>. Los lectores de cómics abren este archivo.</p>
+<p><b>Guardar para continuar después</b> guarda todo el proyecto en un solo archivo .willtoon: páginas originales, líneas, cajas de texto, dibujos y Deshacer.</p>
+<p>Para abrirlo, suelta el archivo donde añades páginas, en willtoon.com o en tu propio PC. Se abre como un proyecto nuevo. Abrirlo es gratis.</p>
+<h3>Exportar</h3>
+<dl><div><dt>Guion</dt><dd>Una tabla con todas las líneas, con el original y la traducción. Puedes editarla en una hoja de cálculo.</dd></div><div><dt>Devolver traducciones</dt><dd>Elige el guion que editaste. Sus traducciones vuelven al proyecto.</dd></div><div><dt>Páginas limpias (.zip)</dt><dd>Las páginas con el texto borrado.</dd></div><div><dt>PSD con capas</dt><dd>Cada página como un archivo de Photoshop con capas.</dd></div></dl>
+</section>
+<section id="settings">
+<h2>Ajustes</h2>
+<p>Elige la tipografía, el tamaño de letra y el sentido habituales para cada idioma. Los proyectos nuevos los usan. Los que ya añadiste se quedan como están.</p>
+<dl><div><dt>Interfaz</dt><dd>El idioma de la aplicación y el tema claro u oscuro. Tu elección se guarda solo en este navegador.</dd></div><div><dt>Atajos de una tecla</dt><dd>Activado: teclas sueltas como F y S funcionan en <b>Modo lectura</b>. Desactivado: mantén pulsado Alt con la tecla para que una pulsación accidental no haga nada.</dd></div></dl>
+</section>
+<section id="keys">
+<h2>Atajos de teclado</h2>
+<p>En Mac, pulsa ⌘ en lugar de Ctrl.</p>
+<h3>En un proyecto y en Modo edición</h3>
+<table class="keys"><tr><th scope="row"><kbd>Alt</kbd> + <kbd>E</kbd></th><td>Modo edición</td></tr><tr><th scope="row"><kbd>Alt</kbd> + <kbd>R</kbd></th><td>Modo lectura</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>F</kbd></th><td>Buscar</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Z</kbd></th><td>Deshacer</td></tr><tr><th scope="row"><kbd>Ctrl</kbd> + <kbd>Shift</kbd> + <kbd>Z</kbd>, <kbd>Ctrl</kbd> + <kbd>Y</kbd></th><td>Rehacer</td></tr><tr><th scope="row"><kbd>L</kbd></th><td>Mostrar o plegar las líneas</td></tr></table>
+<h3>En Modo lectura</h3>
+<table class="keys"><tr><th scope="row"><kbd>←</kbd> <kbd>→</kbd></th><td>Pasa la página. En un proyecto que se lee de derecha a izquierda, ← pasa a la página siguiente.</td></tr><tr><th scope="row"><kbd>↑</kbd> <kbd>↓</kbd></th><td>Página anterior y página siguiente. Si la página es más alta que la ventana, desplazan la vista.</td></tr><tr><th scope="row"><kbd>Home</kbd>, <kbd>End</kbd></th><td>Primera página y última página</td></tr><tr><th scope="row"><kbd>1</kbd>, <kbd>2</kbd>, <kbd>3</kbd></th><td>Ambos idiomas, solo el original, solo la traducción</td></tr><tr><th scope="row"><kbd>W</kbd></th><td>Ajustar la página a la ventana o a su ancho</td></tr><tr><th scope="row"><kbd>S</kbd></th><td>Una página a la vez o todas las páginas en una tira larga</td></tr><tr><th scope="row"><kbd>D</kbd></th><td>Cambiar el lado en que está la página siguiente</td></tr><tr><th scope="row"><kbd>F</kbd></th><td>Activar o desactivar pantalla completa</td></tr><tr><th scope="row"><kbd>Esc</kbd></th><td>Salir de pantalla completa. Púlsalo de nuevo para cerrar Modo lectura.</td></tr></table>
+</section>
+<section id="privacy">
+<h2>Privacidad y seguridad</h2>
+<details class="qa"><summary>¿Adónde van mis páginas?</summary><p>Se quedan en esta computadora. Esta aplicación lee, traduce y rotula tus páginas aquí, con sus propios modelos, y por defecto solo responde a esta computadora (127.0.0.1).</p><p>Van a otra parte solo si lo configuras tú: un traductor en otra dirección en config.toml ([llm] mode = "external"), o tu propio agente de IA conectado a un proyecto, que ve lo que lee.</p></details>
+<details class="qa"><summary>¿Cuánto tiempo se guardan mis proyectos?</summary><p>Hasta que los borres. Están en la carpeta de datos de esta aplicación en tu computadora.</p></details>
+<details class="qa"><summary>¿Es de verdad de código abierto?</summary><p>Sí. Esta aplicación es el código público de GitHub bajo la licencia <span class="nb">AGPL-3.0</span>: puedes leer cada línea que toca tus páginas.</p></details>
+<details class="qa"><summary>¿Puede mi propio agente de IA editar mis proyectos?</summary><p>Sí, mediante MCP (Model Context Protocol). Solo pide a tu agente de IA que se conecte a Willtoon. Si pregunta cómo, copia la frase lista en ⚙ Ajustes → Conexión del agente.</p><p>Claude Desktop y la app de escritorio de ChatGPT lo añaden en sus ajustes; «Configurar a mano» muestra dónde y las líneas de cada app, ya con la carpeta de este equipo.</p><p>Tu agente puede leer y editar un proyecto como tú, y además iniciarlo, detenerlo y exportarlo. Lo que lea también llega al servicio de IA que use, bajo sus condiciones.</p></details>
+</section>
+</div>
+</main>
+</body>
+</html>
