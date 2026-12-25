@@ -1879,9 +1879,9 @@ LEFT_LETTERS = {"ko": 2, "en": 4, "ja": 2, "es": 3, "pt": 3, "de": 3, "ru": 2, "
 
 
 def source_left(picture, reader, src, keep_boxes=()):
-    """Check for a finished page (the run's checks: lettering left in the source's script on
-    the lettered page was the top finding, and no check saw it): the whole-page line finder of the source's reader
-    (PaddleReader.page_lines) on `picture` (the lettered page, PIL); every line read surely (LEFT_SCORE) with
+    """What a page still holds in the source's script (the leftover check, transapp/leftover.py): the whole-page line
+    finder of the source's reader (PaddleReader.page_lines) on `picture` (PIL: the page as it is before the new letters);
+    every line read surely (LEFT_SCORE) with
     LEFT_LETTERS letters of the source's own script, outside the boxes of pieces kept on purpose (`keep_boxes`: sound
     effects while 🔊 is off, logos, pieces the user kept) -> [(x0, y0, x1, y1, text, score)]. Empty for a reader without
     a line finder (manga-ocr: Japanese sources). Cost: one page_lines pass."""

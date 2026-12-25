@@ -161,7 +161,7 @@ jobs.set_hidden(A, P[2], True)
 jobs.marks.apply(A, [{"op": "set", "page": P[0], "line": k1, "note": "made-up mark"}]) if hasattr(jobs.marks, "apply") else None
 jobs.history_move(A, P[0], "undo")
 LOOK = {"face": "serif", "weight": 3, "italic": False, "upper": True, "dst": "ko"}   # (its captions' one look: art_plan.Captions)
-jobs._set(A, caption_look=LOOK)
+jobs._set(A, caption_look=LOOK, lang_answer="ja")
 
 recs = [n for n in os.listdir(jobs.path(A, "hist", P[0])) if n.endswith(".box.json")]
 want = [s["id"] for s in jobs.history(A, P[0])["steps"] if s["what"] not in ("draw", "draw_clear", "hide", "show")]
@@ -186,6 +186,7 @@ ja, jb = jobs.read(A), jobs.read(B)
 check(all(ja.get(k) == jb.get(k) for k in ("options", "reader", "glossary", "names", "hidden", "who_pages")),
       "options, reading direction, names and hidden pages came with it")
 check(jb.get("caption_look") == LOOK, f"... and the one look of its captions ({jb.get('caption_look')})")
+check(jb.get("lang_answer") == "ja", f"... and the answer to the question on its page language ({jb.get('lang_answer')})")
 check(jb["state"] == "done" and jb["uploads"] == [] and jb["urls"] == [] and not jb.get("timings"),
       f"it rests as the saved one does, without the names of the uploaded files or run times ({jb['state']})")
 looks = [u["look"] for u in units(B, P[1]).values() if u.get("look")]
@@ -217,6 +218,17 @@ shutil.rmtree(jobs.path(X))
 for what, v in (("no target language", {k: x for k, x in LOOK.items() if k != "dst"}), ("a weight out of range", {**LOOK, "weight": 9}), ("a face that is no name", {**LOOK, "face": "../x"}),
                 ("a list", [LOOK])):
     refused(packed({**meta, "project.json": json.dumps({**json.loads(meta["project.json"]), "caption_look": v}).encode()}), "damaged", f"the look of its captions: {what}")
+X = opened(packed({**meta, "project.json": json.dumps({**json.loads(meta["project.json"]), "lang_answer": "ko"}).encode()}))
+check("lang_answer" not in jobs.read(X), "an answer that is not the project's language is no answer")
+shutil.rmtree(jobs.path(X))
+refused(packed({**meta, "project.json": json.dumps({**json.loads(meta["project.json"]), "lang_answer": ["ja"]}).encode()}), "damaged", "the answer on the page language: a list")
+KEPT = {"v": 1, "lines": {}, "kept": {"0123456789ab": 45, "0123456789ab*1.5<": 45}}   # (the letter sizes a page remembers)
+X = opened(packed({**meta, f"pages/{P[0]}/facts.json": json.dumps(KEPT).encode()}))
+with open(jobs.path(X, "out", P[0] + "_facts.json"), encoding="utf-8") as f:
+    check(json.load(f) == KEPT, "the letter sizes a page remembers come with the file")
+shutil.rmtree(jobs.path(X))
+for what, v in (("a list", [45]), ("a size that is text", {"0123456789ab": "45"}), ("a name without end", {"x" * 41: 45})):
+    refused(packed({**meta, f"pages/{P[0]}/facts.json": json.dumps({**KEPT, "kept": v}).encode()}), "damaged", f"the letter sizes a page remembers: {what}")
 with jobs.edit_lock:
     jobs._write(A, {**was, "caption_look": {**LOOK, "weight": "bold"}})
 check("caption_look" not in json.loads(entries(save(A))["project.json"]), "... a damaged one in an old project stays out of the file")
@@ -745,6 +757,25 @@ for what, name, change in (
         ("a page that waits: a number", f"hist/{P[0]}/index.json", lambda v: v["steps"][0].update(what="reread", wait=1)),
         ("a page that waits: false", f"hist/{P[0]}/index.json", lambda v: v["steps"][0].update(what="reread", wait=False))):
     refused(with_json(name, change), "damaged", what)
+# letter sizes no letters have in a page's report (a file made by hand): the project opens, its files as they came, and what the
+# page is given of them is a size it can count with
+fn = page1 + "fit.json"
+own = json.loads(E1[fn])
+fk = next(k for k, v in own.items() if v.get("size"))
+shown = lambda jid: next(u["fit"] for u in jobs.detail(jid)["pages"][0]["units"] if str(u["id"]) == fk)   # noqa: E731
+was = {k: v for k, v in own[fk].items() if k not in ("made", "as")}
+O1 = opened(packed(E1))
+check(shown(O1) == was, f"a line's report as the letterer wrote it is given as it is ({was})")
+for mad, want in ({"size": 5e-324, "target": 1e6}, (1, 10000)), ({"size": 1e-6, "target": 10 ** 6}, (1, 10000)), ({"size": 10 ** 6, "target": 1e-6}, (10000, 1)), \
+        ({"size": -3, "target": 0}, (None, None)), ({"size": 12, "target": 30, "auto": 1e15, "most": "x"}, (12, 30, 10000, None)), ({"size": 30.5, "target": 9, "most": [1]}, (30.5, 9, None)):
+    O2 = opened(with_json(fn, lambda v, mad=mad: v[fk].update(mad)))
+    got = shown(O2)
+    with open(jobs.path(O2, "out", P[0] + "_fit.json"), encoding="utf-8") as fh:
+        kept = json.load(fh)[fk]
+    check(tuple(got.get(k) for k in mad) == want and None not in got.values() and {**was, **mad} == {k: v for k, v in kept.items() if k not in ("made", "as")},
+          f"letter sizes {mad}: opened, the page is given {want} (None: nothing)")
+    shutil.rmtree(jobs.path(O2))
+shutil.rmtree(jobs.path(O1))
 for what, raw in (("a number that is none", b'{"units": {"1": {"px": NaN}}}'), ("JSON nested too deeply", b"[" * 100000 + b"]" * 100000),
                   ("a key twice", b'{"units": {}, "units": {}}'), ("broken JSON", b'{"units": '), ("not UTF-8", b'{"units": {"1": {"tr": "\xff"}}}')):
     refused(packed({**E1, tn: raw}), "damaged", what)

@@ -59,11 +59,60 @@ function lnOwnStays(u, c) {
   if (!lnOwnFont(u) || c.look || c.keep || other("tr") || other("dir")) return false;
   return !b || (!!a && Math.abs(b[2] - b[0] - a[2] + a[0]) <= 1 && Math.abs(b[3] - b[1] - a[3] + a[1]) <= 1);
 }
-/** the percent a line's size field can hold: `n`, or where the letters of its own lettering stop */
+// A size that would leave the line's letters as they are on the page is no change: its field keeps the number it has, and
+// 💾 Apply has nothing to do. Said by the letterer's own numbers only (the line's `fit`, transapp/worker/typeset.py), never
+// by a look at the page.
+/** A letter size of a line's report, in px (0: not told). A project file made by hand may hold any number there: one no letters
+ * have (5e-324, a million) is brought to the nearest end of 1 … 10,000, so that nothing here counts with it for ever. */
+const lnPx = (v) => (Number(v) > 0 ? Math.min(10000, Math.max(1, Number(v))) : 0);
+const lnHalf = (x) => { const n = Math.round(x); return Math.abs(x % 1) === .5 && n % 2 ? n - 1 : n; };   // (as the letterer rounds)
+/** A line's letters as the letterer reports them: {at: their size, was: at this scale, one: their size at 100 % (0: not
+ * told), aim: the size aimed at there (0: not told), flat: it was × the scale itself (a text box, a sound effect), end: the
+ * size they get at most, however large they are asked for (0: not told)}, or null. */
+function lnFit(u) {
+  const f = u.fit, at = lnPx(f?.size), was = Number("lit" in u ? u.lit : u.scale) || 1; if (!at || f.mode === "agent") return null;
+  if (mgNorm("scale", f.scale) !== mgNorm("scale", was)) return null;   // (saved, and not lettered with it yet: only the lettering can tell)
+  const flat = f.mode === "user" || f.mode === "per-piece", said = lnPx(f.target), aim = lnPx(f.auto || !(flat || was < 1) ? said : said / was);
+  // letters smaller than asked for fill their place. (But a balloon's line that came out in its box under the size aimed at
+  // may get more of the balloon when it is asked for larger ones)
+  const short = at < (flat ? lnHalf(aim * was) : was > 1 ? Math.max(aim + 1, lnHalf(aim * was)) : was < 1 ? said : aim), sure = was > 1 || f.mode !== "fit" || !u.bubble;
+  const one = lnPx(f.auto) || (was === 1 || (was < 1 && short && sure) ? at : was > 1 && aim ? (at < aim ? at : f.mode === "loose" && u.bubble ? 0 : Math.round(aim)) : 0);
+  return { at, was, flat, aim, one, end: lnPx(f.most) || (!sure ? 0 : f.auto ? (one < aim ? one : 0) : short ? at : 0) };
+}
+/** The size the letterer gives line u at scale v with nothing else of it changed; 0: only the lettering can tell. */
+function lnSizeAt(u, v) {
+  const f = lnFit(u); if (!f) return 0;
+  if (window.frRides?.(u)) return Math.max(9, Math.round((f.at * v) / f.was));   // (its box goes along, web/frames.js)
+  if (v < 1) return f.one && Math.max(9, Math.round(f.one * v));
+  if (v === 1 || !f.aim) return v === 1 ? f.one : 0;
+  const asked = f.flat ? lnHalf(f.aim * v) : Math.max(f.aim + 1, lnHalf(f.aim * v)), top = v < f.was ? Math.min(asked, f.at) : asked;   // (a smaller percent never gives larger letters)
+  return f.end ? Math.min(f.end, top) : v <= f.was ? top : 0;
+}
+/** The same for a line as its row is now (u: as it was drawn); with another text, font, direction or frame: 0. */
+function lnSizeKnown(u, v) {
+  const f = !u.sent && !lnOwnFont(u) && lnFit(u), row = f && lnRows().find((r) => r.dataset.u === String(u.id));
+  if (!f || (row && lnRowOther(row, u)) || window.frTouched?.(u.id)) return 0;
+  return mgNorm("scale", v) === mgNorm("scale", u.scale) ? f.at : lnSizeAt(u, v);
+}
+/** Is this size no change of the line? */
+const lnSizeSame = (u, v) => mgNorm("scale", v) === mgNorm("scale", u.scale) || (!!lnPx(u.fit?.size) && lnSizeKnown(u, v) === lnPx(u.fit.size));
+const lnSizeUnit = (f) => { const p = MG.job && mgCur(), u = p?.units.find((x) => String(x.id) === f.dataset.scale); return u && lnDrawn(p)(u); };
+/** the percent a line's size field can hold: `n`; the one it has where `n` would change nothing; or where the letters of
+ * its own lettering stop */
 function lnPctFit(f, n) {
-  const p = MG.job && mgCur(), now = p?.units.find((x) => String(x.id) === f.dataset.scale), u = now && lnDrawn(p)(now);
+  const p = MG.job && mgCur(), u = lnSizeUnit(f);
+  if (u && !lnOwnFont(u) && lnSizeSame(u, lnPct(n) / 100)) return lnPctOf(u.scale);
   if (!u || !lnOwnFont(u) || !lnOwnStays(u, lnEditUnits(p).find((x) => x.id === u.id) || {})) return lnPct(n);
   return lnPct(lnSizeFit(u, lnPct(n) / 100, p) * 100);
+}
+/** − / + / ↑ / ↓: on by a step; a step at which the letters stay as large as they are is passed over. Larger, and none is
+ * left: the text fills its place (web/frames.js frFull says so). */
+function lnSizeStep(f, d) {
+  const u = lnSizeUnit(f), from = lnPct(f.value), at = (n) => (u ? lnSizeKnown(u, n / 100) : 0), now = at(from);
+  let n = lnPct(from + d);
+  while (now && at(n) === now && n !== lnPct(n + d)) n = lnPct(n + d);
+  if (!now || at(n) !== now) return lnSizeSet(f, n);
+  if (d > 0 && from < LN_SIZE.max) window.frFull?.(u.id);
 }
 /** Another change of a line was taken back, and its own lettering stays after all: its size field stops there again. */
 function lnSizeHold() {
@@ -84,18 +133,19 @@ function lnSizeSet(f, n) {
   // range, empty or not a number is put right, so the row, the card and 💾 Apply all see the same number
   document.addEventListener("change", (e) => {
     const f = e.target; if (!f?.matches?.("input[data-scale]")) return;
-    const v = String(lnPctFit(f, f.value)); if (f.value !== v) f.value = v;
+    const v = String(lnPctFit(f, f.value)), u = lnPct(f.value) > Number(v) && lnSizeUnit(f); if (f.value !== v) f.value = v;
     lnSizeShow(f);
+    if (u && lnSizeKnown(u, LN_SIZE.max / 100) === Number(u.fit?.size)) window.frFull?.(u.id);
   }, true);
   document.addEventListener("input", (e) => { if (e.target?.matches?.("input[data-scale]")) lnSizeShow(e.target); }, true);
   document.addEventListener("click", (e) => {
     const b = e.target.closest?.("[data-size-step], [data-size-reset]"), f = b?.closest(".ln-size")?.querySelector("input[data-scale]");
     if (!f || f.disabled) return;
-    lnSizeSet(f, b.dataset.sizeReset != null ? 100 : lnPct(f.value) + Number(b.dataset.sizeStep));
+    if (b.dataset.sizeReset != null) lnSizeSet(f, 100); else lnSizeStep(f, Number(b.dataset.sizeStep));
   });
   document.addEventListener("keydown", (e) => {
     const f = e.target; if (!f?.matches?.("input[data-scale]") || e.altKey || e.ctrlKey || e.metaKey) return;
-    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); lnSizeSet(f, lnPct(f.value) + (e.key === "ArrowUp" ? 1 : -1) * LN_SIZE.step); }
+    if (e.key === "ArrowUp" || e.key === "ArrowDown") { e.preventDefault(); lnSizeStep(f, (e.key === "ArrowUp" ? 1 : -1) * LN_SIZE.step); }
   });
   // (a turn of the mouse wheel over the focused field never changes the size: the list scrolls)
   document.addEventListener("wheel", (e) => { if (e.target?.matches?.("input[data-scale]") && e.target === document.activeElement) e.target.blur(); }, { passive: true });
@@ -146,6 +196,8 @@ function mgSentSync() {
       const u = p.units.find((x) => x.id === e.id); if (!u) return;
       const keys = ["tr", "keep", "scale", "font", "dir", "src", "box"].filter((x) => x in e);
       if (e.retranslate || keys.some((x) => mgNorm(x, e[x]) !== mgNorm(x, u[x]))) u.sent = true;
+      if ("scale" in e && !("lit" in u)) u.lit = u.scale;   // (the size its letters on the page have: web/frames.js)
+      if (e.px || "scale" in e || "box" in e) u.px = e.px || null;
       keys.forEach((x) => { u[x] = e[x]; });
       if (e.font && u.look?.spec) u.look = { ...u.look, spec: { ...u.look.spec, font: e.font } };
       if ("look" in e && u.lettering) { u.sent = true; delete u.lettering; }   // 🤖 "Use this app's lettering" on its way
@@ -298,11 +350,15 @@ function lnChip(u, row) {
 }
 // Whether a row's controls differ from the line as the project has it (the chip says "Changed").
 function lnRowChanged(row, u) {
+  const sc = row.querySelector("input[data-scale]");
+  return lnRowOther(row, u) || (sc && !lnSizeSame(u, lnScaleOf(sc)));
+}
+/** … other than in its letter size */
+function lnRowOther(row, u) {
   const v = (s) => row.querySelector(s);
-  const tr = v("textarea[data-tr]"), kp = v("input[data-keep]"), sr = v("textarea[data-src]"), sc = v("input[data-scale]"), fs = v("select[data-font]"), dr = v("select[data-dir]");
+  const tr = v("textarea[data-tr]"), kp = v("input[data-keep]"), sr = v("textarea[data-src]"), fs = v("select[data-font]"), dr = v("select[data-dir]");
   return (tr && tr.value !== (u.tr || "")) || (kp && kp.checked !== !!u.keep) || (sr && sr.value.trim() !== (u.src || ""))
-    || (sc && mgNorm("scale", lnScaleOf(sc)) !== mgNorm("scale", u.scale)) || (dr && (dr.value || "") !== (u.dir || ""))
-    || (fs && fs.value !== lnFontOf(u)) || !!v("[data-line-redo].on") || !!v("[data-app-look].on");
+    || (dr && (dr.value || "") !== (u.dir || "")) || (fs && fs.value !== lnFontOf(u)) || !!v("[data-line-redo].on") || !!v("[data-app-look].on");
 }
 /** The open page's lines or text boxes hold a change not applied (the drawing, saved on its own, is none of them). */
 window.lnFormChanged = () => {
@@ -485,6 +541,7 @@ function mgRenderUnits() {
     if (el.dataset.font != null) { const ta = $(`#mg-units textarea[data-tr="${el.dataset.font}"]`); if (ta) ta.style.cssText = mgFontStyle(el.value || MG.job.options?.font || targetOf(mgDst()).default_font); }
     if (el.dataset.keep) el.closest(".mg-unit").classList.toggle("skip", el.checked);
     if (el.dataset.src) el.closest(".mg-unit").classList.toggle("src-changed", el.value.trim() !== (mgCur().units.find((x) => String(x.id) === el.dataset.src)?.src || ""));
+    if (el.dataset.scale != null) window.frSized?.(Number(el.dataset.scale));   // (on the page at once: web/frames.js)
     lnRowSync(el.closest(".mg-unit")); });
   $$("#mg-units [data-src-edit]").forEach((b) => b.onclick = () => {
     const ta = $(`#mg-units textarea[data-src="${b.dataset.srcEdit}"]`); ta.hidden = !ta.hidden; if (!ta.hidden) ta.focus(); });
@@ -553,23 +610,24 @@ const lnAsks = (u, src) => rpAsks({ src, stray: u.stray && src === (u.src || "")
 /** The open page's changed lines, ticks, choices and text boxes, as an edit takes them: every line by its number, of its
  * fields only what was changed here: what an agent or another tab changed on the page meanwhile (another line, or another
  * field of the same line) stays as they left it. The one place a page's edit is put together (one page or several). */
-function lnEditUnits(p, fx = window.frApplyFields?.() || null) {   // (fx: ▭ moved / resized text boxes, web/frames.js: box per line)
+function lnEditUnits(p, fx = window.frApplyFields?.(p) || null) {   // (fx: ▭ moved / resized text boxes, web/frames.js: box per line)
   if (!lnOf(p)) return [];   // (another page's rows are never sent as this one's)
   const q = (s) => $(`#mg-units ${s}`);
   const typed = new Set(mgUnitsKeep(true).map((k) => k.sel)), qt = (s) => (typed.has(s) ? q(s) : null), drawn = lnDrawn(p);
   return p.units.map((now) => {
     const u = drawn(now);
     const ta = qt(`textarea[data-tr="${u.id}"]`), kp = qt(`input[data-keep="${u.id}"]`), src = lnSrcOf(u),
-      sc = qt(`input[data-scale="${u.id}"]`), fs = qt(`select[data-font="${u.id}"]`), dr = qt(`select[data-dir="${u.id}"]`), again = q(`[data-line-redo="${u.id}"]`)?.classList.contains("on"),
+      sz = qt(`input[data-scale="${u.id}"]`), sc = sz && !lnSizeSame(u, lnScaleOf(sz)) ? sz : null, fs = qt(`select[data-font="${u.id}"]`), dr = qt(`select[data-dir="${u.id}"]`), again = q(`[data-line-redo="${u.id}"]`)?.classList.contains("on"),
       app = q(`[data-app-look="${u.id}"]`)?.classList.contains("on");   // 🤖 "Use this app's lettering"
     // a corrected source line is translated again unless the translation was changed by hand too
     const srcChanged = src !== (u.src || ""), trChanged = !!ta;
-    // a line's first hand frame keeps the size its letters have (`px`), unless a new size is chosen in the same edit
-    const px = fx?.px?.[String(u.id)], sized = !!sc;
+    // a frame that was only moved keeps the size its letters have (`px`), × the size chosen in the same edit
+    const px = fx?.px?.[String(u.id)];
     const c = { id: u.id, ...(ta ? { tr: ta.value } : {}), ...(kp ? { keep: kp.checked } : {}), ...(sc ? { scale: lnScaleOf(sc) } : {}), ...(fs ? { font: fs.value } : {}), ...(dr ? { dir: dr.value } : {}),
       ...(srcChanged ? { src } : {}), ...((again && lnAsks(u, src)) || (srcChanged && !trChanged) ? { retranslate: true } : {}), ...(app ? { look: "app" } : {}),
-      ...(fx && String(u.id) in fx.units ? { box: fx.units[String(u.id)], ...(px && !sized ? { px } : {}) } : {}) };
+      ...(fx && String(u.id) in fx.units ? { box: fx.units[String(u.id)], ...(px ? { px } : {}) } : {}) };
     if (sc && lnOwnStays(u, c)) c.scale = lnSizeFit(u, c.scale, p);   // (a size typed and not left yet)
+    if (sc && mgNorm("scale", c.scale) === mgNorm("scale", u.scale)) delete c.scale;
     return c;
   });
 }
@@ -673,7 +731,10 @@ function mgLateEdits(run, fx) {
     if (mgCur()?.name !== at) { MG.dirty.delete(MG.job.pages.findIndex((x) => x.name === at)); return null; }
     const lines = run.late ? [...fields().values()].filter((k) => val(k) !== val(was.get(k.sel))) : [];
     const now = window.frApplyFields?.() || null;
-    const units = Object.entries(now?.units || {}).filter(([u, b]) => J(b) !== J(box[u])).map(([u, b]) => ({ id: Number(u), box: b }));
+    // (each with the letter size it was made for; a stored frame that only goes along with its letters does so again by itself)
+    const sizeOf = (u) => { const f = $(`#mg-units input[data-scale="${u}"]`); return f ? { scale: lnScaleOf(f) } : {}; };
+    const units = Object.entries(now?.units || {}).filter(([u, b]) => J(b) !== J(box[u]) && window.frTouched?.(Number(u)) !== false)
+      .map(([u, b]) => ({ id: Number(u), box: b, ...sizeOf(u) }));
     const any = lines.length > 0 || units.length > 0, drawn = MG.drawn;
     // (the rows and the frames as they were sent are not put back; a drawing begun meanwhile keeps the page's flag)
     MG.drawn = null;

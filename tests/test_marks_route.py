@@ -133,6 +133,25 @@ def core():
         s.jobs.mark_undo(jid, "001", c, force=True)
         check(next(x for x in s.detail(jid)["pages"][0]["units"] if x["id"] == c)["tr"] == tr0[c], "forced: the line as it was before the agent")
 
+        # --- the agent, the person, the agent again: back to the person's words, never past them
+        line = lambda i: next(x for x in s.detail(jid)["pages"][0]["units"] if x["id"] == i)   # noqa: E731
+        many = lambda i, tr: s.edit_many(jid, [{"page": "001", "units": [{"id": i, "tr": tr, "was": line(i)["tr"]}]}], who="agent")   # noqa: E731
+        one = lambda i, tr: s.edit(jid, "001", [{"id": i, "tr": tr}], who="agent")   # noqa: E731
+        for how, agent in (("an edit", one), ("a find and replace", many)):
+            s.jobs.marks.apply(jid, [{"op": "set", "page": "001", "line": a, "note": "again"}])
+            first = line(a)["tr"]
+            agent(a, "agent 1")
+            agent(a, "agent 2")
+            check(mark_of(s, jid, "001", a)["was"]["tr"] == first, f"{how}: two changes of the agent, one mark: `was` is the line before the first")
+            s.edit(jid, "001", [{"id": a, "tr": f"typed words, {how}", "scale": 1.2}], who="user")
+            agent(a, "agent 3")
+            s.edit(jid, "001", [{"id": a, "scale": 0.8}], who="agent")
+            m = mark_of(s, jid, "001", a)
+            check(m["was"]["tr"] == f"typed words, {how}" and m["was"]["scale"] == 1.2 and m["got"]["tr"] == "agent 3" and m["got"]["scale"] == 0.8,
+                  f"{how}: over the person's words, then its size: `was` is what the person made of the line ({m['was']}, {m['got']})")
+            s.jobs.mark_undo(jid, "001", a)
+            check((line(a)["tr"], line(a)["scale"]) == (f"typed words, {how}", 1.2), f"{how}: \"Undo this change\" brings the typed words back ({line(a)['tr']})")
+
         # --- find and replace by an agent finishes marks too
         s.jobs.marks.apply(jid, [{"op": "set", "page": "002", "line": s.detail(jid)["pages"][1]["units"][0]["id"], "note": "x"}])
         u2 = s.detail(jid)["pages"][1]["units"][0]

@@ -311,6 +311,14 @@ def _lines_changed(lay0, tr0, lay, tr, opts):
             if k not in a or k not in b or a[k] != b[k] or line(was.get(k), a[k]) != line(now.get(k), b[k])}
 
 
+def _lines_edited(lay0, tr0, lay, tr, opts):
+    """_lines_changed for the letterer (the page's other lines keep their size); None where an edit does not go by lines: the
+    page's panel frames changed."""
+    if lay0.get("panels_user") != lay.get("panels_user"):
+        return None
+    return sorted(_lines_changed(lay0, tr0, lay, tr, opts))
+
+
 def _line_was(u, e, opts):
     """A line as it was (u: its piece, e: its trans entry) as the fields of the hand edit that puts it back: the text as
     stored (an old project's key "ko" too), nothing chosen = the default, its frame with the letter size that goes with
@@ -325,7 +333,7 @@ def _line_was(u, e, opts):
 def _line_meant(back, unit, u, opts):
     """Does `unit` (what a sender says of a line) mean the line as it was (`back`: _line_was)? Its text as the project
     detail gives it (translate.strip_tag: its line breaks count, a label tag does not); a letter size only when the sender
-    names one (the detail does not tell it: `back` has it)."""
+    names one (a sender may leave it out: `back` has it)."""
     if not isinstance(unit.get("tr"), str):
         return False
     said = {**_line_was(u, {k: v for k, v in unit.items() if k != "look"}, opts), "look": unit.get("look") or None}
@@ -424,6 +432,23 @@ def _fit_area(f, w, h):
     if x1 <= x0 or y1 <= y0:
         return None
     return list(a)
+
+
+FIT_SIZES = ("size", "target", "auto", "most")   # (the letter sizes in a line's report, in px)
+
+
+def _fit_shown(f):
+    """A line's report (out/<page>_fit.json) as detail() gives it: without what only the letterer reads, its letter sizes as every
+    reader may count with them. The letterer's own always are; a project file made by hand may hold any number there (5e-324,
+    a million): brought to the nearest end of 1 to 10,000 px. What is no size at all is left out (not told)."""
+    if not isinstance(f, dict):
+        return f
+    out = {k: v for k, v in f.items() if k not in ("made", "as")}
+    for k in FIT_SIZES:
+        v = out.pop(k, None)
+        if isinstance(v, (int, float)) and not isinstance(v, bool) and v > 0:
+            out[k] = min(max(v, 1), 10000)
+    return out
 
 
 def _natural(s):
@@ -1048,13 +1073,14 @@ class Jobs:
                 f = fit.get(str(u["id"]))
                 units.append({"id": u["id"], "kind": u.get("kind"), "bbox": u.get("bbox"), "bubble": u.get("bubble") is not None,
                               "box": e.get("box"),                  # ▭ the hand text frame (None = automatic)
+                              **({"px": e["px"]} if e.get("box") and e.get("px") else {}),   # the letter size a frame only moved keeps
                               "area": _fit_area(f, lay.get("w"), lay.get("h")),   # where the letters were set last
                               "src": u.get("src", ""), "tr": translate.strip_tag(translate.tr_of(e)), "low": bool(u.get("low")),
                               "keep": bool(e.get("keep", translate.keep_default(u, opts))),
                               # why it is drawn (None = the person's own choice)
                               "keep_why": e.get("keep_why") if translate.chosen(u) is None else None,
                               "art": art_text.left(u, opts),        # 🖼 text on the artwork the project leaves as drawn
-                              "fit": {x: v for x, v in f.items() if x != "made"} if isinstance(f, dict) else f,
+                              "fit": _fit_shown(f),
                               "scale": e.get("scale"),              # 🔠 letter size (None = automatic)
                               "font": e.get("font"),                # 🔤 font (None = the project's)
                               "dir": e.get("dir"),                  # ↕ direction (None = the project's)
@@ -3021,7 +3047,7 @@ class Jobs:
                 self.signs.note(jid, [p for p in todo if p not in letter])
             else:
                 art_plan.plan_pages(self, jid, [p for p in todo if p not in letter], state="lettering")
-            self._worker(jid, "typeset", todo, "lettering")
+            self._worker(jid, "typeset", todo, "lettering", edited={p: None for p in todo if p in letter or p in marked})
             t["letter"] = round(t.get("letter", 0) + time.time() - t0, 1)
             self._set(jid, timings=t)
         for p in pages:
@@ -3311,11 +3337,15 @@ class Jobs:
         held.callback(ahead.abort)
         return ahead
 
-    def _worker(self, jid, cmd, pages, state, later=False):
+    def _worker(self, jid, cmd, pages, state, later=False, edited=None):
         """One stage's worker process over these pages, until it has ended. `later` = a request letters them: their
-        leftover check follows its answer where the app does that (left_later.py)."""
+        leftover check follows its answer where the app does that (left_later.py). `edited` = {page: the lines changed, None =
+        not known} of those lettered again after an edit (a request's: all): the other lines keep their letter size
+        (typeset.kept_sizes)."""
         self._set(jid, state=state, progress={"step": 0, "of": len(pages)}, note="")
         env = self._worker_env()
+        if cmd == "typeset":
+            env["TRANSAPP_KEEP_SIZES"] = json.dumps({**({p: None for p in pages} if later else {}), **(edited or {})})
         later = later and self.later is not None
         if later:
             env["TRANSAPP_LEFT_LATER"] = "1"
@@ -4680,7 +4710,7 @@ class Jobs:
                 if self._mark_eff(marks_mod.line_fields(was.get(k)), kd.get(k, False)) \
                         != self._mark_eff(marks_mod.line_fields(now.get(k)), kd.get(k, False)):
                     keys.append(k)
-            return self.marks.agent_changed(jid, page, keys, before=was) if keys else []
+            return self.marks.agent_changed(jid, page, keys, before=was, keeps=kd) if keys else []
         except Exception as e:   # noqa: BLE001 - a mark is a note beside the work, never a reason for the work to fail
             self.log(f"[transapp] page {page}: the marked lines were not updated: {e}")
             return []
@@ -5025,8 +5055,9 @@ class Jobs:
         if not isinstance(page, str) or page not in self.pages(jid):
             raise ValueError("no such page in this project")
         ed = self._edit_read(jid, page, units, panels, looks, who)
-        _page_holds(ed.lay, ed.tr, _read(self.path(jid, "layout", page + ".json")) or {},
-                    _read(self.path(jid, "trans", page + ".json")) or {})
+        lay0, tr0 = (_read(self.path(jid, d, page + ".json")) or {} for d in ("layout", "trans"))
+        _page_holds(ed.lay, ed.tr, lay0, tr0)
+        edited = {page: _lines_edited(lay0, tr0, ed.lay, ed.tr, ed.opts)}
         job = self.read(jid)
         lines, looks_dropped, unwaited, erase_changed = ed.lines, ed.looks_dropped, ed.unwaited, ed.erase
         if skip_same and not (lines or ed.gone or looks or unwaited) and self._as_lettered(jid, page) \
@@ -5057,7 +5088,7 @@ class Jobs:
             return {"queued": lines, **({"looks_dropped": looks_dropped} if looks_dropped else {})}
         before = job.get("state")
         try:
-            self._worker(jid, "typeset", [page], "lettering", later=True)
+            self._worker(jid, "typeset", [page], "lettering", later=True, edited=edited)
         except Exception as e:
             self._page_failed(jid, page, e)
             raise
@@ -5150,6 +5181,7 @@ class Jobs:
             done_pages, skipped = [], []
             asked, erase = {}, []   # {page: its lines for the translator model}, the pages to erase again
             both = set()            # the pages with lines for the translator and other changes
+            edited = {}             # {page: its lines changed}
             try:
                 for item in plan:
                     page = item["page"]
@@ -5161,6 +5193,7 @@ class Jobs:
                     skipped += skip
                     if ed is not None:
                         done_pages.append({"page": page, "lines": n, "step": step})
+                        edited[page] = ed.edited
                         if ed.lines:
                             asked[page] = ed.lines
                             if own:
@@ -5185,7 +5218,7 @@ class Jobs:
                 # the queue would set its whole run going again (the model asked, the stop undone, the error cleared)
                 held = job.get("state") in ("stopped", "failed")
                 if not asked and (sync is True or held or (sync is None and len(changed) <= SYNC_PAGES)):
-                    self._letter_now(jid, changed, h, erase)
+                    self._letter_now(jid, changed, h, erase, edited)
                     lettering = "done"
                 else:   # (lines for the translator model: the run, whatever the project's state, as after _edit)
                     if erase:
@@ -5279,6 +5312,7 @@ class Jobs:
                                        looks_dropped=0, unwaited=False, erase=False, layout=False) if changed else None
         if ed is not None:
             _page_holds(ed.lay, ed.tr, lay0, tr0)
+            ed.edited = _lines_edited(lay0, tr0, ed.lay, ed.tr, opts)
         return ed, old, len(changed), skipped
 
     def _many_page(self, h, jid, item, who, what, opts):
@@ -5303,16 +5337,16 @@ class Jobs:
                     self._marks_agent(jid, page, list(old), old)
             return ed, n, (step or {}).get("id"), skipped, bool(kind)
 
-    def _letter_now(self, jid, pages, h, erase=()):
+    def _letter_now(self, jid, pages, h, erase=(), edited=None):
         """Letter the changed pages of a multi-page edit inside the request: one worker process for all of them; the pages
-        `erase` are erased again first (one process too). No `pages`: erased only, the run letters them."""
+        `erase` are erased again first (one process too). No `pages`: erased only, the run letters them. `edited`: _worker."""
         before = self.read(jid).get("state")
         try:
             if erase:
                 self._erase_again(jid, list(erase))
             if not pages:
                 return
-            self._worker(jid, "typeset", pages, "lettering", later=True)
+            self._worker(jid, "typeset", pages, "lettering", later=True, edited=edited)
         except Exception as e:
             # the project must not stay "lettering"; the pages keep their pictures (they show the text before) and
             # their "letter" entries, so the run that is waiting, or ▶ Continue, letters them
@@ -5633,7 +5667,7 @@ class Jobs:
         try:
             if whole or self._erase_owed(jid, page):
                 self._erase_again(jid, [page])
-            self._worker(jid, "typeset", [page], "lettering", later=True)
+            self._worker(jid, "typeset", [page], "lettering", later=True, edited={page: [str(uid)]})
         except Exception as e:
             self._page_failed(jid, page, e)
             raise

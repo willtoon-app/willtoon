@@ -64,7 +64,7 @@ DEFAULTS = {
                                                   # starts later). For a machine whose processor is billed by use or
                                                   # shared with other work
             "left_readers": 1,                    # ⚡ how many readers the leftover check of a lettered page works with
-                                                  # (a Korean / English / Russian source: the finished page is read whole
+                                                  # (a Korean / English / Russian source: the erased page is read whole
                                                   # on the processor, band by band): more than 1 = that many bands side by
                                                   # side, each by a reader of its own - the same answer, sooner (a long
                                                   # strip is 20 bands), with that many times 4 processor threads busy

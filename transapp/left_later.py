@@ -231,7 +231,7 @@ class LeftLater:
             if self.off or self.now is None or page not in self.now[1]:
                 return
             root = jobs.path(jid)
-            if not leftover.settle(root, page, ev.get("pic"), ev.get("left"), ev.get("of")) and leftover.waits_for(root, page):
+            if not leftover.settle(root, page, ev.get("pic"), ev.get("left"), ev.get("of"), ev.get("under")) and leftover.waits_for(root, page):
                 leftover.clear(root, page)   # (the noted picture is gone, as after a lettering that failed: no check is to come)
         if jobs.keeper:
             jobs.keeper.checked(jid, page)   # ↶ ↷ the step's saved page takes the answer in

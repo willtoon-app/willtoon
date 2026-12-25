@@ -293,6 +293,36 @@ green17 = (out17 == (0, 200, 0)).all(axis=2)
 check((out17[line17].sum(axis=1) < 200).all() and not green17[616:620].any() and sum(model17) < 470,
       f"... the caption's line stays, and the model gets the initial only ({(out17[line17].sum(axis=1) < 200).mean():.3f}, {model17} px)")
 
+# ... a letter that touches the line above it goes, the line's piece under the mask stays (whether the eraser model is asked or not)
+p18 = pagekit.Page(1000, 1400, "ko")
+p18.dr.rectangle([300, 300, 700, 420], fill="white", outline="black", width=5)
+p18.blab[309:416, 305:696] = 1
+p18.bubbles.append({"bbox": [300, 300, 700, 420], "score": 0.9, "paper": True})
+for x in (480, 492, 504):
+    p18.dr.rectangle([x, 303, x + 2, 316], fill="black")
+    p18.dr.rectangle([x, 303 + 6, x + 7, 303 + 8], fill="black")
+b18 = line_block(p18, [477, 298, 514, 320], 0)
+job18 = pagekit.new_job("line_again", {"src": "ko", "dst": "en", "sfx": False})
+p18.units.append({"id": 1, "blocks": [b18], "bubble": 0, "kind": "text", "bbox": [300, 300, 700, 420], "src": "가나다", "vertical": False, "low": False})
+p18.write(job18, clean=False)
+pagekit.write_trans(job18, {1: {"tr": "x"}})
+lay18, im18 = json.load(open(os.path.join(job18, "layout", "001.json"), encoding="utf-8")), np.array(p18.im.convert("RGB"))
+mask18, ids18 = ip.erase_mask(job18, "001", lay18, {"src": "ko", "dst": "en", "sfx": False})
+
+
+def line_again(c, k):
+    """an eraser model that goes on with what stands left of the mask, row by row: the line, and the paper under it"""
+    y = c.copy()
+    for r in range(len(c)):
+        for x in np.flatnonzero(k[r]):
+            y[r, x] = y[r, x - 1] if x else c[r, x]
+    return y
+
+
+out18, _ = ip.erase_picture(im18, lay18, p18.tlab.astype(np.int32), p18.blab.astype(np.int32), mask18, ids18, line_again)
+check((out18[300:305, 470:520] < 60).all(), f"a line that letters touch stays ({int((out18[300:305, 470:520, 0] >= 60).sum())} px of it painted)")
+check((out18[306:330, 470:520] > 200).all(), f"... and the letters go ({int((out18[306:330, 470:520, 0] <= 200).sum())} px left)")
+
 # ... an outline of uneven ink (an old scan): the part under the mask is as black as the letters, and is none of them
 p15, b15, r15 = balloon_page(198, [150, 140, 540, 222], 8)
 a = np.array(p15.im.convert("RGB"))

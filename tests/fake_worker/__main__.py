@@ -163,7 +163,8 @@ def left(d, pages):
 def main():
     cmd, d, pages = sys.argv[1], sys.argv[2], sys.argv[3:]
     with open(os.path.join(d, "fake_worker.log"), "a", encoding="utf-8") as f:
-        f.write(json.dumps({"cmd": cmd, "pages": pages, "models": os.environ.get("TRANSAPP_MODELS", "")}) + "\n")
+        f.write(json.dumps({"cmd": cmd, "pages": pages, "models": os.environ.get("TRANSAPP_MODELS", ""),
+                            **({"keep": os.environ.get("TRANSAPP_KEEP_SIZES")} if os.environ.get("FAKE_WORKER_KEEP") else {})}) + "\n")
     if os.environ.get("FAKE_WORKER_FAIL") == cmd:
         out(error=f"fake {cmd} failed on purpose")
         sys.exit(1)

@@ -2,14 +2,25 @@
 """The leftover check: what the finished page still holds in the source language's own script.
 
 A reader never finds everything (a caption outside a balloon, a shout beside another shout, a sound effect kept as drawn,
-a name it misread), and until this module no check looked at the page after it was lettered. This one reads the FINISHED
-page with the reader the project already uses and keeps every piece that still carries letters of the source's script and
-does not lie in a line that was kept on purpose.
+a name it misread), and until this module no check looked at the page after it was lettered. This one reads the ERASED page
+(the picture the lettering is set on) with the reader the project already uses, keeps every piece that still carries letters
+of the source's script and does not lie in a line that was kept on purpose, and leaves out what the new letters cover on the
+finished page (`uncovered`). A find where the original's letters were cleared is none (`standing`): asked with a low floor, the
+finder also answers empty balloons, and a reader that must answer reads words into them.
+
+Why the erased page and not the finished one: our own letters do not stand there yet, so no reader can take them for the
+source's. A reader made for Japanese knows no Hangul and little Latin and answers kana and kanji for them: on the finished
+page it named most lines of a Korean translation as Japanese. A translation that itself holds the source's letters is found
+by its text (`untranslated`), not by reading its picture.
 
 What is on disk, per page (docs/CONTRACT.md §"A. Leftover check"):
 
-    out/<page>_left.json = {"rev": <int>, "left": [{"box": [x0, y0, x1, y1], "text": "...", "score": 0.0 … 1.0,
+    out/<page>_left.json = {"rev": <int>, "v": 3, "left": [{"box": [x0, y0, x1, y1], "text": "...", "score": 0.0 … 1.0,
                                                     "kind": "text" | "sfx" | "bubble"}]}
+
+`v` is the rule the answer was found by (RULE), in every answer, whatever else it says. Before rule 3 the finished page was
+read: for a Japanese source such an answer named our own letters, so it reads as never checked until the page is lettered
+again (`misread`); no page is looked at for it by itself.
 
 `kind` is the check's guess of what a piece is (the page's card says it; `_kind`): "bubble" = it lies in a speech bubble the
 reader found, "sfx" = a sound effect (the layout model's own sound-effect class, or a reading that looks like one:
@@ -22,8 +33,9 @@ keeps its sound effects as drawn on purpose, so a piece of kind "sfx" is no left
 that cannot be told apart from text stays reported. With "Also translate sound effects" on, sound effects are counted.
 
 The same-script guard: where the translation is written in the letters the check counts as the source's (en -> es,
-ru -> uk, ja <-> zh: `blind`), the check cannot tell a leftover from a translated line, so such a page is never checked
-(typeset.check_left writes no answer), and an answer stored before the guard reads as never checked too (`read`).
+ru -> uk, ja <-> zh: `blind`), those letters say nothing about a translation (`untranslated`), and what the check answers on
+such pages has never been measured: such a page is not checked (typeset.check_left writes no answer), and an answer stored
+before the guard reads as never checked too (`read`).
 
 `rev` is the page's lettering revision: the count of letterings recorded for the page so far, one more each time the check
 runs over a newly written page. It lets a client tell two runs apart without reading the picture (a reader's answer for an
@@ -34,20 +46,17 @@ page's next answer still counts past its rev, so a rev a client has seen never c
 
 Cost: a source whose reader reads a whole page (paddle: ko, en, ru, zh …) takes one `page_lines` pass on the CPU; a Japanese
 source loads the layout model and manga-ocr. The models are loaded once per worker process, and a one-page 💾 Apply is a
-process of its own, so there the check takes far longer than the lettering. So a page whose answer still holds is not
-looked at again: a stored answer also says what it was given for (`of`, below), and when only the lettering changed since,
-in a way that cannot show anything new of the original (`holds`), the same pieces are stored again under the next rev and
-no model is loaded. Any doubt = the page is looked at. What a kept answer does not do is give the reader a second chance: it
-is not quite steady, and letters changed elsewhere on the page now and then make it see, or lose, a piece that stood there
-all along (a few in a hundred on real pages); a kept answer repeats what it said last.
+process of its own, so there the check takes far longer than the lettering. But what the reader found hangs on the erased
+page and not on the letters set on it, so it is stored with what it was given for (`of`) and serves every later lettering of
+the same erased page: 💾 Apply, ↶ ↷, 🔍 and signs put in later load no model. Only which pieces are covered is asked anew,
+from the two pictures.
 
-    "of" = {"v": 1, "base": sha256 of the erased picture's file, "asks": sha256 of all else the answer hangs on (the pair,
-            the reader, the page's reading, the boxes kept on purpose, the sound-effect rule), "pic": sha256 of the lettered
+    "of" = {"base": sha256 of the erased picture's file, "asks": sha256 of all else the answer hangs on (the pair, the reader,
+            the page's reading, the boxes kept on purpose, the sound-effect rule), "pic": sha256 of the lettered
             picture's file the answer is about}
+    "under" = the pieces found that the letters cover now, as `left` has them: with `left` they are all that was found
 
-An answer without `of` never holds: the page's next lettering looks at the page. That is one from before `of` existed, and
-every one found with the layout model's boxes (a Japanese source): which boxes that model gives changes with letters
-elsewhere on the page, so there an answer is only good for the very picture it was given for.
+An answer without `of`, or of another rule, is never used again: the page's next lettering looks at the page.
 """
 import hashlib
 import json
@@ -87,33 +96,44 @@ def read(project_dir, page):
     """The stored answer for the page: {"rev", "left"} as written, {"rev": 0, "left": []} when it was never checked
     (rev 0 = no lettering recorded) and a shape-checked copy when the file was damaged by hand. In a project whose pair
     the check cannot tell apart (`blind`, from the project's job.json) every answer reads as never checked: one stored
-    before the guard existed would count every lettered line.
+    before the guard existed would count every lettered line. So does an answer `misread` names.
 
     A `left` entry whose box is not four finite numbers, or whose `text` is not a string, is dropped rather than handed to
     a reader that will .get() it (the rule the project's other JSON readers follow)."""
     obj = _read_json(path(project_dir, page))
-    if obj is None or obj.get(UNCHECKED) or blind(*_pair(project_dir)):   # (cleared, or a pair it cannot check)
+    src, dst = _pair(project_dir)
+    if obj is None or obj.get(UNCHECKED) or blind(src, dst) or misread(obj, src):   # (cleared, a pair it cannot check, an old answer)
         return {"rev": 0, "left": []}
     out = {"rev": _rev(obj.get("rev")), "left": []}
     for e in obj.get("left") if isinstance(obj.get("left"), list) else []:
-        b = e.get("box") if isinstance(e, dict) else None
-        if not (isinstance(b, list) and len(b) == 4):
-            continue
-        try:
-            box = [float(v) for v in b]
-        except (TypeError, ValueError, OverflowError):   # (OverflowError: an integer too large for a float)
-            continue
-        if not all(v == v and v not in (float("inf"), float("-inf")) for v in box):
-            continue
-        text = e.get("text")
-        if not isinstance(text, str):
-            continue
-        # page pixels, whole: what the contract says a box is, and what a client draws (a hand-edited 10.5 is rounded)
-        piece = {"box": [int(round(v)) for v in box], "text": text, "score": _score(e.get("score"))}
-        if e.get("kind") in KINDS:
-            piece["kind"] = e["kind"]
-        out["left"].append(piece)
+        piece = _piece(e)
+        if piece is not None:
+            out["left"].append(piece)
     return out
+
+
+def misread(obj, src):
+    """Is this stored answer one of the finished page's days (before rule 3) for a source whose reader reads single crops
+    (Japanese)? That reader answers kana for any letters it is shown, so such an answer names our own lines."""
+    return src == "ja" and _rev(obj.get("v")) < 3
+
+
+def _piece(e):
+    """One stored piece, its shape checked (read), or None."""
+    b = e.get("box") if isinstance(e, dict) else None
+    if not (isinstance(b, list) and len(b) == 4):
+        return None
+    try:
+        box = [float(v) for v in b]
+    except (TypeError, ValueError, OverflowError):   # (OverflowError: an integer too large for a float)
+        return None
+    if not all(v == v and v not in (float("inf"), float("-inf")) for v in box) or not isinstance(e.get("text"), str):
+        return None
+    # page pixels, whole: what the contract says a box is, and what a client draws (a hand-edited 10.5 is rounded)
+    piece = {"box": [int(round(v)) for v in box], "text": e["text"], "score": _score(e.get("score"))}
+    if e.get("kind") in KINDS:
+        piece["kind"] = e["kind"]
+    return piece
 
 
 def count(project_dir, page):
@@ -256,8 +276,8 @@ def _pair(project_dir):
 def blind(src, dst):
     """Can the check not tell the source's lettering from the translation's? It counts the letters of the source's own
     script (detect._own_letters: Latin for every Latin-script source, kana + Han for Japanese, Han for Chinese, …), so
-    when the target writes in those same letters (en -> es, ru -> uk, ja -> zh, zh -> ja, zh-hans -> zh-hant) every
-    lettered line would come back as "left". Such a page is not checked (typeset.check_left: never checked, no spots)."""
+    not when the target writes in those same letters (en -> es, ru -> uk, ja -> zh, zh -> ja, zh-hans -> zh-hant). Such a
+    page is not checked (typeset.check_left: never checked, no spots)."""
     from . import langs
 
     if src not in langs.NAMES or dst not in langs.NAMES:
@@ -317,7 +337,7 @@ def _area(b):
 
 def check_page_crops(picture, reader, src, layout=None, trans=None, opts=None, finder=None, need=None, outside=()):
     """The leftover check for a source whose reader reads a CROP at a time (manga-ocr for Japanese, which has no whole-page
-    pass): find the text boxes on the finished page with the project's layout detector, read each crop with that reader,
+    pass): find the text boxes on the erased page with the project's layout detector, read each crop with that reader,
     and keep the boxes whose reading still holds the source's own script.
 
     `finder(picture)` -> [(box, score, class?)] is the detector pass (the layout model, GPU; the class "text" or "sfx",
@@ -367,13 +387,14 @@ def check_page_crops(picture, reader, src, layout=None, trans=None, opts=None, f
 
 
 def check_page(picture, reader, src, layout=None, trans=None, opts=None, finder=None):
-    """Read the finished page `picture` (PIL) and answer what is left in the source's script.
+    """Read the page `picture` (PIL: the erased page, before any new letters) and answer what is left on it in the source's
+    script; `uncovered` then says what of it still shows on the finished page.
 
     `reader` is the project's own reader (transapp.worker.ocr.load). Two ways to look at a page:
 
     - the reader has a line finder (`page_lines`: paddle for ko / en / ru / zh, which reads a whole page in bands): its
       own whole-page pass is used, as `source_left` documents;
-    - it has none (manga-ocr for a Japanese source, VLM): `finder` (the project's layout detector on the finished page) and
+    - it has none (manga-ocr for a Japanese source, VLM): `finder` (the project's layout detector on that page) and
       the reader's crop reading are used instead (`check_page_crops`). Without a `finder` such a reader answers nothing,
       which the caller must treat as "never checked", not as "clean".
 
@@ -407,20 +428,109 @@ def check_page(picture, reader, src, layout=None, trans=None, opts=None, finder=
     return out
 
 
-# ---------------------------------------------------------------- an answer that still holds (see the head, "Cost")
-# `of`["v"]: another number here = every stored answer is measured anew once. Raise it whenever a page could now be answered
+# ---------------------------------------------------------------- what of it still shows on the finished page
+COVERED = 0.8          # a piece with this share of its ink under our letters (their outline, their paper) no longer shows
+COVER_STEP = 24        # a pixel this far from what it was (0 … 255, any channel) is under them
+CLEARED = 0.65         # a find with more than this share of the original's ink gone from the erased page is none: an empty
+                       # balloon had 0.69 … 1.0 gone, made leftovers at most 0.44 (211 of them on real pages)
+MEASURE_TOP = 8        # so many times the page's area may one page's boxes ask to be measured (83 boxes on a page nobody had
+                       # erased: 0.22 times)
+
+
+class TooMuch(ValueError):
+    """The boxes ask for more than MEASURE_TOP times the page. No check finds that much: a stored answer somebody wrote by
+    hand does (a project file holds thousands of boxes, each as big as the page). The page then reads as never checked."""
+
+
+def _shares(a, b, boxes):
+    """`_changed` for every box, cut to the page; equal ones are measured once. Raises TooMuch before anything is measured."""
+    h, w = a.shape[:2]
+    cut = [tuple(min(top, max(0, int(v))) for v, top in zip(box, (w, h, w, h))) for box in boxes]
+    size = {c: max(0, c[2] - c[0]) * max(0, c[3] - c[1]) for c in cut}
+    if sum(size.values()) > MEASURE_TOP * w * h:
+        raise TooMuch(f"{len(size)} boxes, {sum(size.values()) / (w * h):.0f} times the page")
+    share = {c: _changed(a, b, c) if size[c] else None for c in size}
+    return [share[c] for c in cut]
+
+
+def _changed(a, b, box):
+    """The share of the ink picture `a` has in `box` (inside the page, with a pixel) that is another colour in `b` (RGB arrays
+    of one size). Ink = the pixels furthest from the ground's colour (the box's median); without any (a plain patch) every
+    pixel counts. A box where nothing changed is not measured further."""
+    import numpy as np
+
+    x0, y0, x1, y1 = box
+    was, now = a[y0:y1, x0:x1].astype(np.int16), b[y0:y1, x0:x1].astype(np.int16)
+    gone = np.abs(was - now).max(axis=2) > COVER_STEP
+    if not gone.any():
+        return 0.0
+    off = np.abs(was - np.median(was.reshape(-1, was.shape[-1]), axis=0)).max(axis=2)
+    ink = off >= max(COVER_STEP, float(np.percentile(off, 99)) / 2)
+    if not ink.any():
+        ink[:] = True
+    return float(gone[ink].mean())
+
+
+def standing(found, source, erased):
+    """The pieces found on the erased page where the original's letters still stand (`source` = the source page; two
+    pictures, PIL or RGB arrays). Pictures of two sizes can't be compared: every piece stays."""
+    import numpy as np
+
+    a, b = np.asarray(source), np.asarray(erased)
+    if a.shape != b.shape:
+        return list(found)
+    return [e for e, gone in zip(found, _shares(a, b, [e["box"] for e in found])) if (gone or 0.0) <= CLEARED]
+
+
+def uncovered(found, erased, page):
+    """The pieces found on the erased page -> (those that still show on the finished page, those the new letters cover).
+    `erased`, `page` = the two pictures (PIL or RGB arrays of one size)."""
+    import numpy as np
+
+    a, b = np.asarray(erased), np.asarray(page)
+    if a.shape != b.shape:
+        return list(found), []
+    show, under = [], []
+    for e, gone in zip(found, _shares(a, b, [e["box"] for e in found])):
+        (under if (gone or 0.0) >= COVERED else show).append(e)
+    return show, under
+
+
+def untranslated(layout, trans, opts, src, areas=None):
+    """The lines whose own translation still holds the source's letters (the source came back, a word was left in it), as
+    pieces of the answer: their text says it, no reader is asked. Judged as the app judges a translation (checks.line_faults),
+    with the reading's least number of letters. `areas` = the page's lettering report ({line: {"area": box}}: where the
+    letters were set), else the line's own box."""
+    from . import checks, langs, translate
+    from .worker.common import keep_of
+    from .worker.detect import LEFT_LETTERS, _own_letters
+
+    dst = (opts or {}).get("dst") or ""
+    units = trans.get("units") if isinstance(trans, dict) else None
+    by_id = {str(k): v for k, v in (units if isinstance(units, dict) else {}).items()}
+    out = []
+    if src not in langs.NAMES or dst not in langs.NAMES:
+        return out
+    for u in (layout.get("units") if isinstance(layout, dict) else None) or []:
+        t = by_id.get(str(u.get("id"))) if isinstance(u, dict) else None
+        if not isinstance(t, dict) or keep_of({"kind": "text", **u}, t, opts or {}):
+            continue
+        text = translate.strip_tag(translate.tr_of(t))
+        if _own_letters(text, src) < LEFT_LETTERS.get(src, 3) or \
+                not {"echo", "source_script", "no_target_script"} & set(checks.line_faults(u.get("src") or "", text, src, dst)):
+            continue
+        box = ((areas or {}).get(str(u["id"])) or {}).get("area") or u.get("bbox")
+        if isinstance(box, (list, tuple)) and len(box) == 4:
+            box = [int(round(float(v))) for v in box]
+            out.append({"box": box, "text": text, "score": 1.0, "kind": _kind(box, text, src, layout, u.get("kind"))})
+    return out
+
+
+# ---------------------------------------------------------------- an answer that serves the next lettering too (see the head, "Cost")
+# `v` of an answer: another number here = every stored answer is measured anew once. Raise it whenever a page could now be answered
 # differently for the same picture and reading, which the sums in `of` cannot see: another LEFT_SCORE, LEFT_LETTERS or list
-# of sound words (worker/detect.py), other model files of the reader, another rule in `holds`.
-OF_RULE = 2
-HOLD_NEAR = 4          # px round the letters that went that must be plain ground too (at least; 1/300 of the short side)
-HOLD_STEP = 20         # a pixel further than this from its ground's colour (0 … 255, any channel) is not plain …
-HOLD_SHARE = 0.01      # … and this share of such pixels is what paper grain and JPEG noise reach
-HOLD_MARK = 32         # a pixel this far off is a mark, not grain …
-HOLD_MARKS = 6         # … and more of them than this could be a small letter
-HOLD_INK = 90          # a pixel this far from the ground's colour is ink: the original's letters, a mark beside the ground
-HOLD_REST = 3          # the ground where the original had ink may differ this much from the rest of it (a faint rest)
-HOLD_ROW = 60          # px beside the letters that went in which the reader may have taken original text for their line …
-HOLD_LETTER = (70, 60)   # … and the widest and tallest single letter there (these two grow with the page, as HOLD_NEAR does)
+# of sound words (worker/detect.py), other model files of the reader.
+RULE = 3
 
 
 def file_sum(p):
@@ -436,7 +546,7 @@ def file_sum(p):
 
 
 def about(base, src, dst, reader, layout, trans, opts):
-    """What an answer hangs on besides the lettering -> {"v", "base", "asks"}, or None when it cannot be said (the page is
+    """What an answer hangs on besides the lettering -> {"base", "asks"}, or None when it cannot be said (the page is
     then looked at). `base` = the picture the page is lettered on (the erased page's file); `reader` = the reader's name;
     `layout` = the page's reading as a whole: a corrected source line, a box added or removed, other panels change it."""
     base = file_sum(base)
@@ -448,122 +558,34 @@ def about(base, src, dst, reader, layout, trans, opts):
                           ensure_ascii=False, sort_keys=True, default=float)
     except (TypeError, ValueError, OverflowError):
         return None
-    return {"v": OF_RULE, "base": base, "asks": hashlib.sha256(asks.encode("utf-8", "surrogatepass")).hexdigest()}
+    return {"base": base, "asks": hashlib.sha256(asks.encode("utf-8", "surrogatepass")).hexdigest()}
 
 
-def stored_for(project_dir, page, of, picture):
-    """The page's stored pieces when their answer was given for exactly this (`of` = about(…)) and for the lettered
-    picture that is still there (`picture`, its file) -> a list ([] = nothing left), else None."""
+def found_before(project_dir, page, of):
+    """All the pieces the page's stored answer found on the erased page, when it was given for exactly this (`of` =
+    about(…)) -> a list ([] = nothing left), else None: the page must be looked at."""
     obj = _read_json(path(project_dir, page))
     was = obj.get("of") if obj is not None and not obj.get(UNCHECKED) else None
-    if of is None or not isinstance(was, dict) or not isinstance(was.get("pic"), str):
+    if of is None or not isinstance(was, dict) or obj.get("v") != RULE or {k: was.get(k) for k in of} != of:
         return None
-    if {k: was.get(k) for k in of} != of or was["pic"] != file_sum(picture):
+    stored = [obj.get("left"), obj.get("under")]
+    if not all(isinstance(x, list) for x in stored) or _rev(obj.get("rev")) < 1:
         return None
-    got = read(project_dir, page)
-    return got["left"] if got["rev"] > 0 and len(got["left"]) == len(obj.get("left") or []) else None
+    got = [_piece(e) for e in stored[0] + stored[1] if not (isinstance(e, dict) and e.get("words"))]
+    return None if None in got else sorted(got, key=lambda e: (e["box"][1], e["box"][0]))
 
 
-def _rest(ground, orig):
-    """Does the plain ground under letters that went still show the original's letters faintly? `ground`, `orig` = its
-    pixels (n × 3) on the page before any letters and on the source picture. The pixels where the source had ink are
-    compared with the others: their colour, and how far they are from the ground's colour (grain hides neither)."""
-    import numpy as np
-
-    middle = np.median(ground, axis=0)
-    ink = np.abs(orig - middle).max(axis=1) > HOLD_INK
-    if ink.sum() <= 50 or (~ink).sum() <= 50:
-        return False
-    off = np.abs(ground - middle).max(axis=1)
-    return bool(np.abs(ground[ink].mean(axis=0) - ground[~ink].mean(axis=0)).max() > HOLD_REST
-                or abs(off[ink].mean() - off[~ink].mean()) > HOLD_REST)
-
-
-def _beside(clean, middle, box, near):
-    """Do two or more letter-sized marks stand in the row of the letters that went (`box`, their rectangle), the nearest at
-    most HOLD_ROW away, on the page before any letters (`clean`; `middle` = the ground's colour there)? The reader may have
-    read them and those letters as one line, and so have missed them."""
-    import cv2
-    import numpy as np
-
-    x0, y0, x1, y1 = box
-    reach, wide, tall = (int(round(v * near / HOLD_NEAR)) for v in (HOLD_ROW, *HOLD_LETTER))
-    far = reach + wide   # (a letter that starts within reach, and the one next to it)
-    # (so far out that a mark which is cut off here is larger than a letter)
-    ax, ay = max(0, x0 - far - wide - 1), max(0, y0 - tall - 1)
-    part = clean[ay:y1 + tall + 2, ax:x1 + far + wide + 2].astype(np.int16)
-    _, _, marks, _ = cv2.connectedComponentsWithStats((np.abs(part - middle).max(axis=2) > HOLD_INK).astype(np.uint8), connectivity=8)
-    away = [max(x + ax - x1, x0 - x - ax - w, 0) for x, y, w, h, area in marks[1:].tolist()
-            if 3 <= w <= wide and 8 <= h <= tall and area >= 25 and y + ay < y1 and y + ay + h > y0]
-    return sum(d <= far for d in away) >= 2 and min(away) <= reach
-
-
-def holds(old, new, clean, left, unsure=(), orig=None):
-    """Does the answer `left` for the lettered page `old` also hold for the page as it is lettered now (`new`)? `clean` =
-    the page before any letters, the same for both; `orig` = the source picture (None: not compared); all RGB arrays of
-    one size. True only when nothing of the original can have come to light or changed under a piece:
-
-    - no piece of `left` lies where the page changed (it may be covered now, or a line put right by hand);
-    - no line that may itself read as the source changed (`unsure` = [(its ink as a mask, (x, y) of its corner)]: a
-      translation with letters of the source's own script, a line drawn by the agent's own lettering);
-    - where old letters went, the page under and round them is plain ground (paper in a balloon): on a drawing, or
-      beside anything drawn, a piece of the original could have been covered by them when the page was looked at;
-    - that ground does not show the original's letters faintly (_rest), and no letters of the original stand beside it in
-      the same row (_beside): the reader may see either only now that the letters are gone.
-    """
-    import cv2
-    import numpy as np
-
-    if old.shape != new.shape or old.shape != clean.shape or (orig is not None and orig.shape != old.shape):
-        return False
-    changed = (old != new).any(axis=2)
-    if not changed.any():
-        return True
-    H, W = changed.shape
-    near = max(HOLD_NEAR, int(round(min(H, W) / 300)))
-    wide = cv2.dilate(changed.astype(np.uint8), np.ones((2 * near + 1, 2 * near + 1), np.uint8)) > 0
-    for e in left:
-        x0, y0, x1, y1 = e["box"]
-        if wide[max(0, y0):max(0, y1) + 1, max(0, x0):max(0, x1) + 1].any():
-            return False
-    for ink, (x, y) in unsure:
-        if ink is None:
-            return False
-        h, w = ink.shape
-        if (wide[y:y + h, x:x + w] & ink).any():
-            return False
-    gone = changed & (old != clean).any(axis=2)
-    if not gone.any():
-        return True
-    # one ground per group of letters that went (about a line, a balloon): its pixels = the letters and `near` round them
-    ground = cv2.dilate(gone.astype(np.uint8), np.ones((2 * near + 1, 2 * near + 1), np.uint8)) > 0
-    n, groups, boxes, _ = cv2.connectedComponentsWithStats(
-        cv2.dilate(gone.astype(np.uint8), np.ones((8 * near + 1, 8 * near + 1), np.uint8)), connectivity=8)
-    for i in range(1, n):
-        x, y, w, h = (int(v) for v in boxes[i][:4])
-        here = groups[y:y + h, x:x + w] == i
-        at = here & ground[y:y + h, x:x + w]
-        px = clean[y:y + h, x:x + w][at].astype(np.int16)
-        middle = np.median(px, axis=0)
-        off = np.abs(px - middle).max(axis=1)
-        if (off > HOLD_MARK).sum() > HOLD_MARKS or (off > HOLD_STEP).mean() > HOLD_SHARE:
-            return False
-        if orig is not None and _rest(px, orig[y:y + h, x:x + w][at].astype(np.int16)):
-            return False
-        ys, xs = np.nonzero(here & gone[y:y + h, x:x + w])
-        if _beside(clean, middle, (x + int(xs.min()), y + int(ys.min()), x + int(xs.max()), y + int(ys.max())), near):
-            return False
-    return True
-
-
-def write(project_dir, page, left, rev, of=None):
+def write(project_dir, page, left, rev, of=None, under=()):
     """Store the answer for the page -> the object written. `rev` is the page's lettering revision (see run); `of` = what
-    the answer was given for (about(…) and the lettered picture's sum), kept for the page's next lettering."""
-    obj = {"rev": _rev(rev),
-           "left": [{"box": [int(round(float(v))) for v in e["box"]], "text": str(e["text"]), "score": _score(e["score"]),
-                     **({"kind": e["kind"]} if e.get("kind") in KINDS else {})}
-                    for e in (left or [])],
-           **({"of": of} if of else {})}
+    the answer was given for (about(…) and the lettered picture's sum) and `under` = the pieces the letters cover: both kept
+    for the page's next lettering. A piece known by its translation's text (`untranslated`) has "words": true: the next
+    lettering asks its text again."""
+    def out(e):
+        return {"box": [int(round(float(v))) for v in e["box"]], "text": str(e["text"]), "score": _score(e["score"]),
+                **({"kind": e["kind"]} if e.get("kind") in KINDS else {}), **({"words": True} if e.get("words") else {})}
+
+    obj = {"rev": _rev(rev), "v": RULE, "left": [out(e) for e in left or []],
+           **({"of": of, "under": [out(e) for e in under]} if of else {})}
     _write_json(path(project_dir, page), obj)
     return obj
 
@@ -618,7 +640,7 @@ def waits_for(project_dir, page):
     return pic if isinstance(pic, str) and pic else None
 
 
-def settle(project_dir, page, pic, left, of=None):
+def settle(project_dir, page, pic, left, of=None, under=()):
     """The answer of a check that was put off (`left` = its pieces; None = the page could not be looked at: never checked)
     for the lettered picture with the sum `pic` -> was it stored? Not when the page waits for no check any more, or for
     another picture's, or its picture is another one by now."""
@@ -628,5 +650,5 @@ def settle(project_dir, page, pic, left, of=None):
     if left is None:
         clear(project_dir, page)
     else:
-        write(project_dir, page, left, next_rev(project_dir, page), of)
+        write(project_dir, page, left, next_rev(project_dir, page), of, under or ())
     return True

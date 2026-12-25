@@ -299,6 +299,8 @@ async function main() {
       check(got.stop === d["view.stop"] && got.read === d["view.read"] && got.dir === d["turn.ltr"] && got.next === d["nav.rightNext"] && got.srcView === d["lang.ko"],
         `${lang}: viewer buttons (${got.read}, ${got.dir}, ${got.next}, ${got.srcView})`);
       check(got.fixed === d["form.fixedLater"] && got.now === d["now.title"], `${lang}: the form's line on what cannot be changed later and ⏳ Now heading`);
+      const links = await ev(() => ({ box: !document.querySelector("#mg-links-part").hidden, lede: document.querySelector("#nc-lede").textContent, want: ncT("newLede"), files: ncT("newLedeFiles") }));
+      check(links.box && links.lede === links.want && links.want !== links.files, `${lang}: a server that reads links: the link box and the form's sentence with the link (${links.lede})`);
       check(got.err === d["srv.linksOff"] && got.note.includes(d["srv.waiting"].replace("{reason}", d["srv.gpuOther"])), `${lang}: the server's fixed error and note are translated`);
       check(got.chip === d["llm.working"] && got.go === d["form.goPair"].replace("{src}", "日本語").replace("{dst}", "English"), `${lang}: translator chip and the 📖 button (${got.go})`);
       const more = await ev(() => ({ font: document.querySelector('#mg-font option[value="en_comic"]').textContent, title: document.title, brand: document.querySelector(".brand .brand-mark").getAttribute("aria-label"),

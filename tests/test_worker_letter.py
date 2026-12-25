@@ -90,21 +90,25 @@ for raw, want in (("[sfx] 쾅", "쾅"), ("【キャプション】そして朝",
                   ("<narration>Later.</narration>", "Later."), ("［效果］x", "［效果］x"), ("(효과음) 쿵", "쿵"), ("セリフ：はい", "はい")):
     check(ts.strip_tag(raw) == want, f"strip_tag {raw!r} -> {ts.strip_tag(raw)!r}")
 
-# ---- capture what typeset letters (the fit of every drawn unit, in unit order)
+# ---- capture what typeset letters (the fit of every drawn unit, in unit order; on the page itself: a smaller line is
+# also tried on a cut-out, for the place it has at 100 %)
 captured = []
 _orig_draw = letter_h.draw
 
 
 def _rec(d, fit, x0, y0, *a, **kw):
-    captured.append((fit, x0, y0))
+    if d.im.size == page_size[0]:
+        captured.append((fit, x0, y0))
     return _orig_draw(d, fit, x0, y0, *a, **kw)
 
 
 letter_h.draw = _rec
+page_size = [None]
 
 
 def run(job):
     captured.clear()
+    page_size[0] = Image.open(os.path.join(job, "clean", "001.png")).size
     ts.typeset(job, [])
     return pagekit.read_fit(job), list(captured)
 
@@ -750,5 +754,12 @@ _a, _b = _boxed("Yes, goodbye!", 260, 200, False), _boxed("Yes, goodbye!", 260, 
 check(_a == _b, f"with room the box is lettered as a balloon is ({_a['size']}, {_b['size']})")
 _a, _b = _boxed("It is a big butterfly, but slow.", 124, 260, False), _boxed("It is a big butterfly, but slow.", 124, 260, True)
 check(_a == _b, f"a word is not broken for a little: whole words of a good size stay whole ({_a}, {_b})")
+# a word of two letters: beside each other in a drawn box; a longer one, and one in a balloon, one letter per line as before
+_a, _b = _boxed("Eh?", 48, 130, False), _boxed("Eh?", 48, 130, True)
+check(_a["mode"] == "stack" and _b["mode"] != "stack" and _b["lines"] == 1 and _b["size"] >= 12, f"'Eh?' in a narrow drawn box stands in one line ({_a['mode']} {_a['size']}, {_b['mode']} {_b['size']} px)")
+_a, _b = _boxed("Ring!", 44, 200, False), _boxed("Ring!", 44, 200, True)
+check(_a == _b and _a["mode"] == "stack", f"'Ring!' is stacked in both ({_a['mode']}, {_b['mode']})")
+_b = _boxed("Eh?", 26, 130, True)
+check(_b["mode"] == "stack", f"... and 'Eh?' where one line would be too small ({_b['mode']} {_b['size']})")
 
 check.done()

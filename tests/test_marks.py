@@ -179,6 +179,42 @@ m = marks.load(d)["pages"]["001"]["lines"]["1"]
 check(m["was"] == {"tr": "First made-up line"} and m["got"] == {"tr": "First line, third wording"} and m["done_step"] == "s0005",
       "a second change of a done line: the first `was` stays, `got` and the step are the newer ones")
 check(marks.changed(d, "002", [1], "agent") == [] and marks.changed(d, "009", [1], "agent") == [], "changed on a page without marks: nothing")
+
+
+def was_after(got, now_is, keeps=None, **kw):
+    """The agent left line 1 as `got`; it reads `now_is` when the agent changes it to "again". -> the mark's `was`."""
+    m0 = {"state": "done", "by": "agent", "note": "", "t": T0, "seq": 1, "at": [1, 1, 9, 9], "done_t": T0,
+          "was": {"tr": "at first"}, **({"got": got} if got else {}), **kw}
+    dd = os.path.join(d, "between")
+    os.makedirs(dd, exist_ok=True)
+    marks._save(dd, {"v": 1, "rev": 1, "seq": 1, "pages": {"001": {"lines": {"1": m0}}}}, T0)
+    marks.changed(dd, "001", [1], "agent", {"1": now_is} if now_is else None, {"1": {"tr": "again"}}, None, T0 + 9,
+                  **({"keeps": keeps} if keeps else {}))
+    m1 = marks.load(dd)["pages"]["001"]["lines"]["1"]
+    check(m1["got"] == {"tr": "again"} and m1["state"] == "done", "... its `got` is the newer change")
+    return m1.get("was")
+
+
+SPEC = {"for": "one", "spec": {"size": 20}, "by": "agent"}
+PLAN = {"for": "one", "spec": {"size": 30}, "by": "model"}
+for got, now_is, keeps, want, what in (
+        ({"tr": "one"}, {"tr": "one"}, None, "at first", "the line as the agent left it: the first `was` stays"),
+        ({"tr": "one"}, {"tr": "typed"}, None, {"tr": "typed"}, "the person typed over it: their words"),
+        ({"tr": "one"}, {"tr": "one", "scale": 1.5}, None, {"tr": "one", "scale": 1.5}, "the person made it larger: their size"),
+        ({"tr": "one"}, {"tr": "one", "keep": True}, None, {"tr": "one", "keep": True}, "the person kept it as drawn"),
+        ({"tr": "one"}, {"tr": "one", "keep": False}, None, "at first", "a stored choice that says what holds anyway is no change"),
+        ({"tr": "one"}, {"tr": "one", "keep": True}, {"1": True}, "at first", "... also where the line is kept when nobody chose"),
+        ({"tr": "one"}, {"tr": "one", "keep": False}, {"1": True}, {"tr": "one", "keep": False}, "... and the other choice is one"),
+        ({"tr": "one"}, {"tr": "one", "look": PLAN}, None, "at first", "letters this app planned for it are nobody's change"),
+        ({"tr": "one", "look": PLAN}, {"tr": "one"}, None, "at first", "... gone again: neither"),
+        ({"tr": "one", "look": SPEC}, {"tr": "one"}, None, {"tr": "one"}, "the agent's lettering taken off by the person is one"),
+        ({"tr": "one", "look": SPEC}, {"tr": "typed", "look": PLAN}, None, {"tr": "typed", "look": PLAN}, "their words, with the letters they had"),
+        (None, {"tr": "typed"}, None, "at first", "nothing known of what the agent left: the first `was` stays"),
+        ({"tr": "one"}, None, None, "at first", "nothing known of the line before: the first `was` stays")):
+    w = was_after(got, now_is, keeps)
+    check(w == ({"tr": want} if isinstance(want, str) else want), f"changed again, {what} ({w})")
+w = was_after({"tr": "one"}, {"tr": "one"}, undone=True)
+check(w == {"tr": "one"}, f"changed again after \"Undo this change\": the line as it was then ({w})")
 s, _ = ap([{"op": "reply", "page": "001", "line": 1, "text": "Done: the nickname is used now."}], "agent")
 check(s["pages"]["001"]["lines"]["1"]["state"] == "done" and s["pages"]["001"]["lines"]["1"]["reply"].startswith("Done:"), "a reply on a done mark: attached, still done")
 

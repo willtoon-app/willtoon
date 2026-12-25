@@ -116,11 +116,17 @@ def run(src, work, params, seconds=SECONDS, stop=lambda: False, started=None, lo
     params = {max_pages, mp, max_width, memory_mb}; stop() = the project was stopped (checked every half second, also
     while waiting for another cut); started(proc) = the child has started (the caller may terminate it).
     On anything but a finished cut <work> is removed and nothing else is changed; raises Stopped, or ValueError with one
-    plain sentence (a fixed refusal of the cut, or TOO_LARGE / TOO_SLOW / FAILED; the child's own output goes to the log)."""
-    while not _one.acquire(timeout=0.5):
-        if stop():
-            raise Stopped()
+    plain sentence (a fixed refusal of the cut, or TOO_LARGE / TOO_SLOW / FAILED; the child's own output goes to the log).
+    An interrupt (SIGINT, in the main thread) gives the turn back too, if this call had it (as pageimport._child)."""
+    mine = []   # [True] once the turn is this call's
     try:
+        while True:
+            # taken and noted in one step of the interpreter (pageimport._child tells why): no interrupt comes between
+            mine.extend(filter(None, map(_one.acquire, (True,), (0.5,))))
+            if mine:
+                break
+            if stop():
+                raise Stopped()
         if stop():
             raise Stopped()
         from . import config
@@ -167,4 +173,5 @@ def run(src, work, params, seconds=SECONDS, stop=lambda: False, started=None, lo
             if not ok:
                 _remove(work)
     finally:
-        _one.release()
+        if mine:
+            _one.release()

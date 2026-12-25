@@ -162,6 +162,54 @@ check(one("ja", unit=dict(JA, bbox=[225, 222, 585, 345]), draw=lambda d: cols(d,
 check(one("ja", unit=JA, draw=lambda d: rows(d, [222, 222, 500, 290], slope=0.12))[2] == 1, "lines at a slope")
 
 
+# ---- hand-drawn boxes the search does not find: letters that cut the paper from line to line, a long tail, a short question
+FULL = [204, 204, 517, 317]                                    # the paper inside the line of BOX
+
+
+def near(b, want, by=3):
+    return len(b) == 4 and all(abs(p - q) <= by for p, q in zip(b, want))
+
+
+def columns(d, through):
+    """Six columns of open letters; those at `through` reach the line above and below as one stroke."""
+    for x in range(230, 500, 52):
+        for y in range(212, 300, 15):
+            d.rectangle((x - 7, y, x + 7, y + 10), outline=(30, 25, 20), width=3)
+    for x in through:
+        d.line((x, 202, x, 318), fill=(30, 25, 20), width=5)
+
+
+for through, what in (((360,), "one column in the middle"), ((230, 300, 420, 490), "four columns"), ((230, 282, 334, 386, 438, 490), "every column")):
+    new, lab, n = one("ja", unit=dict(JA, bbox=[216, 206, 504, 314]), draw=lambda d: columns(d, through))
+    check(n == 1 and near(new["bubbles"][0]["bbox"], FULL), f"the whole box when letters cut its paper from line to line: {what} ({new['bubbles']})")
+
+
+def tailed(d):
+    d.polygon(((300, 316), (340, 316), (420, 560)), fill=(240, 235, 225))
+    d.line((300, 318, 420, 560, 340, 318), fill=(20, 20, 20), width=4)
+    rows(d, TEXT)
+
+
+new, lab, n = one(draw=tailed)
+check(n == 1 and near(new["bubbles"][0]["bbox"], FULL) and not lab[330:].any(), f"a box with a tail twice as long as itself: the box without its tail ({new['bubbles']})")
+SHORT, ASK = (200, 200, 300, 250), [218, 210, 280, 240]
+ask = lambda d: d.rectangle((226, 214, 236, 236), outline=(30, 25, 20), width=3) or d.rectangle((252, 214, 262, 236), outline=(30, 25, 20), width=3)
+for lang, said in (("en", "EH?"), ("ja", "え？"), ("ko", "뭐?")):
+    new, _lab, n = one(lang, unit={"src": said, "bbox": ASK}, draw=ask, box=SHORT)
+    check(n == 1 and near(new["bubbles"][0]["bbox"], [204, 204, 297, 247]), f"a short question is said ({said}, {new['bubbles']})")
+
+# ... and the ground beside the box may have its colour: the box ends at its line
+im = Image.new("RGB", (W, H), (240, 235, 225))
+d = ImageDraw.Draw(im)
+d.rectangle(BOX, outline=(20, 20, 20), width=4)
+columns(d, (360,))
+new, lab, n = run(im, lay_of(dict(JA, bbox=[206, 196, 600, 330])), "ja")
+check(n == 1 and near(new["bubbles"][0]["bbox"], FULL) and not lab[:, 525:].any(), f"the ground has the box's colour and the text box reaches into it ({new['bubbles']})")
+
+# ... and a narrow box whose text box is larger than itself on two sides
+new, lab, n = one("ja", unit=dict(JA, bbox=[176, 190, 519, 366]), draw=lambda d: columns(d, (360, 490)))
+check(n == 1 and near(new["bubbles"][0]["bbox"], FULL), f"the text box reaches past the box's line on two sides ({new['bubbles']})")
+
 # ---- what must stay a piece off a balloon (a sign taken for speech weighs more than a box missed)
 def stays(what, *a, why=None, **k):
     """`why`: the reason `says` gives (None: the piece is not looked at, or no box is found)."""
@@ -191,6 +239,19 @@ for word in ("ラーメン五百円ギョーザ三百円", "カレーライス50
     stays(f"an amount of money or a sign's word, in columns ({word})", "ja", unit=dict(JA, src=word), draw=lambda d: cols(d, TEXT), why="sign")
 stays("four letters in one line, Korean", "ko", unit={"src": "출입금지", "bbox": WORD}, draw=word_in, box=TAG, why="sign")
 stays("five letters in two lines, Chinese", "zh-hans", unit={"src": "请勿入内啊", "bbox": TWO}, draw=lambda d: cols(d, TWO, n=2), box=FIT, why="sign")
+# ... and a balloon with a wavy line in the corner of a panel, paper of its colour all round it: the balloon, not the corner
+for dip in (0, 60, 110):
+    im = Image.new("RGB", (W, H), (240, 235, 225))
+    d = ImageDraw.Draw(im)
+    d.line((186, 700, 186, 184, 900, 184), fill=(20, 20, 20), width=4)
+    d.polygon(((186, 350), (300, 340), (350, 372), (430, 334), (520, 368), (566, 300), (548, 184), (900, 184), (900, 700), (186, 700)), fill=(120, 150, 110), outline=(20, 20, 20))
+    d.line(((200, 200), (300, 200), (306, 209), (300 + dip, 209), (306 + dip, 200), (520, 200), (520, 320), (200, 320), (200, 200)), fill=(20, 20, 20), width=4)
+    rows(d, (222, 226, 500, 300))
+    new, lab, n = run(im, lay_of(dict(JA, bbox=[190, 170, 530, 350])), "ja")
+    check(n == 1 and near(new["bubbles"][0]["bbox"], FULL, 6) and not lab[330:].any(), f"a balloon in a panel's corner, {dip} px of its line lower: the balloon alone ({new['bubbles']})")
+
+stays("a sign whose letters cut its board from edge to edge", "ja", unit=dict(JA, src="営業時間は十時から", bbox=[216, 206, 504, 314]), draw=lambda d: columns(d, (360,)), why="sign")
+stays("a short word that asks nothing", unit={"src": "EH", "bbox": ASK}, draw=ask, box=SHORT, why="letters")
 stays("a title in several colours", draw=lambda d: rows(d, TEXT, ink=((190, 30, 30), (30, 60, 190), (20, 120, 40))), why="ink")
 stays("dark paper", fill=(150, 140, 120), why="paper")
 stays("light letters on a dark board", fill=(40, 40, 60), draw=lambda d: rows(d, TEXT, ink=(240, 240, 240)), why="paper")
@@ -204,6 +265,60 @@ stays("nothing read in it", unit={"src": ""})
 im, d = page()
 rows(d, TEXT)
 check(run(im, lay_of({"bbox": list(TEXT)}))[2] == 0, "stays off a balloon: letters on the art itself")
+
+
+def toned(d):
+    for y in range(206, 316, 6):
+        for x in range(206 + (y // 6 % 2) * 3, 516, 6):
+            d.rectangle((x, y, x + 1, y + 1), fill=(20, 20, 20))
+    columns(d, (360,))
+
+
+def balloon_inside(d):
+    d.rectangle((204, 204, 516, 316), fill=(240, 180, 150))
+    for y in range(204, 316, 4):
+        for x in range(204 + (y // 4 % 2) * 2, 516, 4):
+            d.rectangle((x, y, x + 1, y + 1), fill=(250, 225, 200))
+    d.rectangle((250, 215, 430, 290), fill=(240, 235, 225), outline=(20, 20, 20), width=3)
+    for x in range(280, 420, 26):
+        d.rectangle((x, 235, x + 12, 270), outline=(30, 25, 20), width=3)
+    d.line((340, 202, 340, 318), fill=(20, 20, 20), width=4)
+
+
+def tiled(at, step=48, line=2):
+    """Speech on a tiled wall (a window's bars, a paper door), no box round it: columns of open letters, some of them on the lines."""
+    im = Image.new("RGB", (W, H), (120, 150, 110))
+    d = ImageDraw.Draw(im)
+    d.rectangle((150, 150, 640, 540), fill=(240, 235, 225), outline=(20, 20, 20), width=4)
+    for x in range(150 + step, 640, step):
+        d.line((x, 150, x, 540), fill=(20, 20, 20), width=line)
+    for y in range(150 + step, 540, step):
+        d.line((150, y, 640, y), fill=(20, 20, 20), width=line)
+    for x in at:
+        for y in range(212, 340, 18):
+            d.rectangle((x - 7, y, x + 7, y + 12), outline=(30, 25, 20), width=3)
+    return im
+
+
+for at, cut in (((276, 306), 0), ((276, 306), 2), ((262, 284, 306), 0), ((262, 284, 306), 2)):
+    box = [min(at) - 9 + cut, 210 + cut, max(at) + 9 - cut, 334 - cut]
+    new, _lab, n = run(tiled(at), lay_of(dict(JA, bbox=box)), "ja")
+    check(n == 0, f"speech on a tiled wall, {len(at)} columns, the text box {cut} px tight: no tile is its box ({new['bubbles']})")
+
+# ... and a long box with short words at one end of it: the whole box or none, never a piece that ends where the search did
+for end in (330, 373, 420, 500):
+    im, d = page()
+    d.rectangle((100, 200, end, 300), fill=(240, 235, 225), outline=(20, 20, 20), width=3)
+    for i, k in enumerate((3, 2, 6)):
+        rows(d, (117, 218 + 24 * i, 117 + 13 * k, 232 + 24 * i), n=1)
+    new, _lab, n = run(im, lay_of({"bbox": [115, 216, 192, 283], "src": "WHO IS THERE?"}))
+    check(n == 0 or near(new["bubbles"][0]["bbox"], [102, 202, end - 1, 299], 4), f"a box {end - 100} px long, its words at the left end: whole or not at all ({new['bubbles']})")
+
+stays("letters on a wall with a tone's dots", "ja", unit=dict(JA, bbox=[216, 206, 504, 314]), draw=toned)
+stays("a smaller balloon on a coloured ground between lines", unit={"bbox": [216, 206, 504, 314]}, draw=balloon_inside)
+im = Image.new("RGB", (W, H), (240, 235, 225))
+rows(ImageDraw.Draw(im), TEXT)
+check(run(im, lay_of({"bbox": list(TEXT)}))[2] == 0, "stays off a balloon: letters on open light ground, no line round them")
 im, d = page()
 d.rectangle((150, 150, 700, 460), fill=(240, 235, 225), outline=(20, 20, 20), width=4)
 rows(d, [310, 285, 520, 325], n=2)

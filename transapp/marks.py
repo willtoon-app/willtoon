@@ -28,8 +28,9 @@ Rules of the store:
     gone, or whose box no longer overlaps `at` (IoU < 0.5), is dropped when the marks are next read (guard);
   * `was` / `got` are the line's own fields before / after the change, its own lettering (`look`) included:
     "Undo this change" puts `was` back (a look that was not there is removed), and asks first when the line no longer
-    equals `got`; a look larger than LOOK_KEEP is kept only as a fingerprint, so its undo is refused (look_not_kept)
-    and the page's own Undo is the way back;
+    equals `got`; the doer's next change of a line leaves `was` as it is, unless the person changed the line in between:
+    then `was` is what they made of it; a look larger than LOOK_KEEP is kept only as a fingerprint, so its undo is
+    refused (look_not_kept) and the page's own Undo is the way back;
   * marks are not page history: an undo of the change leaves the mark done;
   * a missing or broken file is "no marks", never an error for the page; every write is atomic (temp file + replace)
     under one lock per project.
@@ -542,6 +543,18 @@ def guard(project_dir, lines, now=None):
         return _save(project_dir, data, now), True
 
 
+def _as_left(was, got, keep):
+    """Does the line (`was`: its fields now, before the doer's next change) still read as the doer left it (`got`)? keep:
+    whether it is kept as drawn when nobody chose (a stored choice that says the same is no change). Letters this app
+    planned for the line itself (look "by": "model", art_plan.py) are nobody's change."""
+    def own(f):
+        f = dict(f, keep=f.get("keep", keep))
+        if (f.get("look") or {}).get("by") == "model":
+            del f["look"]
+        return f
+    return own(was) == own(got)
+
+
 def _finish(m, by, now, was, got, step):
     m.update(state="done", by=by, done_t=now)
     for k in ("queued", "seen", "kept", "undone", "code"):
@@ -561,9 +574,13 @@ def _finish(m, by, now, was, got, step):
         m.pop("got", None)
 
 
-def changed(project_dir, page, line_ids, by="agent", before=None, after=None, step=None, now=None):
+def changed(project_dir, page, line_ids, by="agent", before=None, after=None, step=None, now=None, keeps=None):
     """`by` changed these lines of one page: each one that has a waiting (or answered) mark becomes done; a mark that
-    is done already gets the newer change (its first `was` stays: the line before the doer touched it at all).
+    is done already gets the newer change. Its first `was` stays (the line before the doer touched it at all) while only
+    the doer changed the line; changed by the person since (it reads otherwise than the doer left it, _as_left), its
+    `was` is what the person made of it: "Undo this change" goes back to their words, never past them (as on the hosted
+    page: web/marks_cloud.js changedSet).
+    keeps: {key: whether the line is kept as drawn when nobody chose} (left out: no line is).
     before / after: the page's trans units {key: unit} before and after the change (for `was` / `got`; without `before`
     there is no "Undo this change" for these marks). A line whose fields did not change stays as it is.
     -> the line keys that are done now by this call."""
@@ -587,7 +604,8 @@ def changed(project_dir, page, line_ids, by="agent", before=None, after=None, st
             got = line_fields(after.get(k)) if isinstance(after, dict) and k in after else None
             if was is not None and got is not None and was == got:
                 continue
-            if m["state"] == "done" and not m.get("undone") and "was" in m:
+            if m["state"] == "done" and not m.get("undone") and "was" in m \
+                    and (was is None or "got" not in m or _as_left(was, m["got"], bool((keeps or {}).get(k)))):
                 was = m["was"]
             elif m["state"] == "waiting" and m.get("queued") == "app" and "was" in m and was is None:
                 was = m["was"]
@@ -765,18 +783,19 @@ class Marks:
         data, did = apply(d, ops, who, lambda page: self.lines(project_id, page))
         return self._told(project_id, data, did)
 
-    def agent_changed(self, project_id, page, line_ids, before=None, step=None):
+    def agent_changed(self, project_id, page, line_ids, before=None, step=None, keeps=None):
         """An agent changed these lines (an edit, a find and replace, a lettering write): their marks are done.
         before = the page's trans units before the change, when the caller has them (they make "Undo this change"
-        possible). Never raises: a mark is a note beside the work, not a reason for the work to fail."""
-        return self._changed(project_id, page, line_ids, "agent", before, step)
+        possible); keeps: see changed(). Never raises: a mark is a note beside the work, not a reason for the work to
+        fail."""
+        return self._changed(project_id, page, line_ids, "agent", before, step, keeps)
 
-    def _changed(self, project_id, page, line_ids, by, before, step):
+    def _changed(self, project_id, page, line_ids, by, before, step, keeps=None):
         try:
             d = self.dir(project_id)
             if not os.path.isfile(path(d)):
                 return []
-            done = changed(d, page, line_ids, by, before, self.units(project_id, page), step)
+            done = changed(d, page, line_ids, by, before, self.units(project_id, page), step, keeps=keeps)
             if done:
                 self._told(project_id, load(d), True)
             return done

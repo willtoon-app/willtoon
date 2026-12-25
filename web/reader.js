@@ -778,7 +778,7 @@ function rdWire() {
 // our own history.back() causes; kept = the changes kept for later ({job, page}); ask = the open question's answer
 // function; sheet = the phone's lines sheet open; note = the "Text box added" note's timer.
 // card: a new text box's card holds the lines column open (edCard); jump: the page number's open field ({box, f, of, page}).
-const ED = { open: false, moved: [], entry: false, skip: 0, kept: null, ask: null, after: null, sheet: false, note: 0, raf: 0, fold: 0, bb: 0, lhand: null, card: false, projView: null, view: null, fit: null, jump: null };
+const ED = { open: false, moved: [], entry: false, skip: 0, kept: null, ask: null, after: null, sheet: false, note: 0, raf: 0, fold: 0, bb: 0, still: 0, at: null, lhand: null, card: false, projView: null, view: null, fit: null, jump: null };
 // The sizes, in one place ("page first": the page gets Reader mode's size, the lines column the width that is left).
 // phone / short: under `phone` px wide, taller than wide, or so nearly square that the lines column beside it would leave
 // an upright page less than `share` of its size = the one-column layout; under `short` px tall = Fit to width,
@@ -1097,8 +1097,8 @@ function edWipe() {
 }
 window.edWipe = edWipe;
 // the unsaved changes thrown away, of every page that has some (their lines, moved boxes and the drawing: the page is drawn
-// from the project)
-function edThrow() { if (kpOn()) { kpDrop(MG.job.id); MG.dirty.clear(); } else MG.dirty.delete(MG.page); mgRender(); }
+// from the project). The question counted the pages that are there: what is kept of a hidden one stays with it
+function edThrow() { if (kpOn()) { MG.job.pages.forEach((p) => kpDrop(MG.job.id, p.name)); MG.dirty.clear(); } else MG.dirty.delete(MG.page); mgRender(); }
 // one history entry while Edit mode is open: the browser's or the phone's Back closes it
 function edEntry() {
   try {
@@ -1389,6 +1389,10 @@ function edArrows(...rects) {
     b.classList.toggle("under", edPhone() && rects.some((r) => r && a.left < r.right && r.left < a.right && a.top < r.bottom && r.top < a.bottom));
   }
 }
+/** The bar stands still while its A− / A+ are being pressed: until the mouse leaves it, a finger rests or something else is pressed. */
+function edStill(on, touch = false) {
+  clearTimeout(ED.still); ED.still = on ? setTimeout(() => { ED.still = 0; edBar(); }, touch ? 1500 : 6e5) : 0;
+}
 function edBarHide() { const b = $("#ed-bb"); if (b) b.hidden = true; edArrows(); }
 function edBarDraw() {
   edCardH();
@@ -1439,8 +1443,12 @@ function edBarDraw() {
       else if (r.height >= 2 * h) top = Math.max(a.top + 4, Math.min(top, r.bottom - h - 4));
     }
   }
-  const e = $("#ed").getBoundingClientRect();
+  const e = $("#ed").getBoundingClientRect(), mid = [k, Math.round((r.left + r.right) / 2), Math.round((r.top + r.bottom) / 2)];
+  // (pressed again and again, A− / A+ stay under the pointer while the text about its middle grows or shrinks)
+  const still = ED.still && ED.at && mid[0] === ED.at[0] && Math.abs(mid[1] - ED.at[1]) < 3 && Math.abs(mid[2] - ED.at[2]) < 3;
+  if (still) [left, top] = [bar.getBoundingClientRect().left, bar.getBoundingClientRect().top]; else { ED.at = mid; edStill(false); }
   bar.style.transform = `translate(${Math.round(left - e.left)}px, ${Math.round(top - e.top)}px)`;
+  edNoteClear();
   edArrows({ left: r.left - hg, right: r.right + hg, top: r.top - hg, bottom: r.bottom + hg }, { left, right: left + w, top, bottom: top + h });
 }
 // a note at the top centre of the page area ("Text box added as line n · Undo"), for a few seconds; of = the page and its
@@ -1452,8 +1460,14 @@ function edNote(text, undo, ms = 8000, of = "") {
   clearTimeout(ED.note); ED.noteOf = of;
   $("#ed-note-w").textContent = text;
   const u = $("#ed-note-undo"); u.hidden = !undo; u.textContent = rdW("noteUndo"); u.onclick = () => { edNoteHide(); undo?.(); };
-  n.hidden = false;
+  n.hidden = false; n.style.top = ""; edNoteClear();
   ED.note = setTimeout(edNoteHide, ms);
+}
+/** The note stands clear of the bar over the chosen box: at the foot of the page area where the bar has its place. */
+function edNoteClear() {
+  const n = $("#ed-note"), bar = $("#ed-bb"); if (!n || n.hidden || n.style.top || !bar || bar.hidden) return;
+  const r = n.getBoundingClientRect(), b = bar.getBoundingClientRect();
+  if (r.left < b.right && b.left < r.right && r.top < b.bottom && b.top < r.bottom) n.style.top = Math.round(edRoom().bottom - r.height - 12 - $("#ed").getBoundingClientRect().top) + "px";
 }
 window.edNote = edNote;
 // "N selected · Let my AI agent do these · Redo with this app · Clear" pinned at the foot of the lines, only while ticked
@@ -1648,9 +1662,13 @@ function edWire() {
   $("#ed").addEventListener("click", (e) => {
     const nb = e.target.closest?.("[data-ed-nudge]"); if (nb) { edNudge(nb.dataset.edNudge, true); return; }
     const sb = e.target.closest?.("[data-ed-size]");
-    if (sb) { const f = $(`#mg-units input[data-scale="${RD.pick ?? FR.sel?.slice(2)}"]`); if (f && !f.disabled) lnSizeSet(f, lnPct(f.value) + Number(sb.dataset.edSize) * LN_SIZE.step); edBar(); return; }
+    if (sb) {
+      const f = $(`#mg-units input[data-scale="${RD.pick ?? FR.sel?.slice(2)}"]`); if (e.detail) edStill(true, e.pointerType !== "mouse");
+      if (f && !f.disabled) lnSizeStep(f, Number(sb.dataset.edSize) * LN_SIZE.step); edBar(); return;
+    }
     const ab = e.target.closest?.("[data-ed-auto]"); if (ab && typeof frAuto === "function") { frAuto(Number(ab.dataset.edAuto)); edBar(); }
   });
+  $("#ed-bb")?.addEventListener("pointerleave", (e) => { if (e.pointerType === "mouse" && ED.still) { edStill(false); edBar(); } });
   // the page: a box chooses its line (its row comes into sight in the lines column; a phone: its card)
   const st = $("#mg-stage");
   st.addEventListener("click", (e) => {

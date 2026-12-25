@@ -154,6 +154,13 @@ check([e["text"] for e in got] == ["ドドーン", "こんにちは"] and [e["bo
 got = leftover.check_page(WHITE, Crops(["HELLO", "BANG!!"]), "ja", finder=finder_of(jp1, jp2))
 check(got == [], f"Latin lettering on a ja page is not a Japanese leftover ({got})")
 
+# (our own letters never reach the reader: it is shown the page before them, tests/test_left_same.py; so a rest of the
+# original with Latin letters in it counts, few or many of them)
+real = ["ＴＶを見る", "Tシャツのままで", "ＯＫだよ", "ＨＡＰＰＹ　ＢＩＲＴＨＤＡＹおめでとう", "ＳＴＡＦＦ　ＯＮＬＹ立入禁止", "THE LAST BOAT　最終便"]
+got = [e["text"] for e in leftover.check_page(WHITE, Crops(real), "ja", None, None, {"src": "ja", "dst": "en"},
+                                              finder=finder_of(*((10, 5 + 45 * i, 100, 35 + 45 * i) for i in range(len(real)))))]
+check(got == real, f"a rest with Latin letters in it is reported, few or many ({got})")
+
 # a single kana is below the source's minimum (LEFT_LETTERS['ja'] = 2)
 got = leftover.check_page(WHITE, Crops(["あ", "ドーン"]), "ja", finder=finder_of(jp1, jp2))
 check([e["text"] for e in got] == ["ドーン"], f"one kana alone is under the minimum, kana+katakana is not ({got})")
@@ -286,12 +293,13 @@ check(leftover.count(tmp, "001") == 0, "and counts 0")
 check(leftover.next_rev(tmp, "001") == 1, "its first lettering is rev 1")
 
 w = leftover.write(tmp, "001", [{"box": [10, 20, 110, 60], "text": "가자!!", "score": 0.9871}], 3)
-check(w == {"rev": 3, "left": [{"box": [10, 20, 110, 60], "text": "가자!!", "score": 0.987}]},
+said = lambda w: {k: v for k, v in w.items() if k != "v"}   # noqa: E731 (what a reader gets: without the rule's number)
+check(w == {"rev": 3, "v": leftover.RULE, "left": [{"box": [10, 20, 110, 60], "text": "가자!!", "score": 0.987}]},
       f"the answer is written as the contract shapes it ({w})")
 raw = json.load(open(leftover.path(tmp, "001"), encoding="utf-8"))
 check(raw == w, "and the file on disk is exactly that (whole, not half written)")
 check(not os.path.exists(leftover.path(tmp, "001") + ".tmp"), "the temporary file is gone after the replace")
-check(leftover.read(tmp, "001") == w and leftover.count(tmp, "001") == 1, "it reads back")
+check(leftover.read(tmp, "001") == said(w) and leftover.count(tmp, "001") == 1, "it reads back")
 # a hand-edited box with a fraction still reads as whole page pixels (what the contract says and a client draws)
 with open(leftover.path(tmp, "006"), "w", encoding="utf-8") as f:
     json.dump({"rev": 1, "left": [{"box": [10.4, 20.6, 110.5, 60.5], "text": "가자!!", "score": 1}]}, f)
@@ -308,7 +316,7 @@ check(json.load(open(leftover.path(tmp, "001"), encoding="utf-8"))["left"][0]["t
 wk = leftover.write(tmp, "020", [{"box": [0, 0, 5, 5], "text": "쾅쾅", "score": 1, "kind": "sfx"},
                                  {"box": [0, 9, 5, 15], "text": "가자", "score": 1, "kind": "weird"}], 1)
 check(wk["left"][0]["kind"] == "sfx" and "kind" not in wk["left"][1], f"write keeps a known kind, drops an unknown one ({wk})")
-check(leftover.read(tmp, "020") == wk, "and it reads back as written")
+check(leftover.read(tmp, "020") == said(wk), "and it reads back as written")
 with open(leftover.path(tmp, "021"), "w", encoding="utf-8") as f:
     json.dump({"rev": 1, "left": [{"box": [0, 0, 5, 5], "text": "x", "score": 1, "kind": 5}]}, f)
 check(leftover.read(tmp, "021")["left"] == [{"box": [0, 0, 5, 5], "text": "x", "score": 1.0}],
@@ -454,7 +462,7 @@ def letter_check(page, src, reader, finder=None):
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            got = typeset.check_left(tmp, page, {"src": src}, {}, {"src": src, "sfx": True}, WHITE)   # (🔊 on: every find counts)
+            got = typeset.check_left(tmp, page, {"src": src}, {}, {"src": src, "sfx": True}, WHITE, WHITE)   # (🔊 on: every find counts)
     finally:
         typeset._left_reader, typeset._layout_finder = real
     return got, [json.loads(l) for l in buf.getvalue().splitlines() if l.strip().startswith("{")]
@@ -476,7 +484,7 @@ got, evs = letter_check("008", "ko", FullReader())
 check(got is None and leftover.read(tmp, "008") == {"rev": 0, "left": []} and failed_with(evs, "008", "CardFull"),
       "check_left, a whole-page reader that raises: the same (no answer, the old one cleared, the kind said)")
 got, evs = letter_check("008", "ko", NoneLeft())
-check(got == {"rev": 3, "left": []} and leftover.read(tmp, "008") == {"rev": 3, "left": []},
+check(got == {"rev": 3, "v": leftover.RULE, "left": []} and leftover.read(tmp, "008") == {"rev": 3, "left": []},
       f"…the next good check: rev 3, past the cleared rev 2 (not rev 1 again) ({got})")
 
 # a crop reader with no layout detector here: "unsupported", and the old answer cleared too (it was about the picture
@@ -499,7 +507,7 @@ check(len(_blind) == 80 and ("en", "es") in _blind and ("ru", "uk") in _blind an
 leftover.write(tmp, "014", old, 2)
 _buf = io.StringIO()
 with contextlib.redirect_stdout(_buf):
-    _got = typeset.check_left(tmp, "014", {"src": "en"}, {}, {"src": "en", "dst": "es"}, WHITE)
+    _got = typeset.check_left(tmp, "014", {"src": "en"}, {}, {"src": "en", "dst": "es"}, WHITE, WHITE)
 _evs = [json.loads(l) for l in _buf.getvalue().splitlines() if l.strip().startswith("{")]
 check(_got is None and leftover.read(tmp, "014") == {"rev": 0, "left": []} and leftover.next_rev(tmp, "014") == 3
       and any(e.get("left") == "unsupported" and e.get("why") == "same_script" for e in _evs),
@@ -532,7 +540,7 @@ with open(os.path.join(_proj, "job.json"), "w", encoding="utf-8") as f:
 check(leftover.read(_proj, "001")["rev"] == 3, "a damaged job.json: no pair known, the answer reads as written")
 
 got, evs = letter_check("009", "ko", NoneLeft())
-check(got == {"rev": 1, "left": []} and leftover.read(tmp, "009") == {"rev": 1, "left": []},
+check(got == {"rev": 1, "v": leftover.RULE, "left": []} and leftover.read(tmp, "009") == {"rev": 1, "left": []},
       f"check_left, a page looked at with nothing left: stored as checked and clean, as before ({got})")
 leftover.write(tmp, "010", old, 4)
 got, evs = letter_check("010", "ja", Crops(["こんにちは"]), finder=finder_of((0, 0, 50, 20)))
@@ -581,7 +589,7 @@ def real_finder_check(page, load):
     buf = io.StringIO()
     try:
         with contextlib.redirect_stdout(buf):
-            got = typeset.check_left(tmp, page, {"src": "ja"}, {}, {"src": "ja"}, WHITE)
+            got = typeset.check_left(tmp, page, {"src": "ja"}, {}, {"src": "ja"}, WHITE, WHITE)
     finally:
         typeset._left_reader, app_config_mod.load, detect.load_layout, detect.layout_items = real
     return got, [json.loads(l) for l in buf.getvalue().splitlines() if l.strip().startswith("{")]

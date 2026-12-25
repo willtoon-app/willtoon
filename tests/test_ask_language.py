@@ -3,6 +3,7 @@
 (worker/lang_look.py), the project that waits for its answer, and the answer (Jobs.answer_lang, POST .../resume with src).
 With the stand-ins (tests/fake_worker, tests/fake_llm): no model, no GPU.
 Usage: <python> tests/test_ask_language.py"""
+import io
 import json
 import os
 import sys
@@ -11,6 +12,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(
 from tests.fake_llm import Check, FakeLLM, make_cfg, page_png, tmp_root, wait_for, worker_log  # noqa: E402
 from transapp import page_lang as pl  # noqa: E402
 from transapp import who as who_mod  # noqa: E402
+from transapp import projfile  # noqa: E402
 from transapp.gpu import Gate  # noqa: E402
 from transapp.headless import Session  # noqa: E402
 from transapp.jobs import Jobs, LangAsked  # noqa: E402
@@ -327,6 +329,20 @@ check(until(jobs4, d, "awaiting"), "three pages of two balloons each are enough"
 jobs4.go_on(d, "en")
 check(wait_for(lambda: jobs4.read(d)["state"] == "done", 40) and jobs4.read(d)["options"]["src"] == "en" and jobs4.read(d)["options"]["rtl"] is True
       and jobs4.read(d)["reader"]["rtl"] is True, "a direction that was chosen stays")
+
+# ---- a project answered, saved to its file and opened again (projfile.py) before the rest of it is read
+say({f"{i:03d}": [["kana", JA], ["kana", JA]] for i in range(1, 8)})
+os.environ["FAKE_WORKER_DELAY"] = "0.3"
+f1 = jobs.create("F", [], pages_of(7), {"src": "ko", "dst": "en"})
+check(until(jobs, f1, "awaiting") and len(files(jobs, f1, "layout")) < 7, "asked while some pages are not read yet")
+os.environ["FAKE_WORKER_DELAY"] = "0"
+jobs.answer_lang(f1, "ko", queue=False)
+data = io.BytesIO()
+projfile.write(jobs, f1, data)
+f2 = projfile.open_project(jobs, data)[0]
+jobs.go_on(f2)
+check(until(jobs, f2, "done", "awaiting", "failed") and jobs.read(f2)["state"] == "done" and not jobs.read(f2).get("other_lang") and not looks(jobs, f2),
+      f"opened, Continue reads the rest and does not ask again ({jobs.read(f2)['state']}, {jobs.read(f2).get('other_lang')})")
 
 # ---- silent
 say({**{f"{i:03d}": [["kana", JA]] * 3 for i in range(1, 8)}, "002": "own"})

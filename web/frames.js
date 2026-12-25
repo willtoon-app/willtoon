@@ -18,7 +18,8 @@
 const FR_MIN = 12;   // spec §2: each side at least 12 px
 const FR_DRAG = 6;   // a press that moves this many screen px is a drag; less is a click
 // on: the text boxes (on while ✎ Edit mode is open); ed: this page's unsaved frame edits {key "job|page", units Map
-// id -> box | null (= automatic)}; sel: the chosen box "u:<id>"; drag: the pointer at work; undo: what Esc puts back;
+// id -> box | null (= automatic), at Map id -> the letter size it was moved at (a box that was only moved: it grows and
+// shrinks with its letters; none = its sides were set by hand)}; sel: the chosen box "u:<id>"; drag: the pointer at work; undo: what Esc puts back;
 // noClick / noAt: when and where a drag ended (the click the browser sends after it is not a choice)
 const FR = { on: false, ed: null, sel: null, drag: null, undo: null, wired: false, noClick: 0, noAt: null };
 const FR_HANDLES = ["nw", "n", "ne", "e", "se", "s", "sw", "w"];
@@ -29,7 +30,7 @@ const frKey = () => (MG.job && mgCur() ? MG.job.id + "|" + mgCur().name : "");
 function frEd(create) {
   const k = frKey();
   if (FR.ed && FR.ed.key !== k) FR.ed = null;
-  if (!FR.ed && create && k) FR.ed = { key: k, units: new Map() };
+  if (!FR.ed && create && k) FR.ed = { key: k, units: new Map(), at: new Map() };
   return FR.ed;
 }
 /** A box as spec §2 wants it: integers, x0 < x1, y0 < y1, inside the page, each side at least 12 px. */
@@ -63,11 +64,48 @@ function frKept(u) {   // the line list's tick (unsaved too), else the line's st
   return kp ? kp.checked : !!u.keep;
 }
 /** A line's frame now: {b, hand}. A hand frame (unsaved or stored), else `area` (where the letters were set at the last
- * lettering), else the old letters' place (`bbox`: a server without `area` yet). */
+ * lettering), else the old letters' place (`bbox`: a server without `area` yet); with a letter size changed and not applied
+ * a frame goes along with its letters (frGrows). */
 function frUnitBox(u, p) {
   const e = FR.ed?.units, mine = !!e && e.has(u.id);
-  const hand = mine ? e.get(u.id) : u.box || null;
-  return { b: frClamp((mine || !frOwn(u) ? hand : null) || u.area || u.bbox, p.w, p.h), hand: !!hand };
+  const hand = mine ? e.get(u.id) : u.box || null, set = mine ? hand : frOwn(u) || frRides(u) ? null : hand;
+  return { b: frGrown(frClamp(set || u.area || hand || u.bbox, p.w, p.h), frGrows(u, p, !!set, mine), p), hand: !!hand };
+}
+/** A stored frame that was only moved (`px`: the letter size it keeps, transapp/jobs.py): it stands close round its letters,
+ * so it goes along with their size, like one that is moved here and not applied yet. */
+const frRides = (u) => !!u.box && Number(u.px) > 0 && !u.sent && !frOwn(u);
+/** Is the line's frame changed here? */
+const frTouched = (id) => !!frEd(false)?.units.has(id);
+/** Is any frame of the open page changed here? */
+const frAny = () => !!frEd(false)?.units.size;
+/** A box made larger or smaller about its middle, on the page. */
+function frGrown(b, k, p) {
+  if (!b || Math.abs(k - 1) < .001) return b;
+  const w = Math.min(p.w, (b[2] - b[0]) * k), h = Math.min(p.h, (b[3] - b[1]) * k);
+  const x = Math.max(0, Math.min(p.w - w, (b[0] + b[2] - w) / 2)), y = Math.max(0, Math.min(p.h - h, (b[1] + b[3] - h) / 2));
+  return frClamp([x, y, x + w, y + h], p.w, p.h);
+}
+/** A line's letter size, × the automatic one: [the one its letters on the page have, the one asked for now]. (`lit`: the
+ * size before an edit that is being lettered, web/lines.js.) A number still being typed (the 1 of 120) is no size yet: the
+ * one before it stays; `sent`: as 💾 Apply takes it. */
+function frAsk(u, p, sent = false) {
+  const one = (s) => Number(s) || 1, was = one("lit" in u ? u.lit : u.scale), f = document.querySelector(`#mg-units input[data-scale="${u.id}"]`);
+  if (!f || f.value === f.defaultValue || typeof lnOf !== "function" || !lnOf(p)) return [was, one(u.scale)];
+  const at = document.activeElement;   // (the row's field, or the one of a phone's line card)
+  if (!sent && at?.matches?.(`input[data-scale="${u.id}"]`) && String(lnPct(at.value)) !== at.value.trim()) return [was, FR_SHOW.key === frKey() ? FR_SHOW.ask.get(u.id) ?? was : was];
+  if (!lnOwnFont(u) && lnSizeSame(lnDrawn(p)(u), lnScaleOf(f))) return [was, was];
+  return [was, frOwnStays(u, p) ? lnSizeFit(u, lnScaleOf(f), p) : lnScaleOf(f)];
+}
+/** Does the line keep a lettering of its own by numbers (the agent's) with what is changed here? Its letters take any size
+ * asked for (lines.js lnSizeFit); this app's stop where their room ends. */
+const frOwnStays = (u, p) => !!lnOwnFont(u) && u.fit?.mode === "agent" && !!u.area && (!!u.sent || lnOwnStays(u, lnEditUnits(p, null).find((c) => c.id === u.id) || {}));
+/** How much larger a line's frame is shown than it is kept: one that this app or the agent set, and one that was only moved,
+ * go along with their letters; a frame whose sides were set by hand stays as it is, its letters change in it. */
+function frGrows(u, p, set, mine) {
+  const [was, now] = frAsk(u, p);
+  if (mine && set) return FR.ed.at.has(u.id) ? now / FR.ed.at.get(u.id) : 1;
+  if (set || now === was) return 1;
+  return frRides(u) || frOwnStays(u, p) ? now / was : (FR_SHOW.key === frKey() && FR_SHOW.by.get(u.id)) || 1;
 }
 /** A line with a lettering of its own (the agent's) stands where that put it (`area`): the box the line may keep beside it
  * is this app's letterer's, so it is no move. */
@@ -112,7 +150,9 @@ let frNumsRaf = 0;
 const frNumsSoon = () => { if (!frNumsRaf) frNumsRaf = requestAnimationFrame(() => { frNumsRaf = 0; frNums(); }); };
 function frPlaceAll(k, b) {
   const p = mgCur();
-  document.querySelectorAll(`#mg-stage .fr-box[data-k="${k}"], #mg-stage .mv-new[data-k="${k}"]`).forEach((el) => { frPlace(el, b, p); if (el._ink != null) frRim(el, b, p); });
+  document.querySelectorAll(`#mg-stage .fr-box[data-k="${k}"]`).forEach((el) => frPlace(el, b, p));
+  const m = FR_SHOW.now.get(k); if (!m) return;
+  frLay({ ...m, to: b, held: FR.drag?.k === k ? FR.drag.hd : m.held }, p);
 }
 const frHandlesHtml = () => FR_HANDLES.map((h) => `<i class="fr-h" data-h="${h}"></i>`).join("");
 function frWire(el) {
@@ -146,7 +186,7 @@ function frAdopt(p) {
     el.classList.toggle("hand", fb.hand); el.classList.toggle("sel", FR.sel === k); el.classList.toggle("sent", !!u.sent);
     el.dataset.k = k;
     el.title = ft(u.sent ? "move.sent" : "move.box", { n: u.id });
-    el.classList.toggle("wait", !u.sent && !!FR.ed?.units.has(u.id));   // (not on the page yet: 💾 Apply letters it here)
+    el.classList.toggle("wait", !u.sent && (!!FR.ed?.units.has(u.id) || FR_SHOW.ask.has(u.id)));   // (not on the page yet: 💾 Apply letters it here)
     frPlace(el, fb.b, p);
     if (!el.querySelector(".fr-h")) el.insertAdjacentHTML("beforeend", frHandlesHtml());
     const auto = el.querySelector(".fr-auto");
@@ -168,8 +208,8 @@ function frWrapWire(wrap) {
 /** ✎ Edit mode: the text boxes are the translated page's own boxes (frAdopt), with what was moved shown at once (frShow). */
 function frDraw() {
   const p = mgCur();
+  frShow();   // (first: a frame goes along with its letters)
   frAdopt(p);
-  frShow();
   frNumsSoon();
   if (FR.on && p?.w && p.h) document.querySelectorAll("#mg-stage .mg-imgwrap").forEach(frWrapWire);
   frDecor();
@@ -194,6 +234,7 @@ function frDecor() {
   });
 }
 function frSelect(k) {
+  if (k !== FR.sel) FR.full = "";
   FR.sel = k; FR.selAt = k ? frKey() : "";   // (its page: the next page's box of the same number is another line)
   document.querySelectorAll("#mg-stage .fr-box").forEach((el) => el.classList.toggle("sel", el.dataset.k === k));
   frNumsSoon();
@@ -210,17 +251,22 @@ function frDirty() {
 // the state of one frame's edit, for Esc
 function frSnap(k) {
   const e = frEd(true), id = +k.slice(2);
-  return { k, has: e.units.has(id), v: e.units.get(id) };
+  return { k, has: e.units.has(id), v: e.units.get(id), at: e.at.get(id) };
 }
 function frRestore(s) {
   const e = frEd(true), id = +s.k.slice(2);
   if (s.has) e.units.set(id, s.v); else e.units.delete(id);
+  if (s.has && s.at) e.at.set(id, s.at); else e.at.delete(id);
 }
 /** Frame k gets box b (page pixels); `before` = the edit state Esc puts back. */
 function frSet(k, b, before) {
   const p = mgCur(), e = frEd(true), id = +k.slice(2), u = p.units.find((x) => x.id === id);
   b = frClamp(b, p.w, p.h); if (!b) return;
-  if (u && frSame(b, frClamp(u.box || u.area || u.bbox, p.w, p.h))) e.units.delete(id); else e.units.set(id, b);
+  // only moved: its sides are still the letters' own (or were set by hand before, and stay so); else they are set by hand now
+  const was = u && frUnitBox(u, p).b, moved = !!was && b[2] - b[0] === was[2] - was[0] && b[3] - b[1] === was[3] - was[1];
+  const free = moved && (e.units.get(id) ? e.at.has(id) : e.units.has(id) || !u.box || frOwn(u) || frRides(u));
+  e.units.delete(id); e.at.delete(id);
+  if (!u || !(frSame(b, frUnitBox(u, p).b) || frSame(b, frClamp(u.box || u.area || u.bbox, p.w, p.h)))) { e.units.set(id, b); if (free) e.at.set(id, frAsk(u, p)[1]); }
   FR.undo = before;
   frDirty(); frDraw();
 }
@@ -228,6 +274,7 @@ function frAuto(id) {   // ↺ a line's frame: back to automatic
   const p = mgCur(), u = p?.units.find((x) => x.id === id); if (!u) return;
   const e = frEd(true), before = frSnap(`u:${id}`);
   if (u.box) e.units.set(id, null); else e.units.delete(id);
+  e.at.delete(id);
   FR.undo = before; frDirty(); frDraw();
 }
 
@@ -253,18 +300,20 @@ function frDown(e) {
 }
 // ---- what 💾 Apply will show, at once: the letters ride along with their box, from the drag on until the page comes back
 // lettered. at: the address of the page's erased picture (its version too); pic: that picture, state "" | wait | here |
-// none; cut: a line's cut-out letters and what lies under them, "id|place" -> {old, now}
-const FR_SHOW = { at: "", pic: null, state: "", cut: new Map() };
+// none; cut: a line's cut-out letters and what lies under them, "id|place" -> {old, now, ink}. key: the page these are of:
+// ask: the lines whose letter size on the page is another one than asked for -> that one; by: how much larger this app would
+// letter them where it places them itself; now: the lines shown (frLay)
+const FR_SHOW = { at: "", pic: null, state: "", cut: new Map(), key: "", ask: new Map(), by: new Map(), now: new Map() };
 /** The page's erased picture (the letters gone, the drawing there), asked for with the first text that moves. */
 function frErased(p) {
   const at = mgPath("clean", p);
   if (FR_SHOW.at !== at) Object.assign(FR_SHOW, { at, pic: null, state: "", cut: new Map() });
   if (FR_SHOW.state) return FR_SHOW.pic;
   FR_SHOW.state = "wait";
-  const none = () => { if (FR_SHOW.at === at) { FR_SHOW.state = "none"; frShow(); } };
+  const none = () => { if (FR_SHOW.at === at) { FR_SHOW.state = "none"; frDraw(); } };
   const got = (url, own = false) => {
     const im = new Image(), over = () => { if (own) URL.revokeObjectURL(url); };
-    im.onload = () => { over(); if (FR_SHOW.at === at) { FR_SHOW.pic = im; FR_SHOW.state = "here"; FR_SHOW.cut.clear(); frShow(); } };
+    im.onload = () => { over(); if (FR_SHOW.at === at) { FR_SHOW.pic = im; FR_SHOW.state = "here"; FR_SHOW.cut.clear(); frDraw(); } };
     im.onerror = () => { over(); none(); }; im.src = url;
   };
   // (hosted: opened here and not through cloudPicLoad, which says so when a picture cannot be had; without this one the
@@ -274,17 +323,16 @@ function frErased(p) {
   else got(apiUrl(at));
   return null;
 }
-/** The texts whose letters stand elsewhere than their box: [{u, from, to}] (page pixels). from = where the last lettering
- * set them (`area`); a server without `area`: the old letters' place, for a box that was moved just now or is being
- * lettered. The one being dragged is always among them. */
+/** The texts whose letters stand elsewhere than their box, or have another size than asked for: [{u, from, was, now, held}]
+ * (page pixels). from = where the last lettering set them (`area`); a server without `area`: the old letters' place, for a
+ * box that was moved just now or is being lettered. held: the handle of the one being dragged (always among them). */
 function frMoved(p) {
   const e = FR.ed && FR.ed.key === frKey() ? FR.ed.units : null, d = FR.drag, out = [];
   for (const u of p.units || []) {
     if (frKept(u)) continue;
-    const held = !!d?.live && d.k === `u:${u.id}`, from = frClamp(u.area || (held || e?.has(u.id) || u.sent ? u.bbox : null), p.w, p.h);
-    if (!from) continue;
-    const to = held ? d.cur : frUnitBox(u, p).b;
-    if (to && (held || !frSame(from, to))) out.push({ u, from, to });
+    const held = d?.live && d.k === `u:${u.id}` ? d.hd : "", [was, now] = frAsk(u, p), sized = now !== was;
+    const from = frClamp(u.area || (held || e?.has(u.id) || u.sent || sized ? u.bbox : null), p.w, p.h);
+    if (from && (held || sized || !frSame(from, frUnitBox(u, p).b))) out.push({ u, from, was, now, held });
   }
   return out;
 }
@@ -335,7 +383,7 @@ function frCut(p, m, img, pic) {
         A[i] = src[top * 4]; A[i + 1] = src[top * 4 + 1]; A[i + 2] = src[top * 4 + 2]; A[i + 3] = Math.round((255 * far[j]) / far[top]);
       }
       gn.putImageData(a, 0, 0); go.putImageData(b, 0, 0);
-      cut = { now, old };
+      cut = { now, old, ink: frRows(A, W, H, m.from) };
       now._ink = frInk(A);
     }
   } catch (err) { return null; }   // (a picture whose pixels cannot be read: nothing is shown moved)
@@ -352,6 +400,96 @@ function frInk(A) {
   return !n || (dark > n * .15 && light > n * .15) ? null : sum / n;
 }
 const frLight = (A, i) => A[i] * .299 + A[i + 1] * .587 + A[i + 2] * .114;
+/** The cut-out letters' own place in page pixels: {b: their box, rows: [[y, from x, to x]]}; null: there are none. */
+function frRows(A, W, H, at) {
+  const kx = (at[2] - at[0]) / W, ky = (at[3] - at[1]) / H, rows = [], b = [Infinity, Infinity, -Infinity, -Infinity];
+  for (let y = 0; y < H; y += Math.max(1, Math.floor(H / 120))) {
+    let l = 0, r = W - 1;
+    while (l < W && A[(y * W + l) * 4 + 3] < 100) l++;
+    if (l === W) continue;
+    while (A[(y * W + r) * 4 + 3] < 100) r--;
+    const q = [at[1] + (y + .5) * ky, at[0] + l * kx, at[0] + (r + 1) * kx]; rows.push(q);
+    b[0] = Math.min(b[0], q[1]); b[1] = Math.min(b[1], q[0]); b[2] = Math.max(b[2], q[2]); b[3] = Math.max(b[3], q[0]);
+  }
+  return rows.length ? { b, rows } : null;
+}
+// ---- another letter size (A− / A+, the row's − / + / ↺, a typed number): what 💾 Apply would make of it, at most
+/** The size aimed at for the line at 100 % (0: not known). */
+const frAim = (u) => lnFit(u)?.aim || 0;
+/** How much larger the letters come out where this app places them itself: as the letterer's own numbers tell it (lines.js
+ * lnSizeAt); larger letters that still have room: up to the size asked for, as far as the place takes them as they stand. */
+function frAuto1(p, m, cut) {
+  const s = lnPx(m.u.fit?.size), n = s && lnSizeAt(m.u, m.now), aim = frAim(m.u); if (n) return n / s;
+  if (m.now < m.was) return m.now / m.was;
+  return Math.max(1, frRoom(p, m, cut, Math.max(1, s && aim ? Math.round(aim * m.now) / s : m.now / m.was)));
+}
+const FR_MOST = 40;   // (no letters grow to more times their size than that; it bounds frRoom's steps, whatever a report says)
+/** How far (1 … most) a line's letters can grow about their middle where they stand, for a line whose report does not tell it:
+ * in a balloon as far as its paper goes (looked at on the erased page), less a margin; elsewhere the old letters' place and a
+ * little round it, on its own ground. The letterer sets the words anew and keeps more room than the eye would: the margins
+ * are wide, so that no larger letters are shown than 💾 Apply brings (it may bring larger ones). */
+function frRoom(p, m, cut, most) {
+  const u = m.u, s = lnPx(u.fit?.size) || 12, ink = cut?.ink || { b: m.from.map((v, i) => v + (i < 2 ? s / 4 : -s / 4)), rows: null };
+  const bb = u.bbox.map(Number), bub = !!u.bubble, gw = (bb[2] - bb[0]) * .12 + 4, gh = (bb[3] - bb[1]) * .08 + 4;
+  const wide = u.fit?.wide ? Math.max(gw, (Math.min((bb[3] - bb[1]) * .9, .45 * p.w) - (bb[2] - bb[0])) / 2) : gw;
+  const R = frClamp(bub ? u.balloon || frGrown(m.from, 2, p) : [bb[0] - wide, bb[1] - gh, bb[2] + wide, bb[3] + gh], p.w, p.h);
+  const cx = (ink.b[0] + ink.b[2]) / 2, cy = (ink.b[1] + ink.b[3]) / 2, rows = ink.rows || [[ink.b[1], ink.b[0], ink.b[2]], [ink.b[3], ink.b[0], ink.b[2]]];
+  const free = frFree(p, u, R, bub, ink.b, bub ? Math.max(.08 * Math.min(R[2] - R[0], R[3] - R[1]), .35 * s) : 0);
+  const fits = (k) => rows.every(([y, a, b]) => { const yy = cy + (y - cy) * k, d = .35 * s * k;
+    return [yy - d, yy + d].every((v) => free(cx + (a - cx) * k, v) && free(cx + (b - cx) * k, v)); });
+  let k = Math.min(most, FR_MOST); while (k > 1 && !fits(k)) k -= .01;
+  return Math.max(1, k);
+}
+/** Which places of the box R may take letters: -> (x, y) => yes or no. */
+function frFree(p, u, R, bub, ink, margin) {
+  const w = R[2] - R[0], h = R[3] - R[1], inR = (x, y) => x >= R[0] && x <= R[2] && y >= R[1] && y <= R[3], pic = FR_SHOW.pic;
+  const rx = Math.max(0, w / 2 - margin), ry = Math.max(0, h / 2 - margin);   // (a margin that takes all of it leaves no place)
+  const oval = (x, y) => ((x - R[0] - w / 2) / rx) ** 2 + ((y - R[1] - h / 2) / ry) ** 2 <= 1;
+  if (!pic) return bub ? oval : inR;
+  const q = Math.max(1, Math.max(w, h) / 120), W = Math.max(2, Math.ceil(w / q)), H = Math.max(2, Math.ceil(h / q)), sx = pic.naturalWidth / p.w, sy = pic.naturalHeight / p.h;
+  let A;
+  try {
+    const c = document.createElement("canvas"); c.width = W; c.height = H;
+    const g = c.getContext("2d", { willReadFrequently: true }); g.imageSmoothingQuality = "high";
+    g.drawImage(pic, R[0] * sx, R[1] * sy, w * sx, h * sy, 0, 0, W, H); A = g.getImageData(0, 0, W, H).data;
+  } catch (err) { return bub ? oval : inR; }   // (a picture whose pixels cannot be read)
+  const cx = (x) => Math.max(0, Math.min(W - 1, Math.floor(((x - R[0]) / w) * W))), cy = (y) => Math.max(0, Math.min(H - 1, Math.floor(((y - R[1]) / h) * H)));
+  const at = []; for (let y = cy(ink[1]); y <= cy(ink[3]); y++) for (let x = cx(ink[0]); x <= cx(ink[2]); x++) at.push(y * W + x);
+  const mid = [0, 1, 2].map((n) => at.map((j) => A[j * 4 + n]).sort((a, b) => a - b)[at.length >> 1]);   // (the ground under the letters)
+  const ok = new Uint8Array(W * H), like = (j) => Math.abs(A[j * 4] - mid[0]) + Math.abs(A[j * 4 + 1] - mid[1]) + Math.abs(A[j * 4 + 2] - mid[2]) < 90;
+  if (bub) {   // the paper that hangs together with the letters' ground, less the margin
+    const todo = at.filter(like); todo.forEach((j) => { ok[j] = 1; });
+    while (todo.length) {
+      const j = todo.pop(), x = j % W, y = (j - x) / W;
+      for (const [i, on] of [[j - 1, x > 0], [j + 1, x < W - 1], [j - W, y > 0], [j + W, y < H - 1]]) if (on && !ok[i] && like(i)) { ok[i] = 1; todo.push(i); }
+    }
+    const n = Math.max(1, Math.min(W, H, Math.round(margin / q)));   // (by then nothing is left of it)
+    for (let pass = 0; pass < n; pass++) {
+      const was = ok.slice();
+      for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) if (was[y * W + x] && (!x || !y || x === W - 1 || y === H - 1 || !was[y * W + x - 1] || !was[y * W + x + 1] || !was[(y - 1) * W + x] || !was[(y + 1) * W + x])) ok[y * W + x] = 0;
+    }
+  } else {
+    const b = u.bbox; for (let j = 0; j < W * H; j++) { const x = R[0] + ((j % W) + .5) * w / W, y = R[1] + (Math.floor(j / W) + .5) * h / H; ok[j] = (x >= b[0] && x <= b[2] && y >= b[1] && y <= b[3]) || like(j) ? 1 : 0; }
+  }
+  // (not on other lines' letters)
+  for (const v of p.units || []) if (v.id !== u.id && !v.bubble && Array.isArray(v.bbox)) for (let y = cy(v.bbox[1] - 4), y1 = cy(v.bbox[3] + 4); y <= y1; y++) for (let x = cx(v.bbox[0] - 4), x1 = cx(v.bbox[2] + 4); x <= x1; x++) {
+    if (v.bbox[2] + 4 > R[0] && v.bbox[0] - 4 < R[2] && v.bbox[3] + 4 > R[1] && v.bbox[1] - 4 < R[3]) ok[y * W + x] = 0;
+  }
+  return (x, y) => inR(x, y) && ok[cy(y) * W + cx(x)] === 1;
+}
+/** How much larger the letters stand in a frame whose sides were set by hand: as large as they fit it, but no larger than
+ * the size aimed at (a frame pulled larger alone brings letters that have that size no larger ones); smaller: × that. */
+function frInFrame(m, cut) {
+  const u = m.u, f = m.from, W = m.to[2] - m.to[0], H = m.to[3] - m.to[1], s = lnPx(u.fit?.size), box = Math.min(W / (f[2] - f[0]), H / (f[3] - f[1]));
+  if (!s) return box;
+  if (u.sent && Number(u.px) > 0) return Number(u.px) / s;
+  const at = W === f[2] - f[0] && H === f[3] - f[1] ? lnSizeAt(u, m.now) : 0; if (at) return at / s;
+  const n = Math.max(1, Number(u.fit?.lines) || 1), v = u.fit?.dir === "v", ink = cut?.ink?.b || f, iw = ink[2] - ink[0], ih = ink[3] - ink[1];
+  // (the letterer keeps a little room; a frame no smaller than the letters' place holds them as they are)
+  const fit = s * Math.max(W >= f[2] - f[0] && H >= f[3] - f[1] ? 1 : 0, .95 * Math.min(W / (v ? Math.max(iw, n * 1.2 * s) : iw), H / (v ? ih : Math.max(ih, n * 1.18 * s)))), aim = frAim(u);
+  if (!aim) return Math.min(fit / s, (box * m.now) / m.was);
+  return Math.max(9, m.now < 1 ? Math.min(aim, fit) * m.now : Math.min(aim * m.now, fit)) / s;
+}
 /** Moved letters over a ground they are hard to read on (black ones from a balloon, now over a dark drawing) get a rim of
  * the other colour, as the lettering will give them an outline there. The ground: the erased page under the box. */
 function frRim(el, b, p) {
@@ -368,24 +506,41 @@ function frRim(el, b, p) {
   el.classList.toggle("rim-l", near > N * N * .15 && ink < 128);
   el.classList.toggle("rim-d", near > N * N * .15 && ink >= 128);
 }
-/** The moved texts on the translated page: their old places as the erased page has them, their letters in their boxes. */
+/** A line's cut-out letters laid in their box: they fill it as they filled the one they were set in; in a frame whose sides
+ * were set by hand they stand in the middle, at the size they get there. */
+function frLay(m, p) {
+  const el = m.cut.now; let b = m.to;
+  if (m.held ? m.held !== "move" || !m.free : !m.free) {
+    const k = frInFrame(m, m.cut), w = (m.from[2] - m.from[0]) * k, h = (m.from[3] - m.from[1]) * k, x = (b[0] + b[2] - w) / 2, y = (b[1] + b[3] - h) / 2;
+    b = [x, y, x + w, y + h];
+  }
+  frPlace(el, b, p); frRim(el, b, p);
+}
+/** The moved and resized texts on the translated page: their old places as the erased page has them, their letters in their boxes. */
 function frShow() {
   const p = mgCur(), wrap = document.querySelector("#mg-stage .mg-tr .mg-imgwrap"), img = wrap?.querySelector(":scope > img");
   let list = frLive() && p?.w && p.h && img ? frMoved(p) : [];
+  Object.assign(FR_SHOW, { key: frKey(), ask: new Map(list.filter((m) => m.now !== m.was).map((m) => [m.u.id, m.now])), by: new Map(), now: new Map() });
   let l = wrap?.querySelector(":scope > .mv-show");
   if (!list.length) { l?.remove(); return; }
   if (!img.complete || !img.naturalWidth) {
-    if (!img._mv) { img._mv = true; img.addEventListener("load", () => { img._mv = false; if (img.isConnected) frShow(); }, { once: true }); }
+    if (!img._mv) { img._mv = true; img.addEventListener("load", () => { img._mv = false; if (img.isConnected) frDraw(); }, { once: true }); }
     return;
   }
   const pic = frErased(p);
   if (!l) { l = document.createElement("div"); l.className = "mv-show"; l.setAttribute("aria-hidden", "true"); img.after(l); }
   const olds = [], news = [];
   for (const m of list) {
-    const cut = frCut(p, m, img, pic); if (!cut) continue;
-    const k = `u:${m.u.id}`, old = cut.old || document.createElement("i");
+    const cut = m.cut = frCut(p, m, img, pic), id = m.u.id, k = `u:${id}`, e = FR.ed?.units; if (!cut) continue;
+    if (m.now !== m.was) FR_SHOW.by.set(id, frAuto1(p, m, cut));
+    m.to = m.held ? FR.drag.cur : frUnitBox(m.u, p).b;
+    // (free: the frame is the letters' own, or was only moved; else its sides were set by hand)
+    m.free = e?.get(id) ? FR.ed.at.has(id) : !m.u.box || !!e?.has(id) || frOwn(m.u) || frRides(m.u);
+    if (!m.held && m.free && frSame(m.from, m.to)) continue;   // (a size at which nothing changes)
+    const old = cut.old || document.createElement("i");
     old.className = "mv-old"; cut.now.className = "mv-new"; old.dataset.of = cut.now.dataset.k = k;
-    frPlace(old, m.from, p); frPlace(cut.now, m.to, p); frRim(cut.now, m.to, p);
+    FR_SHOW.now.set(k, m);
+    frPlace(old, m.from, p); frLay(m, p);
     olds.push(old); news.push(cut.now);
   }
   l.replaceChildren(...olds, ...news);
@@ -417,9 +572,23 @@ function frUp(e) {
   if (d.hd === "move" || !frSame(d.cur, d.b0)) { FR.noClick = Date.now(); FR.noAt = [e.clientX, e.clientY]; }   // (the click that follows a drag opens no line)
   if (!frSame(d.cur, d.b0)) { frSet(d.k, d.cur, d.before); frSay(); } else frShow();
 }
-/** Said after a move or a resize: the page itself has it only after 💾 Apply. */
+/** A line's letter size was changed (the bar's A− / A+, its row's − / + / ↺, a typed number): its letters show in it at once.
+ * What a move says is said with the first change of the line's size, not at every press. */
+function frSized(id) {
+  const p = mgCur(), u = p?.units?.find((x) => x.id === id); if (!u || !frLive()) return;
+  const told = FR_SHOW.key === frKey() && FR_SHOW.ask.has(id); frDraw();
+  if (FR_SHOW.ask.has(id) && !told) frSay();
+  else if (!FR_SHOW.ask.size && !FR.ed?.units.size && $("#ed-note-w")?.textContent === frWait()) edNoteHide();   // (the size it had: nothing is left to letter)
+}
+/** Said after a move, a resize or another letter size: the page itself has it only after 💾 Apply. */
+const frWait = () => ft("move.wait", { apply: t("edit.apply") });
 function frSay() {
-  window.edNote?.(ft("move.wait", { apply: t("edit.apply") }), null, 8000, typeof edStep === "function" ? edStep() : "");
+  window.edNote?.(frWait(), null, 8000, typeof edStep === "function" ? edStep() : "");
+}
+/** A larger size was asked for, and the line's text fills its place: said once for the line, not at every press. */
+function frFull(id) {
+  const k = frKey() + "|" + id; if (FR.full === k) return;
+  FR.full = k; window.edNote?.(ft("size.full"), null, 8000, typeof edStep === "function" ? edStep() : "");
 }
 function frCancelDrag() {
   const d = FR.drag; if (!d) return false;
@@ -486,7 +655,8 @@ function frRender() {
 /** The letter size a new hand frame keeps (the edit's `px`, spec edit features §5.1 Rule M), or null: line u had no hand
  * frame and b is the place its letters were set in, moved but not resized, so the letters stay as large as they are
  * (`fit.size`, a whole number 9 … 400). A frame that was a hand frame already, or whose size was changed, sends no `px`:
- * the server keeps the size it has, or fits the letters to the new frame. */
+ * the server keeps the size it has, or fits the letters to the new frame. (One that went along with its letters' size:
+ * frApplyFields.) */
 function frKeepPx(u, b, p) {
   if (!u || !b || u.box || !p) return null;
   const a = frClamp(u.area || u.bbox, p.w, p.h), n = Math.round(Number(u.fit?.size));
@@ -495,15 +665,27 @@ function frKeepPx(u, b, p) {
 }
 /** For 💾 Apply (lines.js mgApply): this page's unsaved text boxes, or null. units: {id: box | null}; px: {id: size} for
  * the lines whose first frame keeps their letter size. */
-function frApplyFields() {
-  const e = frEd(false); if (!e?.units.size) return null;
-  const p = mgCur(), px = {};
-  e.units.forEach((b, id) => { const n = frKeepPx(p?.units.find((u) => String(u.id) === String(id)), b, p); if (n) px[String(id)] = n; });
-  return { units: Object.fromEntries([...e.units].map(([id, b]) => [String(id), b])), px };
+function frApplyFields(p = mgCur()) {
+  const e = frEd(false), px = {}, units = {};
+  for (const u of p?.units || []) {
+    const mine = !!e?.units.has(u.id); if (!mine && !frRides(u)) continue;
+    const b = mine ? e.units.get(u.id) : frClamp(u.area || u.box, p.w, p.h), n = b && (mine ? e.at.get(u.id) : 1), [was, now] = b ? frAsk(u, p, true) : [1, 1], k = String(u.id);
+    if (!mine && now === was) continue;
+    // a frame that was only moved goes as large as its letters, with their size; the agent's own lettering is moved by a
+    // frame of its old size; one whose sides were set by hand goes as it is
+    const own = !!n && frOwnStays(u, p), at = lnPx(u.fit?.size);
+    const to = units[k] = n ? frGrown(b, (own ? was : now) / (mine ? n : was), p) : b;
+    const size = n && !own && at && (now !== was || (frRides(u) && !frSame([to[2] - to[0], to[3] - to[1], 0, 0], [u.box[2] - u.box[0], u.box[3] - u.box[1], 0, 0])))
+      ? Math.max(9, Math.min(400, Math.round((at * now) / was))) : now === was ? frKeepPx(u, to, p) : null;
+    if (size) px[k] = size;
+  }
+  // (a line that is not there, its page is being read again elsewhere: its frame as it was put)
+  e?.units.forEach((b, id) => { if (!p?.units?.some((u) => u.id === id)) units[String(id)] = b; });
+  return Object.keys(units).length ? { units, px } : null;
 }
 /** ✎ Edit mode opened or closed (web/reader.js): the text boxes show while it is open, and only then. */
 function frEdit(on) {
-  FR.on = !!on; if (!FR.on) FR.sel = null;
+  FR.on = !!on; FR.full = ""; if (!FR.on) FR.sel = null;
   frDraw();
 }
 /** The line card opened on a line (web/reader.js rdCardOpen): its text box is the chosen one (handles, arrow keys). */
@@ -527,12 +709,23 @@ function frMoveLine(id) {
  * (body = the edit as sent: units [{id, box?}]). The caller marks the page dirty first. */
 function frPutBack(body) {
   const e = frEd(true); if (!e) return;
-  (body?.units || []).forEach((u) => { if (u && "box" in u) e.units.set(Number(u.id), u.box); });
+  (body?.units || []).forEach((u) => {
+    if (!u || !("box" in u)) return;
+    const id = Number(u.id), l = mgCur()?.units?.find((x) => x.id === id), a = l && (!l.box || frOwn(l) || frRides(l)) && l.area, b = u.box;
+    // (a stored frame that only went along with its letters' size: it does so again)
+    if (a && b && frRides(l) && "scale" in u && frSame(frClamp(b, mgCur().w, mgCur().h), frGrown(frClamp(a, mgCur().w, mgCur().h), (Number(u.scale) || 1) / (Number(l.scale) || 1), mgCur()))) return;
+    e.units.set(id, b); e.at.delete(id);
+    if (!a || !b) return;
+    // (as wide and high as its letters' place in the size it has here, to a rounding, or both by the same share: it was only moved)
+    const w = a[2] - a[0], h = a[3] - a[1], k = lnOwnFont(l) ? 1 : (Number(u.scale) || Number(l.scale) || 1) / (Number(l.scale) || 1);
+    const as = Math.abs(b[2] - b[0] - w * k) <= 2 && Math.abs(b[3] - b[1] - h * k) <= 2;
+    if (as || Math.abs((b[2] - b[0]) / w - (b[3] - b[1]) / h) * Math.max(w, h) <= 3) e.at.set(id, lnOwnFont(l) ? Number(l.scale) || 1 : Number(u.scale) || Number(l.scale) || 1);
+  });
 }
 /** The page forgets the open project (projects.js mgWipe): nothing of it stays. */
 function frWipe() {
   frCancelDrag(); Object.assign(FR, { ed: null, sel: null, drag: null, undo: null });
-  Object.assign(FR_SHOW, { at: "", pic: null, state: "", cut: new Map() });
+  Object.assign(FR_SHOW, { at: "", pic: null, state: "", cut: new Map(), key: "", ask: new Map(), by: new Map(), now: new Map() });
 }
 window.frRender = frRender;
 window.frApplyFields = frApplyFields;
@@ -541,3 +734,8 @@ window.frWipe = frWipe;
 window.frEdit = frEdit;
 window.frChoose = frChoose;
 window.frMoveLine = frMoveLine;
+window.frSized = frSized;
+window.frFull = frFull;
+window.frRides = frRides;
+window.frTouched = frTouched;
+window.frAny = frAny;

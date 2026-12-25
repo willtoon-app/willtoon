@@ -312,7 +312,7 @@ try:
     real_reader, typeset._left_reader = typeset._left_reader, spy_reader
     os.environ["TRANSAPP_GPU_LEFT_READERS"] = "5"
     try:
-        out = typeset.check_left(root0, "001", {"src": "ko"}, {}, {"src": "ko"}, None)
+        out = typeset.check_left(root0, "001", {"src": "ko"}, {}, {"src": "ko"}, None, None)
     finally:
         typeset._left_reader = real_reader
         os.environ.pop("TRANSAPP_GPU_LEFT_READERS", None)

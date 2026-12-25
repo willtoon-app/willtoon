@@ -12,7 +12,9 @@ styles on one page, some of it on its side and over the next panel, at half a mi
   ends at a panel's edge, at other lettering and at the page's margin. The planner's own checks decide whether it is used
   (art_plan.accept); a text too long for its room at a readable size goes to the planner as before.
 - `again`: a caption whose text was changed since its look was made (a hand edit, a replacement, an agent's: no model works for
-  those) is lettered by the letterer itself, by the same rule and in the look it had."""
+  those) is lettered by the letterer itself, by the same rule and in the look it had; so is one no answer of the planner's was kept for.
+- `plain`: a caption that ends with this app's own letterer after all (a frame drawn by hand, far more words than its room holds) has the
+  look's font, the caption's ink and the page's caption size there, not the font of the speech."""
 import copy
 
 import numpy as np
@@ -27,6 +29,7 @@ ON_PAPER, RING = 0.7, 0.6   # this share of the box, and of a ring round it, is 
 ONE_INK, INK_NEAR = 0.6, 120   # this share of the strokes' cores lies this near (sum over R, G, B) to their median: one ink
 MIN_PAPER = 1000       # px outside the panels: fewer tell no paper colour
 STEP = 2               # px: the room grows by strips this wide
+BARE = 0.01            # a number's box with at most this share of anything but its paper holds no number
 CLEAR = 0.96           # a strip is free with at least this share of paper (specks of an old scan)
 STAINED = 0.75         # … or at least this share, and stains for the rest: old paper that is only darker there, no drawing
 STAIN, STAIN_HUE = 0.45, 0.2   # a stain keeps at least this share of each of the paper's channels, about the same of all three
@@ -174,17 +177,68 @@ def _free(pg, paper):
     return pg.free[1:]
 
 
-def room(pc):
-    """The free paper round a caption -> [x0, y0, x1, y1] (page px): its own box, grown sideways and then up and down over
-    paper, up to a panel, other lettering, a balloon and the page's margin. The paper between
+def empty_numbers(pg):
+    """The boxes of the page's numbers that hold bare paper on the erased page (as Piece.others has them): a number that was also read as
+    the beginning of a caption is erased with it, and the caption's words have it; its box may also have stood beside it."""
+    if getattr(pg, "gone", None) is None or pg.gone[0] is not pg.clean:
+        out = []
+        for v in pg.units.values():
+            if v.get("bbox") and art_text.number(v):
+                x0, y0, x1, y1 = _box(pg, v)
+                px = pg.clean[y0:max(y0, y1), x0:max(x0, x1), :3].reshape(-1, 3)
+                if len(px) and (_far(px, np.median(px, axis=0)).max(axis=1) > NEAR).mean() <= BARE:
+                    out.append([int(round(c)) for c in v["bbox"]])
+        pg.gone = pg.clean, out
+    return pg.gone[1]
+
+
+def rooms(pc):
+    """The rooms a caption is tried in, one after another -> [(room, the boxes of other lettering it is judged by)]: the free paper round
+    it (`room`); the same with the place of a number that is not there any more; where a printed number at its side ends that paper, what
+    is free below and above the number; and beside a piece whose box overlaps its own (columns the reader took in twice), its own side of
+    the middle between them."""
+    pg, gone = pc.pg, empty_numbers(pc.pg)
+    box, first = _box(pg, pc.u), room(pc)
+    others, numbers, ids = [b for b in pc.others if b not in gone], [], {}
+    for v in pg.units.values():
+        b = [int(round(c)) for c in v.get("bbox") or ()]
+        if v["id"] != pc.u["id"]:
+            ids.setdefault(tuple(b), v["id"])
+        if b in others and art_text.number(v) and b[1] < box[3] and b[3] > box[1] and b[0] <= first[2] + 2 * GAP and b[2] >= first[0] - 2 * GAP:
+            numbers.append(b)
+    out = [(first, others)] + ([(room(pc, None, others), others)] if gone else [])
+    for b in numbers:
+        for part in ((box[0], b[3] + GAP, box[2], box[3]), (box[0], box[1], box[2], b[1] - GAP)):
+            if 3 * (part[3] - part[1]) >= box[3] - box[1]:
+                out.append((room(pc, part, others), others))
+    mine, theirs = list(box), []
+    for b in others:
+        over = [min(b[i + 2], box[i + 2]) - max(b[i], box[i]) for i in (0, 1)]
+        if min(over) > 0 and b not in numbers:
+            i, b = int(over[1] < over[0]), list(b)
+            mid = max(b[i], box[i]) + over[i] // 2
+            if (b[i] + b[i + 2], ids.get(tuple(b), 0)) > (box[i] + box[i + 2], pc.u["id"]):   # (one place read twice: by the line's number)
+                mine[i + 2], b[i] = min(mine[i + 2], mid), mid
+            else:
+                mine[i], b[i + 2] = max(mine[i], mid), mid
+        theirs.append(b)
+    if theirs != others and all(2 * (mine[i + 2] - mine[i]) >= box[i + 2] - box[i] for i in (0, 1)):
+        out.append((room(pc, mine, theirs), theirs))
+    return [r for i, r in enumerate(out) if r not in out[:i]]
+
+
+def room(pc, part=None, others=None):
+    """The free paper round a caption -> [x0, y0, x1, y1] (page px): its own box (or this `part` of it), grown sideways and then up and
+    down over paper, up to a panel, other lettering, a balloon and the page's margin. The paper between
     it and another piece off the balloons is halved (across their wider gap): each is lettered without knowing the other's new
-    letters. A printed number (art_text.number) stays as it is, so it only keeps its own place."""
+    letters. A printed number (art_text.number) stays as it is, so it only keeps its own place. `others`: the boxes nothing is
+    lettered in, when they are not simply those of the page's other pieces."""
     pg = pc.pg
     paper, inside = paper_of(pg)
-    x0, y0, x1, y1 = _box(pg, pc.u)
+    x0, y0, x1, y1 = part or _box(pg, pc.u)
     free, stain = _free(pg, paper)
     shut = inside | (pg.blab > 0)
-    for bx0, by0, bx1, by1 in pc.others:
+    for bx0, by0, bx1, by1 in pc.others if others is None else others:
         shut[max(0, by0):max(0, by1), max(0, bx0):max(0, bx1)] = True
     mx, my = int(MARGIN * pg.W), int(MARGIN * pg.H)
     lim = [min(mx, x0), min(my, y0), max(pg.W - mx, x1), max(pg.H - my, y1)]
@@ -230,7 +284,7 @@ def room(pc):
     return [int(v) for v in (x0, y0, x1, y1)]
 
 
-def _whole(pc, box, size):
+def _whole(pc, box, size, others):
     """The piece as the planner's checks look at it, with all of `box` in the picture (the planner's own picture of a narrow column
     ends a little beside the column) and the letter size that is believed."""
     pg, out = pc.pg, copy.copy(pc)
@@ -242,6 +296,7 @@ def _whole(pc, box, size):
                  box=[round((float(v) - o) * s, 1) for v, o in zip(pc.u["bbox"], (cx0, cy0, cx0, cy0))])
     out.clean_c = pg.clean[cy0:cy1, cx0:cx1].copy()
     out.facts = dict(pc.facts, src_px=size)
+    out.others = others
     return out
 
 
@@ -249,9 +304,14 @@ def ink_of(pc):
     """The caption's own ink colour as measured (white on a dark page stays white), else that of the page's first caption with one,
     else black or white."""
     x0, y0, x1, y1 = _box(pc.pg, pc.u)
-    ground = pc.pg.clean[y0:y1, x0:x1]
-    other = next((c["ink"] for c in of_page(pc.pg) if c["ink"]), None)
-    return _ink(pc.facts, ground) or _ink({"src_fill": other}, ground) or ("#000000" if np.median(ground[:, :, :3]) > 127 else "#ffffff")
+    return _ink(pc.facts, pc.pg.clean[y0:y1, x0:x1]) or _any_ink(pc.pg, pc.u)
+
+
+def _any_ink(pg, u):
+    x0, y0, x1, y1 = _box(pg, u)
+    ground = pg.clean[y0:y1, x0:x1]
+    other = next((c["ink"] for c in of_page(pg) if c["ink"]), None)
+    return _ink({"src_fill": other}, ground) or ("#000000" if np.median(ground[:, :, :3]) > 127 else "#ffffff")
 
 
 def _words(pc, text):
@@ -295,7 +355,7 @@ def letter(pc, style, had=None):
     {"spec": its lettering or None, "by": the line's own size, "frame": a text frame drawn by hand or None, "of": the line as
     found, `pc.u` standing where it was moved to}: its colour, font, direction and edge stay, its letters are as high as before
     or as the page's captions, whichever is more."""
-    from .art_plan import EDGE_MIN, EDGE_SHARE, accept
+    from .art_plan import EDGE_MIN, EDGE_SHARE, accept, good
     px = size_of(pc.pg, next((c["px"] for c in of_page(pc.pg) if c["unit"] == pc.u["id"]), None))
     was, frame = ((had or {}).get(k) or None for k in ("spec", "frame"))
     if not px and was:
@@ -345,10 +405,9 @@ def letter(pc, style, had=None):
             sizes[n] = (lines, float(got[0]) / GUIDE, float(got[1]) / GUIDE) if got else None
         return sizes[n]
 
-    x0, y0, x1, y1 = frame or room(pc)
-    k = 1.0
-    while k >= (CHANGED if had else SMALLEST):
-        h = px * k
+    def fitted(place, h):
+        """Its letters `h` px high in this room, or None: they do not fit there."""
+        (x0, y0, x1, y1), others = place
         m = 0.0 if frame else max(float(EDGE_MIN), EDGE_SHARE * h)
         rw, rh = x1 - x0 - 2 * m, y1 - y0 - 2 * m
         lines = range(1, min(len(words), line_looks.MAX_LINES) + 1)
@@ -371,16 +430,27 @@ def letter(pc, style, had=None):
                 return {"usable": False, "why": e.__class__.__name__}
             if layer is None:
                 return {"usable": False, "why": "nothing drawn"}
-            _comp, chk = _whole(pc, (x0, y0, x1, y1), size).measure(spec, layer, at, log)
+            _comp, chk = _whole(pc, (x0, y0, x1, y1), size, others).measure(spec, layer, at, log)
             return {"usable": True, "spec": spec, "check": chk, "accept": accept(chk), "room": [x0, y0, x1, y1]}
+        return None
+
+    places, k, first = [(frame, pc.others)] if frame else rooms(pc), 1.0, None
+    while k >= (CHANGED if had else SMALLEST):      # (every room at this size before smaller letters in the first one)
+        for place in places:
+            got = fitted(place, px * k)
+            if got and got["usable"] and (good(got["check"]) if was else got["accept"]):
+                return got
+            first = first or got
+        if first and (len(places) == 1 or k * SMALLER < SMALLEST):
+            break
         k *= SMALLER
-    return {"usable": False, "why": "no room"}
+    return first or {"usable": False, "why": "no room"}
 
 
 def again(pg, u, e, text, dst, project=None):
-    """A caption whose translation is another one than its lettering was made for (`e`: its trans entry), in the look it had -> the
-    record of a lettering for the text it has now (line_looks), or None: no such line, or no room for it even in small letters
-    (this app's letterer takes it then, as any line).
+    """A caption whose translation is another one than its lettering was made for (`e`: its trans entry), in the look it had, or one no
+    answer of the planner's was kept for -> the record of a lettering for the text it has now (line_looks), or None: no such line, or no
+    room for it even in small letters (this app's letterer takes it then: `plain`).
 
     The look: the lettering the planner kept for the earlier text, which stays beside the line; without one (it was dropped with
     the text) the project's caption look (`project`: job.json `caption_look`). A size, font or frame of the line's own is
@@ -398,7 +468,7 @@ def again(pg, u, e, text, dst, project=None):
     if any(e.get(k) is not None for k in ("scale", "font", "box")) and not (was and look.get("for") == ""):
         return None
     project = project if isinstance(project, dict) and project.get("dst") == dst else {}
-    if was is None and (not project or not isinstance(art, dict) or art.get("got") != "look" or art.get("for") == tr):
+    if was is None and (not project or not isinstance(art, dict) or art.get("got") != "app" and (art.get("got") != "look" or art.get("for") == tr)):
         return None
     if all(c["unit"] != u["id"] for c in of_page(pg)):
         return None
@@ -424,3 +494,34 @@ def again(pg, u, e, text, dst, project=None):
     if not r.get("usable") or not (good(r["check"]) if was else r["accept"]):
         return None
     return {"v": line_looks.V, "by": "model", "for": tr, "t": (look or {}).get("t") or 0, "spec": r["spec"]}
+
+
+def plain(pg, tr, dst, project, done=()):
+    """The page's captions this app's letterer letters itself (their words changed too much for their room, a size or a text frame somebody gave
+    them on its letters; `done`: the lines lettered already), as the project's caption look has them -> {unit id: {"font": its key,
+    "fill": (r, g, b), "upper", "px": the font size that gives the page's caption size or None, "panels": H x W bool: no letters
+    there}}. One with a font of its own keeps it, and one an agent's or a person's lettering stands beside is left to them. None where the
+    look's font is not one of the language's fonts (this app's letterer has only those)."""
+    from .. import langs
+    from .common import dilate
+    if not isinstance(project, dict) or project.get("dst") != dst:
+        return {}
+    out = {}
+    try:
+        units = pg.lay.get("units") or []
+        left = {u["id"] for u in units if u["id"] not in done and line_looks.tr_of(tr.get(u["id"]) or {})
+                and (line_looks.kind(tr[u["id"]].get("look")) is None or tr[u["id"]]["look"].get("by") == "model") and _told(pg, u)}
+        shut = dilate(paper_of(pg)[1], GAP) if left else None
+        for c in (c for c in (of_page(pg) if left else ()) if c["unit"] in left):
+            text = str(line_looks.tr_of(tr[c["unit"]]))
+            path, index, key = L._font_path_and_flags({k: project.get(k) for k in ("face", "weight", "italic")} | {"shipped_only": pg.shipped}, text, dst)[:3]
+            if key not in langs.TARGETS[dst].fonts:
+                continue
+            high, px = L._ink_height(path, index, 200, L._probe_char(text)), size_of(pg, c["px"])
+            px = px and px * (LATIN if L.script_of(text) in ("latin", "cyrillic", "greek") else 1.0)
+            ink = c["ink"] or _any_ink(pg, pg.units[c["unit"]])
+            out[c["unit"]] = {"font": key, "fill": tuple(int(ink[i:i + 2], 16) for i in (1, 3, 5)), "upper": bool(project.get("upper")),
+                              "px": int(round(px * 200 / high)) if px and high else None, "panels": shut}
+    except Exception:   # noqa: BLE001 - the project's font then, as any line
+        return {}
+    return out

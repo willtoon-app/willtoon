@@ -13,7 +13,9 @@
 // the pages move meanwhile; so for an
 // Apply of several pages; Undo leaves the other pages' changes; Close asks once for all of them, Keep for later brings
 // one back; the font of a line lettered by numbers of its own is kept, applied and done with like any other change; a
-// deleted project and the end of the session leave nothing; the size of such a line stops where its letters do, in the field as
+// deleted project and the end of the session leave nothing; changes kept of a page that is hidden by now are asked about as well before
+// another project, a sign-out or a reload ends them, "Throw away" leaves them, and what is typed after the yes to hiding a page stays
+// with it; the size of such a line stops where its letters do, in the field as
 // on the server, so that it never comes back as not applied; no page error, no CSP violation. The pages move
 // (one is hidden, shown or deleted elsewhere): text, moved boxes and strokes stay with their page, and Apply and Undo too;
 // the open page itself goes: nothing of it reaches the page in its place, it is said, and it is back with its page.
@@ -190,6 +192,40 @@ const check = (ok, msg, more) => { if (ok) { pass++; log("ok:", msg); } else { f
         const x = kpPlan(); return { send: x.send.map((y) => y.i), alone: x.alone.map((y) => y.i), part: kpPart(x) }; } finally { WhoCore.refusedForPage = real; } }, [c, d]);
     check(J(alone) === J({ send: [2], alone: [1], part: { now: "3", rest: "2" } }), "a page this app may not translate waits for an Apply of its own", alone);
     await ev(() => edThrow());
+
+    // ---- the only page with changes is hidden in another tab: what would end them (another project, the sign-out, a reload) asks as ever
+    {
+    const asks = (yes) => ev(async (y) => { const real = window.confirm, said = []; window.confirm = (m) => { said.push(m); return y; };
+      try { const id = MG.job.id, e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); await mgOpen("another"); const out = mgLeaveOk();
+        return { reload: e.defaultPrevented, said, out, same: MG.job.id === id, back: MG_BACK.size }; } finally { window.confirm = real; } }, yes);
+    const one = put(W["pages.one"], { n: 1 }) + "\n\n" + await ev(() => t("confirm.leave")), two = put(W.pages, { n: 2 }) + "\n\n" + await ev(() => t("confirm.leave"));
+    await open(); await go(1); await page.fill(F(c), "on a page hidden elsewhere"); await go(0); await away("hide"); await sleep(300);
+    const q1 = { ...await asks(false), dirty: (await kept()).dirty };
+    check(J(q1) === J({ reload: true, said: [one, one], out: false, same: true, back: 1, dirty: [] }), "the only page with changes is hidden elsewhere: another project, leaving and a reload ask, a no keeps them", q1);
+    const va = await val(a); await page.fill(F(a), "beside the hidden one"); const q2 = (await asks(false)).said; await ev(() => edThrow()); const q3 = [await val(a), await ev(() => MG_BACK.size)];
+    check(J(q2) === J([two, two]) && va !== "beside the hidden one" && J(q3) === J([va, 1]), "... with another page's changes both are counted; Throw away takes those of the page that is there", { q2, q3 });
+    await away("show"); await sleep(300); await go(1);
+    check(await val(c) === "on a page hidden elsewhere", "... and shown again it has its changes", await val(c));
+    await go(0); await away("hide"); await sleep(300); const q4 = await ev(() => { const real = window.confirm; let n = 0; window.confirm = () => { n++; return true; };
+      try { const ok = mgLeaveOk(), e = new Event("beforeunload", { cancelable: true }); dispatchEvent(e); return { n, ok, reload: e.defaultPrevented, back: MG_BACK.size }; } finally { window.confirm = real; } });
+    check(J(q4) === J({ n: 1, ok: true, reload: false, back: 0 }), "... a yes to leaving: asked once, the browser does not ask again", q4);
+    await away("show"); await sleep(300); await go(1); check(await val(c) === c0 && J((await kept()).dirty) === "[]", "... and nothing of them is left", await val(c));
+
+    // ---- a page with changes is hidden here, and more is typed on it between the yes and the answer (the project read again before it,
+    // or not): what the question was about goes, the line typed since stays with the page, and that is said
+    const cc = ids[1][1], cc0 = await val(cc), late = [];
+    for (const read of [false, true]) {
+      await open(); await go(1); await page.fill(F(c), "said yes to"); await quiet(); const n9 = dialogs.length;
+      await page.route((u) => u.pathname.endsWith("/hide"), async (r) => { await page.fill(F(cc), "typed after the yes"); const x = await r.fetch(); if (read) await ev(() => mgRefresh()); await r.fulfill({ response: x }); }, { times: 1 });
+      await act("hide"); await sleep(300); const said = (await toasts()).includes(put(W.hid, { pages: "2" })), out = (await asks(false)).said, k = await kept();
+      await act("show"); await at(1); late.push([dialogs.length - n9, said, out, k.dirty, [await val(c), await val(cc)], (await kept()).dirty]); await ev(() => edThrow());
+    }
+    const want = [1, true, [one, one], [], [c0, "typed after the yes"], [1]];
+    check(J(late) === J([want, want]) && cc0 !== "typed after the yes", "typed on a page after the yes to hiding it: that line stays with the page, it is said, the rest goes", late);
+    await open(); await go(1); await page.fill(F(c), "said yes to"); await quiet(); await act("hide"); await sleep(300);
+    const none = [await ev(() => MG_BACK.size), (await toasts()).includes(put(W.hid, { pages: "2" }))]; await act("show"); await at(1); await ev(() => edThrow());
+    check(J(none) === J([0, false]), "... nothing typed since: nothing is kept, nothing said of it", none);
+    }
 
     // ---- the pages move (one is hidden or shown in another tab) under a typed line, a moved text box, a stroke, an Undo: all stay
     // with their page
@@ -456,6 +492,10 @@ const check = (ok, msg, more) => { if (ok) { pass++; log("ok:", msg); } else { f
     await go(0); await page.fill(F(firsts[0]), "ZZ dropped"); await go(1);
     const n6 = dialogs.length; await ev((j) => mgOpen(j), jid);
     check(dialogs.length === n6 + 1 && await ev(([j, k]) => MG.job.id === k && ![...MG_BACK.values()].some((s) => s.job === j) && !MG.dirty.size, [big, jid]), "another project opened: asked once, then the changes not applied are gone", await kept());
+    // (... and when the only page with changes is hidden by now)
+    await open(big); const b0 = await ev(() => MG.job.pages[0].name), n10 = dialogs.length; await page.fill(F(firsts[0]), "ZZ hidden, dropped"); await elsewhere(b0, "hide"); await ev((j) => mgOpen(j), jid);
+    const gone = [dialogs.length - n10, await ev(([j, k]) => MG.job.id === k && ![...MG_BACK.values()].some((s) => s.job === j), [big, jid])]; await open(big); await elsewhere(b0, "show"); await open();
+    check(J(gone) === J([1, true]), "... also with the changes of a page that is hidden by now", gone);
     // (a page deleted elsewhere: one before the open page, then the open page itself)
     await open(big); const bn = await ev(() => MG.job.pages.map((p) => p.name)), bl = await lines(bn[6]); await go(5); await page.fill(F(firsts[5]), "ZZ sixth"); await quiet();
     await elsewhere(bn[0], "delete"); const g1 = await seen(), gv = await val(firsts[5]); await elsewhere(bn[5], "delete"); const g2 = await seen(), gs = await toasts();

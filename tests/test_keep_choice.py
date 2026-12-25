@@ -63,8 +63,8 @@ def wj(path, obj):
 real_worker = Jobs._worker
 
 
-def worker(self, jid, cmd, pages, state, later=False):
-    real_worker(self, jid, cmd, pages, state, later)
+def worker(self, jid, cmd, pages, state, **kw):
+    real_worker(self, jid, cmd, pages, state, **kw)
     for p in pages if cmd == "inpaint" else ():   # the eraser's report: what it went over, and what it left
         lay, opts = rj(self.path(jid, "layout", p + ".json")), self.read(jid)["options"]
         tp = self.path(jid, "trans", p + ".json")

@@ -15,6 +15,9 @@ const mgFontName = (key) => fontLabel(mgDst(), key);
 // a server without ⏹ (the cloud: features.stop false): no stop buttons; a project ends by itself
 const mgNoStop = () => APP.info?.features?.stop === false;
 const mgActive = (s) => ["queued", "downloading", "waiting", "reading", "translating", "erasing", "lettering"].includes(s);
+// why a page has no translated picture yet: at work, waiting for the user (the quote: after the OK), failed, or stopped
+const mgPageWhy = (j) => (j.state === "awaiting" ? (j.note_code === "quote" ? "view.afterOk" : "view.notYet")
+  : mgActive(j.state) ? "view.notYet" : j.state === "failed" ? "view.failedPage" : "view.notLettered");
 // A cloud project whose upload never finished (the tab was closed or the connection lost after it was added):
 // the Worker shows it queued with note_code "waiting_uploads", then failed with error_code "upload_incomplete". Its upload
 // links run out after 15 minutes, so from then on it is shown as cut off: not busy, not in ⏳ Now, no ▶ Continue, only 🗑.
@@ -77,8 +80,7 @@ async function mgLoad() {
   mgRenderJobs();
   const ins = APP.info?.installed || {}, ok = !!(ins.layout && ins.lama && ins.llm);
   $("#mg-missing").hidden = ok;
-  $("#mg-go").disabled = !ok;
-  $("#mg-links-part").hidden = !(APP.info?.features?.links);
+  $("#mg-go").disabled = !ok || !!MG.starting;   // (a project is being sent: web/newproject.js mgStart)
 }
 
 const MG_ROW_KEYS = ["progress", "note", "error", "note_code", "error_code", "lock", "timings", "redo", "run_started", "finished", "updated"];
@@ -199,7 +201,8 @@ function mgRenderJobs() {
     add.hidden = MG.jobs.length > 0;
     add.onclick = () => { const dz = $("#mg-drop"); dz.scrollIntoView({ block: "center", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" }); dz.focus({ preventScroll: true }); };
   }
-  if (!MG.jobs.length) { ul.innerHTML = `<li class="mg-empty">${esc(t("list.empty"))}</li>`; mgNowRender(); if (inCloud()) { cloudKeepCheck(); cloudKeepPaint(); } return; }
+  const none = "list.empty", mark = "";
+  if (!MG.jobs.length) { ul.innerHTML = `<li class="mg-empty${mark}">${esc(t(none))}</li>`; mgNowRender(); if (inCloud()) { cloudKeepCheck(); cloudKeepPaint(); } return; }
   // a cover: its title is a button (Tab reaches it, Enter / Space opens the project); a click anywhere on the cover opens it too;
   // its tooltip = the full name (cut with … on the cover) + how to move it (drag, or Alt + ← / →)
   const focused = document.activeElement?.closest?.("#mg-jobs li[data-id]");
@@ -258,7 +261,7 @@ function mgFollow(fresh) {
 }
 // around (💾 Apply's, web/lines.js mgLateEdits): called right before the page is drawn, what it returns right after
 async function mgOpen(id, keepPage = false, around = null) {
-  if (MG.dirty.size && MG.job?.id !== id && !confirm(kpLeaveWords())) return;
+  if (MG.job?.id !== id && kpAll() && !confirm(kpLeaveWords())) return;
   if (MG.renaming && MG.job?.id !== id) mgRenameEnd();
   // Two opens can be in flight at once (the automatic one on load, a caller's own), and answers come back in the order
   // the network chooses, not the order they were asked in. The generation is taken before the fetch: when a newer open
@@ -512,6 +515,7 @@ async function mgPageAct(name, what) {
   // (a hidden page's changes could not be applied: asked first, then they go; other pages' are kept by name: web/collect.js)
   const lost = what === "hide" && MG.dirty.has(MG.job.pages.findIndex((p) => p?.name === name)), here = mgCur()?.name === name;
   if (lost && !confirm(t("confirm.leave"))) return;
+  const asked = lost ? kpList(kpNow(name)) : [], no = kpNums([MG.job.pages.findIndex((p) => p?.name === name)]);
   const keep = !MG.dirty.size || (kpOn() && kpLeave());
   if (!keep && !(lost && here) && !confirm(t("confirm.leave"))) return;
   const id = MG.job.id;
@@ -528,15 +532,20 @@ async function mgPageAct(name, what) {
       : code === "busy" || e.status === 409 ? t("looks.anywayWait") : t("pgact.fail", { msg: inCloud() ? cryptText(e) : e.message })), true, 8000);
   } finally { MG_PAGE_BUSY.delete(name); }
   // (what is in the open page's fields by now, typed while the answer was on its way too, is kept once more; only what the
-  // question was about goes. Another project is open by now: its changes are not touched)
+  // question was about goes: lines of the hidden page changed after the yes stay with it, as those of a page hidden
+  // elsewhere. Another project is open by now: its changes are not touched)
+  const since = done && lost && kpOn() && MG.job?.id === id ? kpSince(name, asked) : null;
   if (done && MG.job?.id === id && (!keep || kpLeave())) MG.dirty.clear();
   if (done && (what === "delete" || lost)) kpDrop(id, name);
+  if (since) { if (mgCur()?.name === name) mgRender(); kpKeep(since); }   // (the hosted service: the page is there a moment longer, its fields without what went)
   if (!MG.job || MG.job.id !== id) return;
   await mgLoad(); await mgOpen(id, true);
   if (!done) return;
   // shown again: the viewer goes to it; hidden or deleted: the page after it takes its place
   if (what === "show" && MG.job?.id === id) { const i = MG.job.pages.findIndex((p) => p?.name === name); if (i >= 0 && kpLeave()) { MG.page = i; mgRender(); } }
   toast(tLater(t, what === "hide" ? "pgact.didHide" : what === "show" ? "pgact.didShow" : "pgact.didDelete", say), false, 7000);
+  // (the hosted service hides it a moment later: mgFollow says it then)
+  if (what === "hide" && MG.job?.id === id && MG_BACK.has(kpKey(id, name)) && mgHiddenOf(MG.job).some((p) => p.name === name)) toast(() => lnT("hid", { pages: no }), true, 12000);
 }
 // the project's hidden pages: "Hidden pages (n):" and each page with its "Show again" (none: the list is not drawn)
 function mgHiddenRender() {
@@ -697,7 +706,7 @@ function mgRender() {
   // (relettering: the page's lines were changed by a find and replace or a name change and it is not lettered again yet)
   const relet = p.relettering ? ` <span class="mg-pend mg-relet">${esc(t("unit.relettering"))}</span>` : "";
   const tr = p.done ? `<figure class="mg-fig mg-tr"><div class="mg-imgwrap"><img src="${mgUrl("out", p)}" alt="${esc(t("view.altTr"))}" data-dr="${esc(p.name)}">${mgBoxes(p)}</div><figcaption>${esc(langName(mgDst()))}${relet}</figcaption></figure>`
-    : `<figure class="mg-fig mg-tr"><div class="mg-wait">${esc(t(mgActive(j.state) ? "view.notYet" : j.state === "failed" ? "view.failedPage" : "view.notLettered"))}</div><figcaption>${esc(langName(mgDst()))}</figcaption></figure>`;
+    : `<figure class="mg-fig mg-tr"><div class="mg-wait">${esc(t(mgPageWhy(j)))}</div><figcaption>${esc(langName(mgDst()))}</figcaption></figure>`;
   // side by side: always the original on the left (first on a phone), the translation on the right, in every page language
   // and both reading directions (the reading direction only turns the pages)
   stage.innerHTML = MG.view === "src" ? orig : MG.view === "tr" ? tr : orig + tr;
@@ -736,8 +745,10 @@ function mgLeave(go) {
   return true;
 }
 async function mgAction(action, body = {}, confirmMsg = "", clear = null) {
-  if (!MG.job || (confirmMsg && !confirm(confirmMsg))) return;
-  const id = MG.job.id;   // (another project can be open by the time the answer comes: its changes are not touched)
+  if (!MG.job) return;
+  const id = MG.job.id, same = JSON.stringify([id, action, body]);   // (another project can be open by the time the answer comes: its changes are not touched)
+  if (MG.acts?.has(same) || (confirmMsg && !confirm(confirmMsg))) return;   // (pressed again before the answer: one task)
+  (MG.acts ||= new Set()).add(same);
   try {
     // the cloud: ▶ Continue and a page redo are tasks, sealed to the GPU job (what they ask is inside the envelope)
     if (inCloud() && (action === "resume" || action === "redo")) await cloudTask(MG.job.id, action, action === "redo" ? body : {}, null, clear);
@@ -747,7 +758,7 @@ async function mgAction(action, body = {}, confirmMsg = "", clear = null) {
     if (action === "redo") (body.pages || [body.page]).forEach((n) => kpDrop(id, n));
     if (action === "redo" && MG.job?.id === id && (body.pages || [body.page]).includes(mgCur()?.name)) {
       MG.drawn = null;
-      if (!window.frApplyFields?.() && !(typeof drDirty === "function" && drDirty())) MG.dirty.delete(MG.page);
+      if (!window.frAny?.() && !(typeof drDirty === "function" && drDirty())) MG.dirty.delete(MG.page);
     }
     await mgLoad(); await mgOpen(MG.job.id, true);
     if (action === "resume") toast(tLater(t, "toast.resumed"), false, 5000);
@@ -757,6 +768,7 @@ async function mgAction(action, body = {}, confirmMsg = "", clear = null) {
       toast(tLater(t, run === MG.job.id ? "redo.now" : pos > 0 || (pos === 0 && run) ? "redo.ahead" : "redo.starts", say), false, 7000);
     }
   } catch (e) { if (!e.stale && !e.cancelled) toast(() => (inCloud() ? cryptText(e) : e.message), true); }
+  finally { MG.acts.delete(same); }
 }
 // 🈂 / 🔎 of the ⋯ menu: the box with the pages to tick (web/redo_pages.js); where it does not open, the open page alone.
 // 🈂 on a page with nothing to translate: said, nothing is asked or sent
@@ -817,7 +829,7 @@ function mgWire() {
   $("#mg-delete").onclick = () => mgAction("delete", {}, t("confirm.delete"));
   // unsaved lines or frames: the browser asks before a reload, the back button or closing the tab (page turns and other
   // projects ask with confirm.leave)
-  window.addEventListener("beforeunload", (e) => { if (MG.dirty.size || [...MG_SENT.values()].some((s) => s.run)) { e.preventDefault(); e.returnValue = ""; } });
+  window.addEventListener("beforeunload", (e) => { if (kpAll() || [...MG_SENT.values()].some((s) => s.run)) { e.preventDefault(); e.returnValue = ""; } });
   document.addEventListener("keydown", (e) => {
     if ($("#manga").hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
     if (e.ctrlKey || e.metaKey || MGR.open || OV.open || mgHiddenBehind()) return;   // (not behind ⚙: app.js OV; nor "Add a project")

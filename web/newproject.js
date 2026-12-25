@@ -24,7 +24,10 @@ function mgFirstPair(L) {
   const src = srcs.includes(dst === "ja" ? "ko" : "ja") ? (dst === "ja" ? "ko" : "ja") : srcs[0];
   return { src: L[src] ? src : srcs[0], dst: L[dst] ? dst : APP.info?.default?.dst || "ko" };
 }
+// does this server fetch pages from a link (GET /api/info features.links; the hosted service takes files only)?
+const mgLinks = () => !!APP.info?.features?.links;
 function mgFillOptions() {
+  $("#mg-links-part").hidden = !mgLinks();
   const src = $("#mg-src"), dst = $("#mg-dst"), mdl = $("#mg-model");
   if (src.options.length) return;
   $(".mg-wrap")?.classList.add("nc-ready");   // the "Add a project" screen may show now (newproject.css)
@@ -242,9 +245,17 @@ function mgRefused() {
   if (why && why !== true) toast(why, true, 8000);
   return !!why;
 }
+// One press, one project: until this sending has ended a second press starts nothing (a double tap, Enter and a tap, the button
+// pressed again during a slow upload). The button is off as long; what decides is this, not the button
 async function mgStart() {
+  if (MG.starting) return;
+  MG.starting = true;
+  try { await mgStartOnce(); }
+  finally { MG.starting = false; const ins = APP.info?.installed || {}; $("#mg-go").disabled = !(ins.layout && ins.lama && ins.llm); }
+}
+async function mgStartOnce() {
   const urls = $("#mg-urls").value.trim();
-  if (!urls && !MG.files.length) { toast(tLater(t, "toast.noInput"), true); return; }
+  if (!urls && !MG.files.length) { toast(tLater(t, mgLinks() ? "toast.noInput" : "toast.noFiles"), true); return; }
   if (mgRefused()) return;
   // what this sending takes. The form can be filled on while it runs: pages, links and a name that come meanwhile are the next
   // project's
@@ -279,7 +290,6 @@ async function mgStart() {
   }
   finally {
     MG.uploading = null; mgFormTexts();
-    const ins = APP.info?.installed || {}; go.disabled = !(ins.layout && ins.lama && ins.llm);
   }
 }
 
@@ -463,7 +473,7 @@ function ncLive(run) {
 // in the top bar (class nc-on on .mg-wrap); opening a project (mgOpen, also after ▶ Start) closes it.
 function ncTexts() {
   $("#nc-title").textContent = ncT("newTitle");
-  $("#nc-lede").textContent = ncT("newLede");
+  $("#nc-lede").textContent = ncT(mgLinks() ? "newLede" : "newLedeFiles");
   $("#nc-close").textContent = ncT("close");
   $("#nc-pick").textContent = ncT("pick");
 }

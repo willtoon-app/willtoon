@@ -3,6 +3,8 @@
 // added meanwhile stand in the form afterwards, with their line and Clear, and go with the next Start, alone; a name or a
 // link typed meanwhile stays, the sent ones go; nothing added: the form is empty; Clear meanwhile, then another page: that page
 // stays; a sending that fails leaves everything.
+// One press starts one project: a double tap, Enter and a tap together, a press during a slow sending after the list was read
+// again, another project opened and back to the form: sent once, and nothing said of a failure; ▶ Continue pressed twice asks once.
 //   1. The own PC: the real server with the stand-in worker (tests/ui_find.js localProject; made-up pages, no model, no GPU).
 // Usage: node tests/ui_form_goes_on.js [chromium|firefox|webkit]   (Playwright from ~/node_modules; TRANSAPP_PYTHON = the
 // Python that runs the app)
@@ -17,8 +19,8 @@ const J = (x) => JSON.stringify(x);
 const check = (ok, msg, more) => { if (ok) { pass++; log("ok:", msg); } else { fails.push(msg); log("FAIL:", msg, more === undefined ? "" : J(more).slice(0, 700)); } };
 
 /** One page (the own PC's or the hosted one). door: {arm(mode), hit(), open()}: the sending waits at the door; mode "fail": it is refused.
- *  sent: what each sending took, {n (files), title, urls}; pic(name) -> a small picture for the file field */
-async function scenes({ at, page, door, sent, pic, more }) {
+ *  sent: what each sending took, {n (files), title, urls}; starts: the hosted projects that began; jid: a finished project; pic(name) -> a small picture for the file field */
+async function scenes({ at, page, door, sent, starts, jid, pic, more }) {
   const ev = (f, a) => page.evaluate(f, a);
   const until = (f, a, ms = 30000) => page.waitForFunction(f, a, { timeout: ms }).then(() => true, () => false);
   const form = () => ev(() => ({ files: MG.files.map((f) => f.name), line: document.querySelector("#mg-files").textContent, clear: !document.querySelector("#mg-clear-files").hidden,
@@ -50,7 +52,24 @@ async function scenes({ at, page, door, sent, pic, more }) {
   check(has(f, ["b.png", "c.png"]) && f.title === "ZZ fourth", `${at}: a sending that fails leaves the pages of both and the name`, f);
   await go(); await end(); f = await form();
   check(has(f, []) && f.title === "" && f.urls === "" && sent[sent.length - 1]?.n === 2, `${at}: sent again, nothing added: the form is empty`, { f, sent });
-  if (more) await more({ ev, until, form, add, go, end, has });
+  // ---- one press, one project
+  await ev(() => { window.__said = []; new MutationObserver((l) => l.forEach((m) => m.addedNodes.forEach((x) => { if (x.className === "err") window.__said.push(x.textContent); }))).observe(document.querySelector("#toast"), { childList: true, subtree: true }); });
+  const once = async (what, press) => {
+    await show(); const n = sent.length, begun = starts?.length; await add(pic("d.png")); await name("ZZ once"); await ev(() => { window.__said.length = 0; });
+    door.arm(); await press(); await door.hit(); await sleep(400); await end(); await sleep(700); f = await form();
+    const bad = await ev(() => window.__said.filter(Boolean));
+    check(sent.length === n + 1 && (!starts || starts.length === begun + 1) && has(f, []), `${at}: ${what}: sent once`, { sent: sent.length - n, begun: starts && starts.length - begun, f });
+    check(!bad.length, `${at}: ${what}: nothing is said of a failure`, bad);
+  };
+  const tap2 = () => ev(() => { const b = document.querySelector("#mg-go"); b.click(); b.click(); });
+  await once("a double tap", tap2);
+  await once("Enter and a tap together", async () => { await page.focus("#mg-go"); await Promise.all([page.keyboard.press("Enter"), ev(() => document.querySelector("#mg-go").click())]); });
+  await once("pressed again during a slow sending, the list read again meanwhile", async () => { await page.click("#mg-go"); await door.hit(); await ev(() => mgLoad()); await sleep(200); await tap2(); });
+  await once("another project opened, back to the form and pressed again", async () => {
+    await page.click("#mg-go"); await door.hit(); await ev(async (id) => { await mgOpen(id); await mgLoad(); }, jid); await sleep(200); await show(); await tap2(); });
+  // a sending that failed: the next press starts it
+  await add(pic("d.png")); await name("ZZ again"); { const n = sent.length; await go("fail"); await end(); await go(); await end(); f = await form(); check(sent.length > n + 1 && has(f, []), `${at}: after a sending that failed the next press sends it`, { more: sent.length - n, f }); }
+  if (more) await more({ ev, until, form, add, go, end, has, tap2 });
 }
 const gate = () => {
   let hit, open, mode = null, held = null;
@@ -82,7 +101,7 @@ const gate = () => {
         // (a link would be fetched: such a start is answered in here, with the project that is there)
         return sent[sent.length - 1].urls ? r.fulfill({ status: 200, contentType: "application/json", body: J({ id: jid }) }) : r.continue();
       });
-      await scenes({ at: "own PC", page, door, sent, pic: (n) => ({ name: n, mimeType: "image/png", buffer: png }), more: async ({ form, add, go, end, has }) => {
+      await scenes({ at: "own PC", page, door, sent, jid, pic: (n) => ({ name: n, mimeType: "image/png", buffer: png }), more: async ({ form, add, go, end, has }) => {
         const l = (n) => `https://links.example/${n}.png`;
         await add({ name: "d.png", mimeType: "image/png", buffer: png }); await page.fill("#mg-urls", `${l(1)}\n${l(2)}`);
         await go(); await page.fill("#mg-urls", `${l(1)}\n${l(2)}\n${l(3)}`); await end();
@@ -90,6 +109,11 @@ const gate = () => {
         check(has(f, []) && f.urls === l(3) && s.urls === `${l(1)}\n${l(2)}`, "own PC: a link typed meanwhile stays, the two that were sent are gone", { f, s });
         await go(); await end();
         check((await form()).urls === "" && sent[sent.length - 1].urls === l(3), "own PC: ... and it goes with the next Start, alone", { f: await form(), sent });
+        // ▶ Continue twice (its answer waits a moment)
+        const asked = []; await ctx.route((u) => u.origin === BASE && u.pathname === `/api/projects/${jid}/resume`, async (r) => { asked.push(1); await sleep(300); await r.fulfill({ status: 200, contentType: "application/json", body: "{}" }); });
+        await ev((id) => mgOpen(id), jid); await ev(() => { document.querySelector("#mg-resume").click(); document.querySelector("#mg-resume").click(); }); await sleep(900);
+        const two = asked.length; await ev(() => document.querySelector("#mg-resume").click()); await sleep(700);
+        check(two === 1 && asked.length === 2, "own PC: ▶ Continue pressed twice asks once; pressed again after its answer it asks again", [two, asked.length]);
       } });
       check(!L.errors.length && !L.csp.length, "own PC: no page error, no CSP violation", [L.errors, L.csp]);
     }

@@ -8,7 +8,7 @@ param(
 )
 $ErrorActionPreference = "Stop"
 
-# The repository to clone. Placeholder until the public repository exists.
+# The repository to clone.
 $RepoUrl = "https://github.com/willtoon-app/willtoon.git"
 
 function Have($name) { return [bool](Get-Command $name -ErrorAction SilentlyContinue) }

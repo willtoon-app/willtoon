@@ -11,6 +11,7 @@
 // what was not applied after all comes back as changes, the pages named (kpGone, kpRefused; the hosted service: MG_SENT).
 // Not kept: a drawing's strokes (a picture, saved by itself, free): the question at the turn is about them alone.
 // Nothing is stored anywhere: a sign-out, another project, a deleted project and a reload end it (projects.js, cloud.js).
+// Another project, a sample, the sign-out button and a reload ask first, also when the only page with changes is hidden (kpAll).
 "use strict";
 const KP_PAGES = 500, KP_BYTES = 900000;
 const KP_SEALED = 1040000, KP_UTF8 = new TextEncoder();   // (the pages of a sealed task as they go: crypto.js TASK_MAX, with room for the rest of it)
@@ -28,8 +29,10 @@ const kpOf = (u, k) => (k === "font" ? lnFontOf(u) : u[k]);
 const kpOff = (u) => JSON.stringify(u?.look?.off ?? null);
 /** What a line was when it was changed: its fields and its place on the page. */
 const kpWas = (u) => ({ ...Object.fromEntries(KP_FIELDS.map((k) => [k, kpOf(u, k)])), at: kpPlace(u), off: kpOff(u) });
-/** A size that would change nothing: the line's own lettering has no more room (lines.js lnSizeFit). */
-const kpFull = (u, now, p) => "scale" in u && lnOwnStays(now, u) && mgNorm("scale", lnSizeFit(now, Number(u.scale) || 1, p)) === mgNorm("scale", now.scale);
+/** A size that would change nothing: the line's own lettering has no more room, or this app's letters stay as they are
+ * (lines.js lnSizeFit, lnSizeAt). */
+const kpFull = (u, now, p) => "scale" in u && (lnOwnStays(now, u) ? mgNorm("scale", lnSizeFit(now, Number(u.scale) || 1, p)) === mgNorm("scale", now.scale)
+  : !lnOwnFont(now) && !!now.fit && Object.keys(u).every((k) => k === "id" || k === "scale") && lnSizeAt(now, Number(u.scale) || 1) === Number(now.fit.size));
 
 /** The open page's changes, as they are kept: {job, page, body: {page, units: the changed lines}, on: {line: kpWas}}, or
  * null when no line and no text box is changed. (`leave`: the page is about to be left, kpBase) */
@@ -57,11 +60,11 @@ function kpBase(p, units, leave = false) {
  * Its change goes the way of a page not shown: kept, it finds its line (kpSync) and is laid over it (lines.js mgBackApply). */
 function kpCarry(p) {
   const d = MG.drawn; if (!kpOn() || d?.job !== MG.job.id || d.page !== p.name || !MG.dirty.has(MG.page)) return;
-  const at = (list, id) => kpPlace(list.find((y) => y.id === id)), was = { ...p, units: d.units };
+  const at = (list, id) => kpPlace(list.find((y) => y.id === id)), was = { ...(d.p || p), units: d.units };
   const units = lnEditUnits(was).filter((u) => Object.keys(u).length > 1 && at(d.units, u.id) !== at(p.units, u.id));
   if (!units.length) return;
   kpKeep({ job: MG.job.id, page: p.name, body: { page: p.name, units }, on: kpBase(was, units, true), kept: true });
-  if (typeof FR !== "undefined" && FR.ed) units.forEach((u) => FR.ed.units.delete(Number(u.id)));   // (a moved text box goes with its line)
+  if (typeof FR !== "undefined" && FR.ed) units.forEach((u) => { FR.ed.units.delete(Number(u.id)); FR.ed.at.delete(Number(u.id)); });   // (a moved text box goes with its line)
   kpSync();
 }
 /** A line's newer change over an older one, field by field. A translation typed since is the line's text: it is not
@@ -375,9 +378,22 @@ function kpLabel() {
 const kpCount = () => (MG.job && kpOn() ? [...MG_BACK.values()].filter((s) => s.job === MG.job.id && s.on && s.page !== mgCur()?.name && MG.job.pages.some((p) => p.name === s.page)).reduce((n, s) => n + s.body.units.length, 0) : 0);
 /** Is any page's change not applied? (without several pages in one Apply: the open page's) */
 const kpAny = () => (kpOn() ? MG.dirty.size > 0 : MG.dirty.has(MG.page));
+/** The hidden pages with changes kept (hidden in another tab or by an agent, or typed on while they were being hidden here):
+ * they come back with their page, so what would end them asks about them too. MG.dirty has only pages that are there. */
+const kpHid = () => (MG.job && kpOn() ? mgHiddenOf(MG.job).filter((p) => MG_BACK.get(kpKey(MG.job.id, p.name))?.on).length : 0);
+/** How many pages have changes that would be lost with the project, the tab or the session: hidden ones count too. */
+const kpAll = () => MG.dirty.size + kpHid();
 /** The question before every page's changes are lost (another project, a sample, the sign-out): their number first where
  * they are on more than the open page. */
-const kpLeaveWords = () => (edMany() ? lnTn("pages", MG.dirty.size) + "\n\n" : "") + t("confirm.leave");
+const kpLeaveWords = () => (edMany() || kpHid() ? lnTn("pages", kpAll()) + "\n\n" : "") + t("confirm.leave");
+/** The changes not applied of one page as they are now, as kpKeep takes them: the open page's from its rows. */
+const kpNow = (name) => { const p = mgCur(); return p?.name !== name ? MG_BACK.get(kpKey(MG.job.id, name)) : MG.dirty.has(MG.page) ? kpForm(p, true) : null; };
+const kpList = (e) => (e?.body.units || []).map((u) => JSON.stringify(Object.entries(u).sort()));
+/** What was changed on a page since `asked` (kpList(kpNow(name)) at that moment), or null: its lines, each with all its changes. */
+function kpSince(name, asked) {
+  const e = kpNow(name), now = kpList(e), units = (e?.on ? e.body.units : []).filter((u, i) => !asked.includes(now[i]));
+  return units.length ? { ...e, body: { ...e.body, units }, kept: true } : null;
+}
 /** "3, 5": pages by their numbers, counted from 1; in a project of more than 200 pages three and more in a row as "1–250"
  * (Replace all changes hundreds of them). */
 function kpNums(list) {

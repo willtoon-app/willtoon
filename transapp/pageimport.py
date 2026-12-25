@@ -1818,17 +1818,23 @@ def _child(params, work_parent, seconds, log, stop, env, take, dead=None, wait=N
     nonsense (default: TOO_LARGE for memory and a signal, FAILED for the rest). One child at a time in this process (the
     import lock): wait = the most seconds to wait for it (None: as long as it takes), then picture_gate.Busy (503 busy:
     a request); stop() is looked at while waiting and while the child runs. The child gets a CPU limit of its own and
-    ends with this process (main)."""
+    ends with this process (main). An interrupt (SIGINT, in the main thread) gives the turn back too, if this call had
+    it: every later decode of this process would wait for one that stays taken."""
     os.makedirs(work_parent, exist_ok=True)
     since = time.monotonic()
-    while not _one.acquire(timeout=0.5):
-        if stop():
-            raise Stopped()
-        if wait is not None and time.monotonic() - since >= float(wait):
-            from . import picture_gate
-            raise picture_gate.Busy()
-    work = None
+    mine, work = [], None   # mine: [True] once the turn is this call's
     try:
+        while True:
+            # the turn is taken and noted in one step of the interpreter (extend calls map calls acquire, all of it C): an
+            # interrupt comes between two steps, so never after the taking and before the note
+            mine.extend(filter(None, map(_one.acquire, (True,), (0.5,))))
+            if mine:
+                break
+            if stop():
+                raise Stopped()
+            if wait is not None and time.monotonic() - since >= float(wait):
+                from . import picture_gate
+                raise picture_gate.Busy()
         if stop():
             raise Stopped()
         from . import config
@@ -1881,9 +1887,12 @@ def _child(params, work_parent, seconds, log, stop, env, take, dead=None, wait=N
             log(f"[transapp] decoding the pages: {err.strip()[-600:]}")
         return done
     finally:
-        if work:
-            shutil.rmtree(work, ignore_errors=True)
-        _one.release()
+        try:
+            if work:
+                shutil.rmtree(work, ignore_errors=True)
+        finally:   # (an interrupt inside the clean-up too)
+            if mine:
+                _one.release()
 
 
 def _kill(p):

@@ -57,15 +57,22 @@ def _src_vertical(u, bmap):
     return bool(bl) and sum(1 for b in bl if b.get("vertical")) * 2 > len(bl)
 
 
-def letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn, lettered, report, tlab, blab, lsrc, captions=None):
+def page_of(src_im, clean_np, lay, opts, tlab, blab):
+    """The page as worker/caption.py looks at it."""
+    return types.SimpleNamespace(lay=lay, W=lay["w"], H=lay["h"], src=src_im, clean=clean_np, tlab=tlab, blab=blab, shipped=shipped_view(),
+                                 bmap={b["id"]: b for b in lay.get("blocks") or []}, units={v["id"]: v for v in lay.get("units") or []},
+                                 caps=bool(opts.get("caps")))
+
+
+def letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn, lettered, report, tlab, blab, lsrc, captions=None, pg=None):
     """Draw the page's fresh own-lettered lines on `base` (the erased page, PIL RGB; changed in place), mark their
     letters in `drawn`, add them to `lettered` and `report` (typeset's own structures). `captions`: the project's look for its
-    captions (job.json `caption_look`).
+    captions (job.json `caption_look`); `pg`: page_of, when the caller has it.
     -> (the ids drawn here, {id: [notes]} for lines typeset letters instead: "look_stale" / "look_failed")."""
     from . import typeset as ts
     W, H = lay["w"], lay["h"]
     bmap = {b["id"]: b for b in lay.get("blocks") or []}
-    done, notes, pg = set(), {}, None
+    done, notes = set(), {}
     for u in lay.get("units") or []:
         t = tr.get(u["id"]) or {}
         st, made = line_looks.state(t), None
@@ -75,9 +82,7 @@ def letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn, lettere
         if not text or keep_of(u, t, opts):
             continue
         if st != "agent" and (t.get("look") or t.get("art")):   # a caption with another text than its look was made for
-            pg = pg or types.SimpleNamespace(lay=lay, W=W, H=H, src=src_im, clean=clean_np, tlab=tlab, blab=blab, bmap=bmap,
-                                             units={v["id"]: v for v in lay["units"]}, shipped=shipped_view(),
-                                             caps=bool(opts.get("caps")))
+            pg = pg or page_of(src_im, clean_np, lay, opts, tlab, blab)
             try:
                 made = caption.again(pg, u, t, text, dst, captions)
             except Exception:   # noqa: BLE001 - this app's letterer takes the line

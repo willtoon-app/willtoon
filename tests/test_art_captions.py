@@ -151,6 +151,55 @@ rooms = [C.room(W.Piece(pg, pg.units[1], TEXT, "en")) for pg in near]
 check(rooms[0][0] <= 30, f"a panel's number up beside it: all the paper to the page's margin ({rooms[0]})")
 check(200 <= rooms[1][0] <= 220, f"... a line there that is lettered anew: half the paper between them ({rooms[1]})")
 
+# a number at a caption's side: read as the caption's beginning it is erased with it and takes no room; one still printed keeps its place,
+# and the caption stands beside it, below it or above it
+SAYS = "The grandmother remembered everything about yesterday"
+THIN, STRIP = [520, 80, 566, 460], [PANEL, [720, 60, 880, 1000]]      # one column between two panels
+
+
+def told(number=None, printed=False, box=THIN, units=(), panels=STRIP):
+    """The column, a number at its side (a unit "(2)"; `printed`: it stands on the erased page too) -> (its page, what the rule makes of it)"""
+    more = [(number, {"n": 0 if printed else 1, "w": 14, "src": "(2)"})] if number else []
+    pg = page([(box, {"n": 1, "src": SAID[:13]})] + more + list(units), panels=panels,
+              draw=(lambda d: cols(d, number, n=1, w=14)) if printed else None)
+    return pg, C.letter(W.Piece(pg, pg.units[1], SAYS, "en"), LOOK)
+
+
+def apart(r, b):
+    """The letters keep off the box `b` (page px)."""
+    spec, box = r.get("spec"), None
+    if spec:
+        layer, (x, y), _log = LL.draw({"v": LL.V, "by": "model", "for": "", "t": 0, "spec": spec}, PW, PH, "en", shipped_only=True)
+        ink = layer.getchannel("A").getbbox()
+        box = [ink[0] + x, ink[1] + y, ink[2] + x, ink[3] + y]
+    return bool(box) and (box[0] >= b[2] or box[2] <= b[0] or box[1] >= b[3] or box[3] <= b[1]), box
+
+
+_pg, free_ = told()
+check(free_.get("accept"), f"a caption between two panels ({free_.get('why')}, {free_.get('room')})")
+NUM = [580, 90, 594, 150]
+_pg, r = told(NUM)
+check(r.get("accept") and r["spec"] == free_["spec"], f"a number beside it that is erased with it: lettered as if there were none ({r.get('why')}, {r.get('room')})")
+for where, b in (("up", NUM), ("down", [580, 400, 594, 460])):
+    _pg, r = told(b, printed=True)
+    ok, box = apart(r, b)
+    check(r.get("accept") and ok and r["spec"]["letter_height_px"] >= C.SMALLEST * free_["spec"]["letter_height_px"] - 0.1 and box[2] > b[0],
+          f"a printed number {where} at its side: the caption takes the paper beside it, not the number's place ({r.get('why')}, {box}, {b})")
+_pg, r = told([580, 230, 594, 290], printed=True)
+ok, box = apart(r, [580, 230, 594, 290])
+check(ok if r.get("accept") else r.get("why") or not ok, f"... one in the middle: never over it ({r.get('why')}, {r.get('accept')}, {box})")
+_pg, r = told(units=[([580, 90, 640, 150], {"src": "あらまあたいへん"})])
+check(not r.get("accept") or apart(r, [580, 90, 640, 150])[0], f"... words there are no number: they keep their place ({r.get('why')}, {r.get('accept')})")
+# two captions whose boxes lie over each other (columns the reader took in twice): each on its side of the middle
+twice = page([([560, 80, 640, 460], {"bbox": [560, 80, 684, 460]}), ([664, 80, 744, 460], {})])
+got = [C.letter(W.Piece(twice, twice.units[i], TEXT, "en"), LOOK) for i in (1, 2)]
+boxes = [apart(r, [0, 0, 0, 0])[1] for r in got]
+check(all(r.get("accept") for r in got) and boxes[0][2] <= boxes[1][0], f"two captions whose boxes overlap: both lettered, side by side ({[r.get('why') for r in got]}, {boxes})")
+for one, other in (([600, 80, 680, 460], [600, 80, 680, 460]), ([580, 80, 700, 460], [600, 80, 680, 460]), ([600, 80, 680, 460], [580, 80, 700, 460])):
+    twice = page([(one, {}), (other, {})])
+    boxes = [C.rooms(W.Piece(twice, twice.units[i], TEXT, "en"))[-1][0] for i in (1, 2)]
+    check(boxes[0][2] <= boxes[1][0] or boxes[0][3] <= boxes[1][1], f"one place read as two captions ({one}, {other}): each has its half of it ({boxes})")
+
 # a narrow column (the planner's picture of it ends a little beside it): the whole margin is its room, and its lines stand in an even block
 thin = page([([680, 80, 726, 460], {"n": 1, "src": SAID[:13]})])
 r = C.letter(W.Piece(thin, thin.units[1], TEXT + ", who had a wife and a dog and a cat", "en"), LOOK)
@@ -386,7 +435,7 @@ NEW = "Once upon a time there was an old wasp who lived by the river"
 
 class Here(Jobs):
     """The app's jobs with the letterer in this process (no other worker is asked for)."""
-    def _worker(self, jid, cmd, pages, state, later=False):
+    def _worker(self, jid, cmd, pages, state, later=False, edited=None):
         assert cmd == "typeset"
         with contextlib.redirect_stdout(io.StringIO()):
             TS.typeset(self.path(jid), pages)
@@ -644,6 +693,71 @@ edit(q, A, tr="")
 check(A not in fit(q) or fit(q, A).get("mode") != "agent", "no words: no letters")
 edit(q, A, tr=NEW)
 check(fit(q, A).get("mode") == "agent" and abs(fit(q, A)["size"] - f0[A]["size"]) <= 1, "... and words again: its look again")
+
+# a caption this app's letterer has to letter (no lettering of the planner's passed its checks, a size, a text frame, far too many words): in the
+# project's caption look, not in the comic font of the balloons
+KEY = f0[A].get("font")
+APP = {"for": TEXT, "with": "local", "got": "app", "why": "checks"}
+
+
+def in_look(q, k=A, own=None):
+    """The line stands in the caption look: its font (or its `own`), its ink, no edge."""
+    f, ink = fit(q, k), np.zeros((PH, PW), bool)
+    x0, y0, x1, y1 = f["area"]
+    ink[y0:y1, x0:x1] = True
+    a, paper = pic(q), np.array(PAPER)
+    off = np.abs(a - paper).sum(axis=2)
+    core = a[ink & (off > 300)]
+    light = int((ink & ((a - paper).sum(axis=2) > 24)).sum())
+    ok = f.get("font") == (own or KEY) and len(core) > 30 and np.abs(np.median(core, axis=0) - np.array(INK)).sum() < 60 and not light
+    return bool(ok), {k: f.get(k) for k in ("font", "size", "mode", "area", "lines")}, len(core), light
+
+
+check(KEY and KEY != "en_comic", f"(the look has a font of its own: {KEY})")
+q = project("20260101-000070_app", lambda es: (es[A].pop("look"), es[A].update(art=dict(APP))))
+f = fit(q, A)
+check(f.get("mode") == "agent" and f.get("font") == KEY and f["made"]["spec"]["face"] == LOOK["face"] and abs(f["size"] - f0[A]["size"]) <= 1 and off_panels(f),
+      f"no lettering of the planner's was good enough for a caption: the rule letters it, as the page's others ({f})")
+check(same(pic(q)[540:], was[540:]) and fit(q, B) == f0[B] and "look" not in entry(q, A), "... nothing else changes, nothing is stored")
+edit(q, A, tr=NEW)
+check(fit(q, A).get("mode") == "agent" and fit(q, A).get("font") == KEY, "... with new words too")
+q = project("20260101-000071_app_long", lambda es: (es[A].pop("look"), es[A].update(tr=" ".join([TEXT] * 30), art=dict(APP, **{"for": " ".join([TEXT] * 30)}))))
+ok, *said = in_look(q)
+check(ok and fit(q, A).get("mode") != "agent" and off_panels(fit(q, A)), f"far too many words for its room: this app's letterer, in the look ({said})")
+q = project("20260101-000072_framed")
+edit(q, A, box=box)
+ok, *said = in_look(q)
+check(ok and fit(q, A).get("mode") == "user" and "look" not in entry(q, A), f"a text frame drawn for a caption: the look's font and ink in it ({said})")
+edit(q, A, scale=1.2)
+check(in_look(q)[0], f"... with a size of its own ({in_look(q)[1:]})")
+edit(q, A, font="en_comic")
+check(fit(q, A).get("font") in (None, "en_comic"), f"... a font somebody chose for it stays ({fit(q, A).get('font')})")
+q = project("20260101-000073_scaled", lambda es: (es[A].pop("look"), es[A].update(scale=1.2, art=dict(APP))))
+ok, *said = in_look(q)
+check(ok and fit(q, A)["size"] > f["size"], f"a caption with a size somebody gave it on this app's letters: the look, that size ({said})")
+q = project("20260101-000074_plain", lambda es: (es[A].pop("look"), es[A].update(scale=1.2, art=dict(APP)), es[B].pop("look"), es[B].update(scale=1.2, art=dict(APP))))
+a = [fit(q, k)["size"] for k in (A, B)]
+check(in_look(q)[0] and in_look(q, B)[0] and a[0] == a[1], f"... two of them on one page have one size ({a})")
+q = project("20260101-000075_upper", lambda es: (es[A].pop("look"), es[A].update(scale=1.2, art=dict(APP))))
+job = rj(q, "job.json")
+_write(app.path(q, "job.json"), dict(job, caption_look=dict(job["caption_look"], upper=True)))
+low = pic(q)
+check(not same(letter_again(q), low) and in_look(q)[0], "... in capitals when the look has them")
+for name, look in (("none is known", None), ("it was asked for another language", dict(LOOK, dst="ko"))):
+    q = project("20260101-00007%d_nolook" % (6 + bool(look)), lambda es: (es[A].pop("look"), es[A].update(art=dict(APP))))
+    job = rj(q, "job.json")
+    job.pop("caption_look")
+    _write(app.path(q, "job.json"), dict(job, **({"caption_look": look} if look else {})))
+    letter_again(q)
+    check(fit(q, A).get("mode") != "agent" and fit(q, A).get("font") in (None, "en_comic"), f"no caption look ({name}): the project's font, as before ({fit(q, A)})")
+q = project("20260101-000079_brush", lambda es: (es[A].pop("look"), es[A].update(scale=1.2, art=dict(APP))))
+job = rj(q, "job.json")
+_write(app.path(q, "job.json"), dict(job, caption_look=dict(job["caption_look"], face="brush")))
+letter_again(q)
+check(fit(q, A).get("mode") != "agent" and fit(q, A).get("font") in (None, "en_comic"), f"a look in a font the language's list has not: the project's font ({fit(q, A)})")
+q = project("20260101-000078_chosen", lambda es: es[A].update(look={"v": LL.V, "by": "user", "for": TEXT, "t": 5, "default": True}))
+check(fit(q, A).get("mode") != "agent" and fit(q, A).get("font") in (None, "en_comic"), "this app's letters chosen for a caption: they stay what they were")
+check(all(fit(x, TOLD) == f0[TOLD] for x in ("20260101-000070_app", "20260101-000074_plain", "20260101-000078_chosen")), "a line in a panel is lettered as ever")
 
 # the stored look when the text changes (letter_write.new_text), and the report's lettering in a project file
 lk = {"v": LL.V, "by": "model", "for": "OLD", "t": 5, "spec": {"lines": ["OLD"]}}

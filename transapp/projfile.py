@@ -233,19 +233,21 @@ LAYOUT = _obj(("w", "h", "blocks", "units"), page=_code, src=_text(255), w=_int(
               units=_list(_LAY_UNIT, checks.PAGE_LINES))
 _FACTS = dict(src_angle=_opt(_COORD), src_dir=_opt(_code), src_fill=_opt(_code), src_outline=_opt(_code),
               src_outline_px=_opt(_COORD), src_px=_opt(_COORD), src_stacked=_opt(_bool))
-FIT = _map(_UNIT_KEY, _obj(area=_opt(_BOX), by=_code, dir=_opt(_code), faults=_list(_code, 100), font=_opt(_code),
+FIT = _map(_UNIT_KEY, _obj(**{"as": _opt(_code)}, area=_opt(_BOX), by=_code, dir=_opt(_code),
+                           faults=_list(_code, 100), font=_opt(_code),
                            lines=_opt(_int(0, 10000)), look=_opt(_code), mode=_opt(_code), scale=_opt(_COORD), size=_opt(_COORD),
                            size_ratio=_opt(_COORD), target=_opt(_COORD), wide=_opt(_bool), made=_LOOK, **_FACTS), 5000)
-LEFT = _obj(left=_list(_obj(box=_BOX, kind=_code, score=_opt(_COORD), text=_LINE), 5000), of=_opt(_map(40, _any, 40)),
-            rev=_int(0, 10 ** 9))
+_LEFT = _list(_obj(box=_BOX, kind=_code, score=_opt(_COORD), text=_LINE, words=_bool), 5000)
+LEFT = _obj(left=_LEFT, under=_LEFT, of=_opt(_map(40, _any, 40)), rev=_int(0, 10 ** 9), v=_int(0, 10 ** 9))
 FACTS = _obj(v=_int(0, 1000), lines=_map(_UNIT_KEY, _obj(bbox=_opt(_BOX), **_FACTS), 5000))
 CLEAN = _obj(units=_map(_UNIT_KEY, _obj(fault=_opt(_code), blobs=_opt(_COORD), ink=_opt(_COORD), left=_opt(_COORD),
                                         same=_opt(_COORD)), 5000))
 _DRAW = dict(v=_one(1), w=_opt(_int(1, 10 ** 6)), h=_opt(_int(1, 10 ** 6)), frames=_list(_any, draw.MAX_FRAMES),
              parts=_list(_one(*draw.PARTS), len(draw.PARTS)))
 DRAW = _obj(("v", "w", "h", "frames", "parts"), rev=_int(0, 10 ** 9), **_DRAW)
+KEPT = _obj(kept=_opt(_map(40, _COORD, 5000)))   # (in the facts: the letter sizes a page remembers, typeset.py)
 _ENTRY_SPECS = {"layout.json": LAYOUT, "trans.json": TRANS, "clean.json": CLEAN, "fit.json": FIT, "left.json": LEFT,
-                "facts.json": FACTS, "draw.json": DRAW}
+                "facts.json": lambda v, w: (FACTS(v, w), KEPT(v, w)), "draw.json": DRAW}
 SNAP = _obj(("layout", "trans"), layout=_opt(LAYOUT), trans=_opt(TRANS))
 _PARTS = _list(_one("text", "draw", history.HIDE), 2)
 _STEP_SPEC = _obj(("id", "who", "what", "t", "parts"), id=lambda v, w: None if isinstance(v, str) and re.match(r"s\d{4,9}\Z", v)
@@ -270,7 +272,7 @@ PROJECT_KEYS = dict(
     hidden=_list(_code, 5000), who_pages=_map(_PAGE, _one(*who_mod.KINDS), 5000),
     strip_cut=_opt(_obj(**{"forced": _int(), "from": _int(), "height": _int(), "pieces": _int(), "width": _int()})),
     finder_todo=_list(_code, 5000), redo=_list(_obj(("page", "what"), page=_code, what=_one("read", "translate", "line", "letter")), 5000),
-    looks=_opt(_LOOKS), caption_look=_obj(("dst",), dst=_code, face=_code, weight=_int(1, 4), italic=_bool, upper=_bool),
+    looks=_opt(_LOOKS), caption_look=_obj(("dst",), dst=_code, face=_code, weight=_int(1, 4), italic=_bool, upper=_bool), lang_answer=_code,
     added_used=_map(_PAGE, _int(0, FREE_ADDED), 5000),
     signs=_either(_map(_PAGE, _list(_int(0, 999999), checks.PAGE_LINES), 5000), _list(_code, 5000)))   # (a list of pages: an earlier form, read as none)
 PROJECT_SPEC = _obj(("title", "options"), **PROJECT_KEYS)
@@ -1033,6 +1035,8 @@ def project_fields(jobs, raw, pages):
         out["looks"] = raw["looks"]
     if raw.get("caption_look"):   # (without it a caption lettered again could get other letters than its neighbours)
         out["caption_look"] = {k: v for k, v in raw["caption_look"].items() if k in CAPTION_LOOK}
+    if raw.get("lang_answer") == opts["src"]:   # (answered: the project is not asked for its page language again)
+        out["lang_answer"] = opts["src"]
     return out, list(dict.fromkeys(notes))
 
 

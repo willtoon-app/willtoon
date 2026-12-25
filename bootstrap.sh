@@ -6,7 +6,7 @@
 # Nothing is installed system-wide and no sudo is used: what is missing is printed with the command that adds it.
 set -e
 
-# The repository to clone. Placeholder until the public repository exists.
+# The repository to clone.
 REPO_URL="https://github.com/willtoon-app/willtoon.git"
 DIR="${WILLTOON_DIR:-willtoon}"
 

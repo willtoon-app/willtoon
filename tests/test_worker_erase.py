@@ -58,7 +58,7 @@ import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pagekit  # noqa: E402
@@ -273,6 +273,490 @@ out = page.copy()
 ip.edge_letters(out, letters.astype(np.int32), [{"id": 1}], {1}, near, page, none, cream)
 left = int((out[30:44, 46:114].astype(int).sum(axis=2) < 200).sum())
 check(left == 0 and (out[22:29] == page[22:29]).all(), f"letters touching the ground beyond go ({left} px left), it stays")
+
+# ---- 3f. edge_letters: a piece of the outline under the letters' mask is long and thin: it stays, a letter joined to it goes
+page = np.full((120, 260, 3), 255, np.uint8)
+page[80:84, :] = 20                                                           # a caption's lower line, through the window's edge
+for x in (100, 125, 150):
+    page[50:72, x:x + 5] = page[50:55, x:x + 18] = 20                         # letters above it ...
+page[60:78, 175:180] = page[60:65, 175:193] = page[78:80, 177:179] = 20       # ... and one that hangs on it by a thin joint
+page[80:84, 90:92] = page[80:84, 142:144] = 255                               # the line, broken (an old print)
+page[81:83, 90:92] = page[81:83, 142:144] = 20
+letters = np.zeros((120, 260), bool)
+letters[48:84, 88:200] = True
+everywhere = np.ones((120, 260), bool)
+out = page.copy()
+ip.edge_letters(out, letters.astype(np.int32), [{"id": 1}], {1}, everywhere, page, ~everywhere, (255, 255, 255))
+check((out[80:84, :170] == page[80:84, :170]).all() and (out[80:84, 200:] == page[80:84, 200:]).all() and (out[48:77, 88:200] > 200).all(),
+      f"letters go, a piece of the line under their mask stays ({int((out[80:84, :170] != page[80:84, :170]).any(axis=2).sum())} px of it painted, "
+      f"{int((out[48:77, 88:200].max(axis=2) < 200).sum())} px of letters left)")
+
+# ... and what the eraser model painted off the balloon map is the outline it drew again, not a letter; but what stands alone there on
+# the clean paper is what it made of a letter
+cream = (254, 245, 214)
+was = np.full((120, 260, 3), cream, np.uint8)                                 # the source page's letters
+for x in range(92, 192, 14):
+    was[52:66, x:x + 3] = was[57:60, x:x + 9] = 20
+page = np.full((120, 260, 3), cream, np.uint8)
+page[80:82, :] = 20                                                           # the outline ...
+page[74:82, 96:108] = 20                                                      # ... with a thick knob, letter-sized
+for x in range(160, 190, 4):
+    page[66:78, x:x + 2] = 20                                                 # a burst's rays, close side by side
+page[50:62, 150:153] = page[50:53, 150:160] = 20                              # a letter still there
+drawn = page.copy()
+page[56:66, 98:114] = (200, 60, 30)                                           # a blot
+page[58:60, 124:138] = page[60:61, 134:142] = 90                              # a thin stroke, longer than a letter is wide
+again = np.zeros((120, 260), bool)
+again[66:, :] = again[55:66, 100:142] = True
+marks = np.zeros((120, 260), bool)
+marks[48:84, 88:200] = True
+
+
+def last_step(place):
+    out_ = page.copy()
+    ip.edge_letters(out_, marks.astype(np.int32), [{"id": 1}], {1}, everywhere, was, ~everywhere, cream, place)
+    return out_, (np.abs(out_.astype(int) - cream).sum(axis=2) > 90), (out_ != drawn).any(axis=2)
+
+
+out, ink, lost = last_step(again)
+check(not lost[73:, :150].any() and not lost[66:, 150:].any(),
+      f"... an outline the eraser model drew again stays, with its knob, and so do a burst's rays ({int(lost[73:, :150].sum())} and {int(lost[66:, 150:].sum())} px of them painted)")
+check(not ink[48:73, 88:150].any() and not ink[48:64, 150:200].any(),
+      f"... a blot and a stray stroke of its own on the clean paper go, and a letter that is still there ({int(ink[48:73, 88:118].sum())}, {int(ink[48:73, 118:150].sum())} "
+      f"and {int(ink[48:64, 150:200].sum())} px left)")
+out, ink, lost = last_step(np.zeros((120, 260), bool))
+check(lost[74:80, 98:106].any() and lost[66:78, 160:190].any(), "... which the ink alone does not tell: without the model's place the knob and the rays would go")
+out, ink, lost = last_step(again & (np.arange(260) > 90) & (np.arange(260) < 115))
+check(not lost[73:, :150].any(), f"... the knob stays also where the model drew only a piece of the outline again ({int(lost[73:, :150].sum())} px of it painted)")
+page[68:70, 112:142] = 20                                                     # a long thin line of its own
+out, ink, lost = last_step(again)
+check(ink[68:70, 112:142].all(), f"... and so does a long thin line it drew, no letter's stroke ({int((~ink[68:70, 112:142]).sum())} of 60 px gone)")
+
+# ---- 3g. letters whose tops stand on their balloon's outline go whole, wherever the balloon map ends; the outline stays as it was
+def on_the_line(line, h, s, gap, colour="black", clear=0):
+    """A balloon (its map `gap` px short of its outline) with four letters `h` high, `s` px strokes, hanging on its upper line (or `clear`
+    px under it). -> (picture, layout, text mask, balloon map, the letters below the line)"""
+    p = pagekit.Page(1000, 1400, "ko")
+    p.dr.rectangle([300, 300, 700, 420], fill="white", outline="black", width=line)
+    y0 = 300 + line
+    p.blab[y0 + gap:421 - line - gap, 300 + line + gap:701 - line - gap] = 1
+    p.bubbles.append({"bbox": [300, 300, 700, 420], "score": 0.9, "paper": True})
+    for x in range(480, 480 + 20 * s, 5 * s):
+        p.dr.rectangle([x, y0 + clear, x + s - 1, y0 + h - 1], fill=colour)
+        p.dr.rectangle([x, y0 + h // 2, x + 3 * s - 1, y0 + h // 2 + s - 1], fill=colour)
+    box = [477, 299, 481 + 20 * s, y0 + h + 3]
+    p.tlab[box[1]:box[3], box[0]:box[2]] = 1
+    lay = {"w": 1000, "h": 1400, "blocks": [{"id": 1, "bbox": box, "bubble": 0, "kind": "text", "lines": [box]}], "bubbles": p.bubbles,
+           "units": [{"id": 1, "blocks": [1], "bubble": 0, "kind": "text", "bbox": box}]}
+    return np.array(p.im.convert("RGB")), lay, p.tlab.astype(np.int32), p.blab.astype(np.int32), np.s_[y0 + 1:y0 + h + 2, 470:box[2] + 6]
+
+
+def rows_on(c, k):
+    """in the eraser model's place: each row goes on with what stands left of the hole"""
+    y = c.copy()
+    for r in np.flatnonzero(k.any(axis=1)):
+        for x in np.flatnonzero(k[r]):
+            y[r, x] = y[r, x - 1] if x else c[r, x]
+    return y
+
+
+stay, broken, said, n = [], [], [], 0
+for line, h, s in ((3, 9, 2), (3, 14, 3), (5, 9, 2), (5, 9, 3), (5, 12, 2), (5, 14, 2), (5, 14, 4), (5, 20, 5)):
+    for gap in (0, 1, 2, 4, 6, 8):
+        im_, lay_, tl_, bl_, where = on_the_line(line, h, s, gap)
+        out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+        n += 1
+        left = int((out[where].max(axis=2) < 120).sum())
+        if left:
+            stay.append((line, h, s, gap, left))
+        if (out[300:300 + line, 310:690] > 60).any():
+            broken.append((line, h, s, gap))
+        fault = ip.measure(lay_, tl_, bl_, lay_["units"], np.zeros(tl_.shape, bool), im_, im_)["1"].get("fault")
+        if not fault and s >= 4:   # (asked of the picture as it was: letters that stand there must be named; thin ones that touch the
+            said.append((line, h, s, gap))   # mask's edge count as a line there)
+check(not stay, f"letters on the outline go whole, {n} scenes (left: {stay[:6]})")
+check(not broken, f"... the outline above them stays ({broken[:6]})")
+check(not said, f"... and the report names them while they stand there (not named: {said[:6]})")
+def words_on_the_line(size, line, up, x, pitch, bite):
+    """Two rows of printed words, the first on the balloon's outline; the map leaves out the place `bite` round some of the letters."""
+    im = Image.new("RGB", (500, 300), (200, 170, 90))
+    d = ImageDraw.Draw(im)
+    d.rectangle([60, 60, 440, 240], fill="white", outline="black", width=line)
+    f, was = ImageFont.truetype(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", "ComicNeue-Bold.ttf"), size), np.array(im)
+    y = 60 + line - f.getbbox("B")[1] - up
+    d.text((x, y), "BOARD AGO", font=f, fill="black")
+    d.text((x, y + pitch), "KEBAB RUN", font=f, fill="black")
+    ink = (np.array(im) != was).any(axis=2)
+    ys, xs = np.nonzero(ink)
+    box = [int(xs.min()) - 2, int(ys.min()) - 1, int(xs.max()) + 3, int(ys.max()) + 3]
+    tl, bl = np.zeros(ink.shape, np.int32), np.zeros(ink.shape, np.int32)
+    tl[box[1]:box[3], box[0]:box[2]] = 1
+    bl[60 + line:241 - line, 60 + line:441 - line] = 1
+    bl[60:bite[2], bite[0]:bite[1]] = 0
+    lay = {"w": 500, "h": 300, "blocks": [{"id": 1, "bbox": box, "bubble": 0, "kind": "text", "lines": [box]}],
+           "bubbles": [{"bbox": [60, 60, 440, 240], "score": 0.9, "paper": True}],
+           "units": [{"id": 1, "blocks": [1], "bubble": 0, "kind": "text", "bbox": box}]}
+    ink[:61 + line] = False
+    return np.array(im), lay, tl, bl, ink
+
+
+stay, broken = [], []
+for a in ((19, 3, 0, 155, 16, (216, 230, 101)), (16, 4, 1, 167, 14, (196, 214, 90)), (20, 4, 2, 113, 17, (112, 125, 90)),
+          (22, 2, 3, 91, 20, (116, 131, 104)), (21, 3, 2, 127, 20, (148, 164, 90)), (21, 3, 0, 93, 20, (141, 154, 77))):
+    im_, lay_, tl_, bl_, ink = words_on_the_line(*a)
+    out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+    stay += [int((out[ink].max(axis=1) < 120).sum())]
+    broken += [int((out[60:60 + a[1], 70:430] > 60).any(axis=2).sum())]
+check(not any(stay), f"words whose first row stands on the outline go also where the map leaves out some of their letters ({stay} px left)")
+check(not any(broken), f"... and the outline above them stays ({broken} px lost)")
+stay, broken, said = [], [], []
+for line, h, s in ((3, 12, 3), (3, 9, 2), (5, 9, 2), (5, 12, 3), (5, 14, 2), (5, 20, 5)):
+    for gap in (2, 4, 6, 8):
+        for clear in (1, 2):
+            im_, lay_, tl_, bl_, where = on_the_line(line, h, s, gap, clear=clear)
+            out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+            left = int((out[where].max(axis=2) < 120).sum())
+            if left:
+                stay.append((line, h, s, gap, clear, left))
+            if (out[300:300 + line, 310:690] > 60).any():
+                broken.append((line, h, s, gap, clear))
+            if not ip.measure(lay_, tl_, bl_, lay_["units"], np.zeros(tl_.shape, bool), im_, im_)["1"].get("fault"):
+                said.append((line, h, s, gap, clear))
+check(not stay and not broken, f"letters 1 or 2 px clear of the outline go whole, too, and it stays (left: {stay[:6]}; broken: {broken[:6]})")
+check(not said, f"... and the report names them while they stand there (not named: {said[:6]})")
+im_, lay_, tl_, bl_, where = on_the_line(5, 14, 2, 8, clear=2)
+asked, place, last = [], [], (ip.edge_letters, ip.line_stubs)
+ip.edge_letters, ip.line_stubs = lambda *a: (place.append(a[8]), last[0](*a))[1], lambda *a: (place.append(a[5]), last[1](*a))[1]
+out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], lambda c, k: (asked.append(int(k.sum())), rows_on(c, k))[1])
+ip.edge_letters, ip.line_stubs = last
+check(len(place) == 2 and (place[0] == place[1]).all() and 0 < place[0].sum() <= sum(asked) and not (place[0] & (bl_ > 0)).any(),
+      f"... the last steps know the place the model painted off the balloon's map ({[int(x.sum()) for x in place]} px of {asked})")
+im_, lay_, tl_, bl_, where = on_the_line(5, 14, 3, 0, (30, 60, 160))
+out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+check((np.abs(out[where].astype(int) - 255).sum(axis=2) < 90).all() and (out[300:305, 310:690] < 60).all(), "letters in a colour of their own on a black outline go, too")
+
+
+def outline_only(draw, box, h=14):
+    """What line_letters takes on a balloon whose own outline `draw` makes, under a text mask over the whole `box` with four free letters
+    `h` px high. `draw` -> a point in each of the balloon's parts (joined balloons have one map)."""
+    import cv2
+    p = pagekit.Page(1000, 1400, "ko")
+    seeds = draw(p.dr) or [(600, 380)]
+    w = h // 5
+    for x in range(490, 490 + 4 * (h + 4), h + 4):
+        p.dr.rectangle([x, 370, x + w, 370 + h - 1], fill="black")
+        p.dr.rectangle([x, 370 + h // 2, x + h * 2 // 3, 370 + h // 2 + w], fill="black")
+    im_ = np.array(p.im.convert("RGB"))
+    inside = im_.copy()
+    for at in seeds:                                                             # its map = its paper ...
+        cv2.floodFill(inside, np.zeros((1402, 1002), np.uint8), at, (255, 0, 255))
+    inb = (inside == (255, 0, 255)).all(axis=2).astype(np.uint8)
+    if len(seeds) > 1:
+        inb = cv2.morphologyEx(inb, cv2.MORPH_CLOSE, np.ones((5, 5), np.uint8))  # ... with the line between its parts ...
+    around = cv2.connectedComponents(1 - inb)[1]
+    inb = around != around[0, 0]                                                 # ... and the letters that stand in it
+    if draw is frame:
+        inb[293:297, 640:660] = True                                             # (a map that reaches over the frame in one place)
+    tm = np.zeros(inb.shape, bool)
+    tm[box[1]:box[3], box[0]:box[2]] = True
+    got = ip.line_letters(im_, tm, inb, tm)
+    return 0 if got is None else int(got.sum())
+
+
+def cusp(d):   # two bows meeting in a point that looks into the balloon
+    d.polygon([(300, 300), (470, 300), (494, 318), (518, 300), (700, 300), (700, 420), (300, 420)], fill="white", outline="black", width=3)
+
+
+def rays(d):   # a shout's outline of short strokes
+    d.rectangle([300, 300, 700, 420], fill="white", outline="black", width=3)
+    for x in range(310, 695, 9):
+        d.line([(x, 302), (x + 3, 313 + x % 4)], fill="black", width=2)
+
+
+def knobs(d):   # a caption's frame with small knobs on it
+    d.rectangle([300, 300, 700, 420], fill="white", outline="black", width=4)
+    for x in range(330, 700, 40):
+        d.ellipse([x - 5, 297, x + 5, 308], fill="black")
+
+
+def overshoot(d):   # a corner that looks into the balloon, one of its strokes drawn on past it
+    d.polygon([(300, 300), (496, 300), (520, 318), (544, 300), (700, 300), (700, 420), (300, 420)], fill="white", outline="black", width=3)
+    d.line([(520, 318), (536, 322)], fill="black", width=3)
+
+
+def tufts(d):   # an outline of tufts, only two of them under the mask
+    d.rectangle([300, 300, 700, 420], fill="white", outline="black", width=3)
+    for x in range(380, 660, 14):
+        d.polygon([(x, 301), (x + 6, 301), (x + 5, 320)], fill="black")
+
+
+def low_knobs(d):   # knobs far lower than the letters are high
+    d.rectangle([300, 300, 700, 420], fill="white", outline="black", width=3)
+    for x in range(330, 700, 48):
+        d.ellipse([x - 5, 299, x + 5, 309], fill="black")
+
+
+def joined(d):   # two balloons that share one map: the line between them
+    d.rectangle([300, 300, 700, 420], fill="white", outline="black", width=3)
+    d.line([(470, 300), (466, 330), (440, 352), (400, 362), (300, 366)], fill="black", width=3, joint="curve")
+    return [(600, 380), (330, 330)]
+
+
+def lettered(d):   # ... with a word on it
+    joined(d)
+    for x in (468, 488, 508):
+        d.rectangle([x, 306, x + 5, 331], fill="black")
+        d.rectangle([x, 316, x + 21, 321], fill="black")
+    return [(600, 380), (330, 330)]
+
+
+def frame(d):   # a caption's frame on art, all of it under a mask that is one box
+    d.rectangle([640, 410, 760, 470], fill="black")
+    d.rectangle([300, 300, 700, 420], fill="white", outline="black", width=3)
+
+
+top, all_ = [470, 296, 570, 390], [297, 296, 690, 410]
+for name, draw, box, h in (("a point of the outline", cusp, top, 14), ("an outline of short strokes", rays, top, 14), ("a frame's knobs", knobs, top, 14),
+                           ("a stroke of the outline that runs on past its corner", overshoot, [470, 296, 570, 402], 14),
+                           ("an outline of tufts", tufts, [500, 296, 530, 402], 14), ("a frame's low knobs beside large letters", low_knobs, [470, 296, 570, 402], 30),
+                           ("the line between two joined balloons", joined, all_, 26), ("that line with a word on it", lettered, all_, 26),
+                           ("a caption's frame", frame, [290, 290, 711, 431], 26)):
+    px = outline_only(draw, box, h)
+    check(px == 0, f"{name} under the text mask is no letter ({px} px taken)")
+
+def standing(draw, box, h, free=3, ends=0, oval=False):
+    """What line_letters takes of the letters `draw` puts on a balloon's outline -> (their pixels taken, all of them). `free` letters `h` px
+    high stand free under the same mask `box`; the balloon's map ends `ends` px short of its outline."""
+    import cv2
+    p = pagekit.Page(1000, 1400, "ko")
+    if oval:
+        p.dr.ellipse([300, 330, 500, 390], fill="white", outline="black", width=5)
+    else:
+        p.dr.rectangle([300, 300, 700, 420], fill="white", outline="black", width=3)
+    empty = np.array(p.im.convert("RGB")).astype(int)
+    draw(p.dr)
+    ink = np.abs(np.array(p.im.convert("RGB")).astype(int) - empty).sum(axis=2) > 90
+    x0, y0 = (350, 350) if oval else (500, 380)
+    for x in range(x0, x0 + free * (h + 4), h + 4):
+        p.dr.rectangle([x, y0, x + h // 5, y0 + h - 1], fill="black")
+        p.dr.rectangle([x, y0 + h // 2, x + h * 2 // 3, y0 + h // 2 + h // 5], fill="black")
+    im_, inb, tm = np.array(p.im.convert("RGB")), np.zeros(ink.shape, np.uint8), np.zeros(ink.shape, bool)
+    if oval:
+        cv2.ellipse(inb, (400, 360), (95 - ends, 25), 0, 0, 360, 1, -1)
+    else:
+        inb[303 + ends:418 - ends, 303 + ends:698 - ends] = 1
+    tm[box[1]:box[3], box[0]:box[2]] = True
+    got = ip.line_letters(im_, tm, inb > 0, tm)
+    return (0 if got is None else int((got & ink).sum())), int(ink.sum())
+
+
+def initial(d):   # a fat initial with thin arms, a part of it one with the line
+    d.rectangle([500, 303, 519, 347], fill="black")
+    d.rectangle([520, 311, 545, 315], fill="black")
+    d.rectangle([520, 329, 541, 333], fill="black")
+
+
+def feet(d):      # two feet of one letter, one of them shorter
+    d.rectangle([500, 303, 504, 320], fill="black")
+    d.rectangle([510, 303, 514, 310], fill="black")
+
+
+def at_the_end(d):   # a letter in the end of an oval balloon, farther out than its map reaches
+    d.rectangle([303, 358, 331, 361], fill="black")
+    d.rectangle([327, 350, 331, 369], fill="black")
+
+
+def small(d):     # small letters beside a dark picture that touches the line, too
+    for x in (500, 516, 532):
+        d.rectangle([x, 303, x + 1, 313], fill="black")
+        d.rectangle([x, 308, x + 7, 309], fill="black")
+
+
+def beside(d):
+    small(d)
+    d.rectangle([570, 303, 639, 363], fill="black")
+
+
+px, _all = standing(initial, [490, 296, 580, 402], 26)
+check(px == 0, f"no half of a fat letter that is one with the line ({px} px taken)")
+px, of = standing(feet, [490, 296, 580, 412], 26)
+check(px == of, f"a letter's shorter foot goes with the longer one ({px} of {of} px)")
+px, of = standing(at_the_end, [292, 338, 452, 383], 20, 4, 20, oval=True)
+check(px >= 0.95 * of, f"a letter in a closed balloon goes also where the map ends well before the line ({px} of {of} px)")
+(px, _all), (of, _) = standing(beside, [490, 296, 650, 402], 11, 4), standing(small, [490, 296, 560, 402], 11, 4)
+check(px == of > 0, f"small letters go also beside something large under their mask ({px} of {of} px)")
+
+
+def word(d):      # a short letter, a mark with a soft brown edge beside it
+    d.rectangle([500, 303, 501, 313], fill="black")
+    d.rectangle([500, 308, 505, 309], fill="black")
+    d.rectangle([507, 303, 508, 307], fill="black")
+    d.rectangle([509, 303, 509, 307], fill=(190, 150, 60))
+
+
+def one_corner(d):   # ... and a corner of the outline outside the mask
+    word(d)
+    d.polygon([(521, 303), (531, 303), (521, 312)], fill="black")
+
+
+(px, _all), (alone, of) = standing(one_corner, [490, 296, 516, 402], 11, 1), standing(word, [490, 296, 516, 402], 11, 1)
+check(px == alone == of, f"a small soft mark goes with the letter beside it on the line, also near one corner of the outline ({px}, {alone} of {of} px)")
+
+
+
+def along(h=26, line=5):
+    """A closed balloon with a letter in its left end: a stroke runs along the outline, 2 px off it, joined to it by two short ones."""
+    p = pagekit.Page(1000, 1400, "ko")
+    p.dr.rounded_rectangle([300, 300, 700, 400], 30, fill="white", outline="black", width=line)
+    x, y = 300 + line, 338
+    for box in ((x, y, x + 17, y + 2), (x + 2, y, x + 4, y + 13), (x + 15, y, x + 17, y + 13), (x + 9, y + 11, x + 11, y + h - 1), (x, y + h - 3, x + 22, y + h - 1)):
+        p.dr.rectangle(box, fill="black")
+    p.dr.rectangle([350, y, 352, y + h - 1], fill="black")
+    p.dr.rectangle([350, y + 10, 364, y + 12], fill="black")
+    p.blab[300 + line:401 - line, 309:690] = 1
+    p.blab[y - 4:y + h + 4, 309:319] = 0
+    p.bubbles.append({"bbox": [300, 300, 700, 400], "score": 0.9, "paper": True})
+    box = [298, y - 4, 370, y + h + 4]
+    p.tlab[box[1]:box[3], box[0]:box[2]] = 1
+    lay = {"w": 1000, "h": 1400, "blocks": [{"id": 1, "bbox": box, "bubble": 0, "kind": "text", "lines": [box]}], "bubbles": p.bubbles,
+           "units": [{"id": 1, "blocks": [1], "bubble": 0, "kind": "text", "bbox": box}]}
+    return np.array(p.im.convert("RGB")), lay, p.tlab.astype(np.int32), p.blab.astype(np.int32), np.s_[y - 4:y + h + 4, x:x + 60], np.s_[y - 4:y + h + 4, 300:x]
+
+
+im_, lay_, tl_, bl_, where, line_ = along()
+out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+left = int((out[where].max(axis=2) < 120).sum())
+check(left == 0 and (out[line_].max(axis=2) < 120).all(), f"a letter with a stroke along the line leaves no stubs on it ({left} px left), and the line is whole")
+
+# a drawn box that was taken for a balloon has a rule of its own for its line (box_lines): the rules for an outline are not asked there
+for taken in (False, True):
+    im_, lay_, tl_, bl_, where, line_ = along()
+    lay_["bubbles"][0]["taken"] = taken
+    asked, real = [], {n: getattr(ip, n) for n in ("line_letters", "halved_letters", "line_stubs", "edge_letters")}
+    for n, f in real.items():
+        setattr(ip, n, lambda *a, _n=n, _f=f: (asked.append(_n if _n != "edge_letters" or a[8] is not None else "edge_letters, as before"), _f(*a))[1])
+    try:
+        ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+    finally:
+        for n, f in real.items():
+            setattr(ip, n, f)
+    want = ["edge_letters, as before"] if taken else ["edge_letters", "halved_letters", "line_letters", "line_stubs"]
+    check(sorted(asked) == want, f"the rules for letters on an outline are asked for {'no drawn box' if taken else 'a balloon'} ({sorted(asked)})")
+# what line_stubs finds is painted wherever its letters lay, also past the edge of the balloon's map
+im_, lay_, tl_, bl_, where = on_the_line(5, 14, 3, 0, (30, 60, 160))
+named, real = [], ip.line_stubs
+_t, off_, rims_, _s, _p = ip.outline_cuts(im_, lay_, tl_, bl_, [1], np.zeros(bl_.shape, bool))
+ip.line_stubs = lambda *a: (named.append(off_ & ~rims_ & (bl_ == 0) & a[2]), named[0])[1]
+try:
+    out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+finally:
+    ip.line_stubs = real
+check(len(named) == 1 and named[0].sum() > 20 and (out[named[0]].min(axis=1) > 235).all(),
+      f"a stub on the line goes also past the edge of the balloon's map ({int((out[named[0]].min(axis=1) <= 235).sum())} of {int(named[0].sum())} px left)")
+
+
+def ends(drawn=True, again=None, top=305):
+    """A balloon's outline under a text mask with the end of an erased letter's stroke on it, and (`drawn`) a point of the line itself that
+    no letter went on from; `again`: the place the eraser model painted; `top`: the map's upper edge -> (their pixels taken by line_stubs, of the letter's end, of the point)."""
+    p = pagekit.Page(1000, 1400, "ko")
+    p.dr.rounded_rectangle([300, 300, 700, 400], 30, fill="white", outline="black", width=5)
+    if drawn:
+        p.dr.rectangle([440, 305, 443, 309], fill="black")
+    p.dr.rectangle([400, 305, 403, 340], fill="black")
+    p.dr.rectangle([404, 320, 416, 323], fill="black")
+    im_ = np.array(p.im.convert("RGB"))
+    out_ = im_.copy()
+    out_[309:345, 396:420] = 255   # (the letter was painted over from 4 px below the line on)
+    tm, inb = np.zeros(im_.shape[:2], bool), np.zeros(im_.shape[:2], bool)
+    tm[298:346, 392:452] = True
+    inb[top:396, 330:670] = True
+    red = np.zeros(tm.shape, bool)
+    if again:
+        red[again] = True
+    got = ip.line_stubs(out_, im_, tm, inb, np.array([255, 255, 255]), red)
+    got = np.zeros(tm.shape, bool) if got is None else got
+    return int(got[305:309, 400:404].sum()), int(got[305:310, 440:444].sum())
+
+
+(stub_, point), (alone, _) = ends(), ends(False)
+check(stub_ == alone >= 12 and point == 0, f"the end of an erased letter goes from the line, a point of the line itself beside it stays ({stub_}, {alone} of 16 px; {point} of 20 px taken)")
+part, whole = ends(again=np.s_[300:307, :])[0], ends(again=np.s_[300:312, :])[0]
+check(part == stub_ and whole == 0, f"... an end the eraser model drew itself is the drawing (a frame's corner, a ray) and stays; one half in its place goes ({whole} and {part} px taken)")
+
+
+inside, off = ends()[0], ends(top=330)[0]
+check(inside >= 12 and off == 0, f"... nor does an end off the balloon's map go, where the picture lies under the mask ({inside} and {off} px taken)")
+
+
+def pieces(broken):
+    """What halved_letters takes of a balloon's upper outline (`broken`: into pieces, as in an old print; its map reaches over it), under a
+    text mask with a letter 2 px clear of it that a cut at the outline halves -> (px of the outline, px of the letter, all of the letter's)."""
+    p = pagekit.Page(1000, 1400, "ko")
+    p.dr.rectangle([300, 300, 700, 420], fill="white", outline="black", width=4)
+    if broken:
+        for x in range(330, 680, 40):
+            p.dr.rectangle([x, 300, x + 2, 303], fill="white")
+    p.dr.rectangle([480, 306, 483, 325], fill="black")
+    p.dr.rectangle([480, 314, 492, 317], fill="black")
+    for x in (510, 540):
+        p.dr.rectangle([x, 330, x + 3, 349], fill="black")
+        p.dr.rectangle([x, 338, x + 12, 341], fill="black")
+    im_ = np.array(p.im.convert("RGB"))
+    tm, inb, cut = (np.zeros(im_.shape[:2], bool) for _ in range(3))
+    tm[290:352, 380:570], inb[301:417, 304:697], cut[290:310, 370:580] = True, True, True
+    got = ip.halved_letters(im_, tm, inb, cut)
+    got = np.zeros(tm.shape, bool) if got is None else got
+    ink = im_.max(axis=2) < 120
+    return int((got & ink)[300:304].sum()), int((got & ink)[306:].sum()), int(ink[306:326, 480:493].sum())
+
+
+for broken in (False, True):
+    line, px, of = pieces(broken)
+    check(line == 0 and px == of, f"... of {'a broken' if broken else 'an'} outline nothing goes with them ({line} px of it; {px} of {of} px of the letter)")
+
+
+def knobbed(free):
+    """A caption's frame with small knobs on its inside, letters `free` px under them."""
+    p = pagekit.Page(1000, 1400, "ko")
+    p.dr.rectangle([300, 300, 700, 400], fill="white", outline="black", width=4)
+    for x in range(340, 680, 40):
+        p.dr.rectangle([x - 3, 304, x + 3, 307], fill="black")
+    drawn = np.array(p.im.convert("RGB")).max(axis=2) < 120
+    y = 308 + free
+    for x in range(330, 660, 20):
+        p.dr.rectangle([x, y, x + 2, y + 13], fill="black")
+        p.dr.rectangle([x, y + 6, x + 11, y + 8], fill="black")
+    p.blab[309:396, 305:696] = 1
+    p.bubbles.append({"bbox": [300, 300, 700, 400], "score": 0.9, "paper": True})
+    box = [326, 300, 676, y + 17]
+    p.tlab[box[1]:box[3], box[0]:box[2]] = 1
+    lay = {"w": 1000, "h": 1400, "blocks": [{"id": 1, "bbox": box, "bubble": 0, "kind": "text", "lines": [box]}], "bubbles": p.bubbles,
+           "units": [{"id": 1, "blocks": [1], "bubble": 0, "kind": "text", "bbox": box}]}
+    return np.array(p.im.convert("RGB")), lay, p.tlab.astype(np.int32), p.blab.astype(np.int32), drawn, np.s_[y:y + 15, 326:676]
+
+
+for free in (2, 3, 5):
+    im_, lay_, tl_, bl_, drawn, where = knobbed(free)
+    out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows_on)
+    lost, left = int((drawn & (out.max(axis=2) >= 120)).sum()), int((out[where].max(axis=2) < 120).sum())
+    check(lost == 0 and left == 0, f"letters {free} px under a frame's knobs go, the frame and its knobs stay ({lost} px of them lost, {left} px of the letters left)")
+
+
+def dark_model(c, k):
+    """in the eraser model's place: whatever it is asked for turns dark"""
+    y = c.copy()
+    y[k > 0] = 20
+    return y
+
+
+worst = []
+for line, h, s_, gap in ((3, 9, 2, 8), (5, 14, 3, 8), (5, 20, 5, 4)):
+    im_, lay_, tl_, bl_, where = on_the_line(line, h, s_, gap)
+    grain = np.random.default_rng(5).integers(0, 34, im_.shape)   # (a grainy print)
+    im_ = np.clip(im_.astype(int) - np.where(bl_[..., None] > 0, grain, 0), 0, 255).astype(np.uint8)
+    out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], dark_model)
+    worst.append(int((out[where][2:].max(axis=2) < 120).sum()))
+check(max(worst) == 0, f"letters on the line get the balloon's paper, the eraser model is not asked for them (dark px it left there: {worst})")
 
 # ---- 4. a burst on dark art that the balloon map missed: letters go, outline and white inside stay, no LaMa there
 p = pagekit.Page(520, 360, "en")
@@ -1624,6 +2108,63 @@ for name, ground, edge in (("in a dark outline", (240, 205, 130), 9), ("on dark 
     check(lt is not None and lt[let].mean() > 0.97 and not (lt & ~dilate(let, 16)).any(),
           f"white letters {name}: light_letters gives them with their outline")
     check(not (np.abs(clean - src).sum(axis=2) > 30)[~dilate(p.tlab > 0, 8)].any(), f"white letters {name}: the art beyond stays")
+# ---- the outline of light letters comes to a point at their sharp ends, farther out than it is thick: the points go with it; what is
+# drawn there and only meets the letters stays: a line that runs on from a point, a lace, a tuft at a letter's straight side
+def pointed(extra=None):
+    """Three light wedges, their outline drawn to its points. -> (light_letters' answer, the points, what `extra` drew)"""
+    p = pagekit.Page(560, 320, "en")
+    p.dr.rectangle([0, 0, 560, 320], fill=(240, 205, 130))
+    at = [(130 + 90 * k, 90) for k in range(3)]
+    for x, y in at:      # the outline: the wedge 5 px wider on every side, its sides carried on until they meet
+        k = 5 / np.sin(np.arctan2(22, 84))
+        p.dr.polygon([(x - 22 - 5 * 1.3, y - 5), (x + 22 + 5 * 1.3, y - 5), (x, y + 84 + k)], fill=(20, 18, 16))
+    before = np.array(p.im).astype(int)
+    if extra:
+        extra(p.dr, [(x, y + 84 + int(k)) for x, y in at])
+    drawn = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    for x, y in at:
+        p.dr.polygon([(x - 22, y), (x + 22, y), (x, y + 84)], fill="white")
+    im_ = np.array(p.im)
+    light = im_.min(axis=2) > 230
+    tm = np.zeros(light.shape, bool)
+    tm[78:206, 92:348] = True
+    dark_ = (im_.mean(axis=2) < 100)
+    tips = dark_ & ~drawn & ~dilate(light, 7) & tm
+    return ip.light_letters(im_, tm, dark_ & tm), tips, drawn & dark_ & ~dilate(light, 9)
+
+
+def runs_on(d, tips):       # a drawn line that goes on from each point, out of the letters
+    for x, y in tips:
+        d.line([(x, y - 4), (x + 8, y + 60)], fill=(20, 18, 16), width=3)
+
+
+def lace(d, tips):          # a thin line from point to point
+    d.line([(tips[0][0], tips[0][1] - 2), (tips[1][0], tips[1][1] - 2), (tips[2][0], tips[2][1] - 2)], fill=(20, 18, 16), width=3)
+
+
+def tuft(d, tips):          # short strokes at the letters' straight upper side
+    for x, y in tips:
+        d.polygon([(x - 5, 86), (x + 5, 86), (x + 2, 70)], fill=(20, 18, 16))
+
+
+def aside(d, tips):         # a stroke that goes off sideways from each point
+    for x, y in tips:
+        d.line([(x, y - 5), (x + 20, y - 14)], fill=(20, 18, 16), width=4)
+
+
+def dots(d, tips):          # a dot a little beyond each point
+    for x, y in tips:
+        d.ellipse([x - 3, y + 5, x + 3, y + 11], fill=(20, 18, 16))
+
+
+got, tips, _ = pointed()
+check(tips.sum() > 60 and got is not None and not (tips & ~got).any(), f"the points of an outline go with the letters ({0 if got is None else int((tips & ~got).sum())} of {int(tips.sum())} px left)")
+for name, extra in (("a line that runs on from a point", runs_on), ("a lace from point to point", lace), ("tufts at a letter's straight side", tuft),
+                    ("a stroke that goes off sideways from a point", aside), ("a dot beyond a point", dots)):
+    got, tips, art = pointed(extra)
+    n = 0 if got is None else int((got & art).sum())
+    check(art.sum() > 60 and got is not None and n <= 0.1 * art.sum(), f"{name} stays ({n} of {int(art.sum())} px taken)")
+
 # dark letters with light specks in them stay sfx_strokes' own
 p = pagekit.Page(560, 300, "en")
 p.dr.rectangle([0, 0, 560, 300], fill=(240, 205, 130))
@@ -1801,5 +2342,45 @@ for tilt, step, shade, art in ((0, 0, 0, 0), (6, 0, 0, 0), (0, 14, 0, 0), (4, 12
     at = [np.median(clean[90:230, x - 4:x + 4].reshape(-1, 3), axis=0).sum() for x in (110, 150, 200, 250, 290)]
     want = [sum(PAPER) - 3 * int((x - 100) / 200 * shade) for x in (110, 150, 200, 250, 290)]
     check(max(abs(a - b) for a, b in zip(at, want)) <= 24, f"... and its paper keeps its own tone from side to side ({[int(a - b) for a, b in zip(at, want)]})")
+
+
+def tailed_box(tail, slant, along=False):
+    """A narrow drawn box in a drawing, its line running on into a tail of `tail` px that goes `slant` px to the left; two of its letters are one dark shape with each other, its top and its left
+    side. `along`: the text's mask runs down the tail too (its lines read as strokes). -> (page, unit, letters, the line off them, the line
+    beside them)"""
+    p = pagekit.Page(420, 420, "en")
+    p.dr.rectangle([0, 0, 420, 420], fill=(214, 140, 92))
+    shape = [(150, 40), (240, 40), (243, 240), (196, 240), (182 - slant, 246 + tail), (170 - slant, 244 + tail), (178, 240), (156, 240)]
+    p.dr.polygon(shape, fill=PAPER)
+    clean = np.array(p.im)
+    p.dr.line(shape + shape[:1], fill=INK, width=3)
+    line = np.abs(np.array(p.im).astype(int) - clean).sum(axis=2) > 90
+    before = np.array(p.im).astype(int)
+    for a, b in (((172, 41), (172, 84)), ((160, 58), (190, 54)), ((160, 70), (192, 66)), ((172, 84), (176, 96)), ((152, 96), (194, 94)), ((194, 94), (176, 112))):
+        p.dr.line([a, b], fill=INK, width=4)
+    for x, y, ch in ((174, 136, "S"), (174, 170, "T"), (174, 204, "Y"), (218, 66, "N"), (218, 100, "K"), (218, 134, "M"), (218, 168, "T"), (218, 202, "E")):
+        draw_text(p, (x, y), ch, size=26, fill=INK, anchor="mm")
+    let = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    ImageDraw.Draw(body := Image.new("L", (420, 420))).polygon([(150, 40), (240, 40), (243, 240), (156, 240)], fill=255)
+    body = (np.array(body) > 0) & ~dilate(line, 1)
+    mask = np.zeros((420, 420), bool)
+    mask[34:252, 138:206] = True
+    mask |= let
+    if along:
+        mask[244:] |= dilate(line, 2)[244:]
+    bi = add_map(p, body)
+    p.bubbles[bi]["taken"] = True
+    u = add_block(p, bbox_of(mask), mask, bi)
+    return p, u, let & ~dilate(line, 1), line & ~dilate(let, 3), line & dilate(let, 3)
+
+
+for tail, slant, along in ((12, 4, 0), (60, 20, 0), (130, 43, 0), (40, 90, 0), (110, 100, 0), (60, 20, 1), (130, 43, 1), (40, 90, 1)):
+    p, u, let, line, beside = tailed_box(tail, slant, along)
+    job, src, clean = run(p, f"erase_tailed_{tail}_{slant}_{along}", {u: {"tr": "x"}})
+    n = int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 200)[let].sum())
+    check(let.sum() > 1000 and n == 0, f"a narrow drawn box with a tail of {tail} px, {slant} to the left{', the mask down the tail' * along}: the letters on its line go ({n} of {int(let.sum())} px left)")
+    n, m = (int((np.abs(clean - src).sum(axis=2) > 90)[x].sum()) for x in (line, beside))
+    check(line.sum() > 1000 and n <= 0.01 * line.sum(), f"... its line and the tail's stay ({n} of {int(line.sum())} px painted)")
+    check(beside.sum() >= 30 and m <= 0.25 * beside.sum(), f"... also where the letters hung on it ({m} of {int(beside.sum())} px painted)")
 
 check.done()

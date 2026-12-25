@@ -106,7 +106,7 @@ async def main():
             # that reads the answer: the page route, the project detail (its summary per page) and the script export.
             # A real project file can hold `1e400` (read back as inf) by a hand edit, a script or a crash mid-write.
             with open(os.path.join(cdir, "out", "001_left.json"), "w", encoding="utf-8") as f:
-                f.write('{"rev": 1e400, "left": [{"box": [10, 20, 110, 60], "text": "가자!!", "score": 0.9}]}')
+                f.write('{"rev": 1e400, "v": 3, "left": [{"box": [10, 20, 110, 60], "text": "가자!!", "score": 0.9}]}')
             st, b = await left("001")
             check(st == 200 and b.get("rev") == 0 and [e["text"] for e in b.get("left") or []] == ["가자!!"],
                   f"an infinite rev on disk answers 200 as rev 0, its whole entries served, not a 500 ({st} {b})")
@@ -124,7 +124,7 @@ async def main():
             # a 400-digit INTEGER in the box / score: json reads it as an int and float(huge) raises
             _big = "1" + "0" * 400
             with open(os.path.join(cdir, "out", "001_left.json"), "w", encoding="utf-8") as f:
-                f.write('{"rev": 1, "left": [{"box": [' + _big + ', 0, 5, 5], "text": "a", "score": 1},'
+                f.write('{"rev": 1, "v": 3, "left": [{"box": [' + _big + ', 0, 5, 5], "text": "a", "score": 1},'
                         ' {"box": [1, 2, 3, 4], "text": "b", "score": ' + _big + '}]}')
             st, b = await left("001")
             check(st == 200 and [e["text"] for e in b["left"]] == ["b"],

@@ -232,7 +232,7 @@ class FakeMarks:
     def units(self, project_id, page):
         return real_marks.units(project_id, page)
 
-    def agent_changed(self, project_id, page, line_ids, before=None, step=None):
+    def agent_changed(self, project_id, page, line_ids, before=None, step=None, keeps=None):
         calls.append((project_id, page, list(line_ids), sorted((before or {}).keys())))
         return list(line_ids)
 

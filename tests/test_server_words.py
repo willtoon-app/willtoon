@@ -37,7 +37,7 @@ FILES = {"script.py", "psdout.py", "pdfout.py", "projfile.py", "config.py", "hea
          "line_looks.py", "worker/letter_spec.py", "worker/svg_safe.py"}
 # ... and refusals the page words by their code (history, drawings, marks, page actions) or that never leave the server
 KINDS = {"HistoryError", "PageRefused", "MarkError", "LangAsked", "DrawError", "LetterRefused", "BadZipFile", "PictureFault",
-         "TypeError", "OSError", "ApiError"}
+         "TypeError", "OSError", "ApiError", "TooMuch"}
 # ... and the check of a request's field, named first ("rtl: true or false"): the page sends only what it takes
 FIELD = re.compile(r"^(?:line \x01|[a-z][\w.]*): |^send |^give pages |^unknown |^bad \w+ id$|^spec\.|^lettering\.")
 PERSON = re.compile(r"^(?:line \x01: the |names: |name: |units: a list of 1 to|pages: a list of at most)")   # ... but these a person can meet

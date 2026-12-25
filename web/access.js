@@ -58,9 +58,9 @@ function accessAgain() {
 // unsaved edits on the page: asked once (the page's own words) before a reload that drops them; yes = no second question
 // from the browser
 function mgLeaveOk() {
-  if (typeof MG === "undefined" || !MG.dirty?.size) return true;
+  if (typeof MG === "undefined" || !MG.job || !kpAll()) return true;
   if (!confirm(kpLeaveWords())) return false;
-  MG.dirty.clear();
+  MG.dirty.clear(); kpDrop(MG.job.id);
   return true;
 }
 function accessForget() {

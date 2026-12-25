@@ -867,8 +867,10 @@ async function msLoadLeft(p = mgCur()) {
   if (msCloud()) {
     // the hosted service: the GPU job's answer is in the sealed detail (`left_list`, at most 30 pieces a page; a piece
     // whose text was too long carries none, and its card then reads the box), so there is no request and nothing new
-    // for the Worker to see. No list (a GPU job without it, the feature off): no spot, as no route.
-    const list = msOn() && Array.isArray(p.left_list) ? p.left_list : null;
+    // for the Worker to see. No list (a GPU job without it, the feature off): no spot, as no route. A Japanese page's list
+    // without `left_v` 3 is of the days when the check named our own letters (transapp/leftover.py misread): none of it.
+    const old = MG.job.options?.src === "ja" && !(Number(p.left_v) >= 3);
+    const list = msOn() && !old && Array.isArray(p.left_list) ? p.left_list : null;
     MS.left.set(p.name, { rev, left: list || [] });
     if (list) MS.noRoute.delete(p.name); else MS.noRoute.add(p.name);
     MS.failed.delete(p.name);

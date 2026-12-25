@@ -5,8 +5,10 @@ Sizes are project-wide (the source lettering's normal dialogue size, x the proje
 words are never broken; to fit, a line gets a little smaller, then more of the balloon, then a little past its edge with an
 outline, and only then smaller than the floor. The direction per line comes from `pick_direction`; horizontal lettering is
 letter_h, vertical lettering letter_v (when that module is present)."""
+import hashlib
 import importlib
 import importlib.util
+import json
 import os
 import re
 
@@ -14,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .. import langs
-from . import agent_letters, fonts, letter_h
+from . import agent_letters, caption, fonts, letter_h
 from .common import (PUNCT, PictureFault, dilate, emit, job_options, keep_of, load_rgb, pages_of, read_json, save_picture,
                      src_path, trans_text, write_json)
 
@@ -957,6 +959,33 @@ def user_px(t):
     return v if 9 <= v <= 400 else None
 
 
+def user_scale(t):
+    """A line's own letter size (`scale` of its trans entry or of its report): 0.6 to 2, 1 without one."""
+    return min(2.0, max(0.6, float(t.get("scale") or 1.0)))
+
+
+def kept_sizes():
+    """The pages whose unchanged lines keep their letter size (TRANSAPP_KEEP_SIZES, JSON {page: the ids of the lines the edit
+    changed, or null}: jobs._worker names the pages lettered again after an edit). A project's first lettering names none.
+    Whether a line is unchanged says its mark in the page's last report (line_mark); the ids serve a report of an earlier
+    version, which has no marks. -> {page: a set of ids or None}"""
+    try:
+        v = json.loads(os.environ.get("TRANSAPP_KEEP_SIZES") or "{}")
+    except ValueError:
+        return {}
+    return {p: {str(i) for i in ids} if isinstance(ids, list) else None for p, ids in v.items()} if isinstance(v, dict) else {}
+
+
+KEPT_MOST = 1000   # the sizes a page remembers (out/<page>_facts.json `kept`), the newest: far more than its history has steps
+PLANNED = ("fit", "loose", "stack", "small", "over", "below", "per-piece")   # the modes of a line this file set in its own room
+
+
+def line_mark(*of):
+    """What a line's size was planned from, as a short mark: its words, font, direction and place, and the project's size (not the
+    line's own `scale`). The same mark at the next lettering = nobody changed the line, but for its scale."""
+    return hashlib.sha256(json.dumps([1, *of], ensure_ascii=False, default=float).encode("utf-8", "replace")).hexdigest()[:12]
+
+
 def grown(box, share, W, H):
     """`box` grown about its centre by `share` of its width and height, inside the page."""
     x0, y0, x1, y1 = box
@@ -991,7 +1020,7 @@ def letter_module(direction):
 
 def _layout_finder(models):
     """The project's own layout detector as a box finder for the leftover check: `finder(picture) -> [(box, score, cls)]`
-    over the text / sound-effect finds on a finished page (cls "text" or "sfx", which the piece's kind uses:
+    over the text / sound-effect finds on an erased page (cls "text" or "sfx", which the piece's kind uses:
     leftover._kind), or None when the model is not installed here (its weights or its
     package missing: then the page is left never checked rather than read by a guess). Loaded once per worker process and
     kept for the other pages of the run.
@@ -1071,44 +1100,14 @@ def left_about(job, page, lay, tr_units, opts, base):
         return None
 
 
-def left_before(job, page, of):
-    """Before the new picture takes the old one's place: (the lettered page as it was, the pieces of its leftover answer)
-    when that answer was given for exactly this page (`of`, left_about) and that picture, else None. Never raises."""
-    from .. import leftover
-
-    try:
-        pic = os.path.join(job, "out", page + ".png")
-        left = leftover.stored_for(job, page, of, pic)
-        return None if left is None else (np.array(load_rgb(pic)), left)
-    except Exception:
-        return None
-
-
-def left_holds(was, new, clean_np, src_im, lettered, own_looks, tr, src):
-    """The pieces of the answer from before (`was`, left_before) when they hold for the page as lettered now
-    (leftover.holds), else None: the check looks at the page. `lettered` = this lettering's lines with their ink. A line
-    whose text has a letter of the source's own script, or that has its own lettering (🤖 its drawing may hold any text),
-    may read as the source itself: it must not have changed. Never raises."""
-    from .. import leftover
-    from .detect import _own_letters
-
-    if was is None:
-        return None
-    try:
-        unsure = [(ink, at) for u, _h, _p, ink, at in lettered
-                  if u["id"] in own_looks or _own_letters(trans_text(tr.get(u["id"]) or {}), src)]
-        return was[1] if leftover.holds(was[0], new, clean_np, was[1], unsure, orig=src_im) else None
-    except Exception:
-        return None
-
-
 class Unsupported(Exception):
     """The leftover check cannot look at this page (_look)."""
 
 
-def _look(page, lay, tr_units, opts, picture):
-    """The leftover check's look at a lettered page -> (its pieces, did a whole-page reader find them). Raises Unsupported
-    with the reader's name when that reader needs the layout model and it is not installed."""
+def _look(lay, tr_units, opts, erased, source=None):
+    """The leftover check's look at a page as it was before our letters (`erased`; `source` = the source page, to know what
+    was cleared) -> its pieces. Raises Unsupported with the reader's name when that reader needs the layout model and it is
+    not installed."""
     from .. import config as app_config
     from .. import leftover
     from . import ocr
@@ -1124,13 +1123,31 @@ def _look(page, lay, tr_units, opts, picture):
         finder = _layout_finder(models)
         if finder is None:
             raise Unsupported(type(reader).__name__)
-    return leftover.check_page(picture, reader, src, lay, {"units": tr_units}, opts, finder=finder), finder is None
+    if source is None:
+        return leftover.check_page(erased, reader, src, lay, {"units": tr_units}, opts, finder=finder)
+    source, bare = np.asarray(source), np.asarray(erased)
+    if finder is None:
+        return leftover.standing(leftover.check_page(erased, reader, src, lay, {"units": tr_units}, opts), source, bare)
+    # (asked before the finds are joined to one a text: the box of an emptied balloon would take a rest inside it along)
+    look = lambda im: [e["find"] for e in leftover.standing([{"box": f[0], "find": f} for f in finder(im)], source, bare)]   # noqa: E731
+    return leftover.check_page(erased, reader, src, lay, {"units": tr_units}, opts, finder=look)
+
+
+def _left_now(job, page, lay, tr_units, opts, found, erased, picture):
+    """What the reader `found` on the erased page -> (what of it shows on the finished `picture` and the lines whose
+    translation still holds the source's letters, what our letters cover)."""
+    from .. import leftover
+
+    show, under = leftover.uncovered(found, erased, picture)
+    words = leftover.untranslated(lay, {"units": tr_units}, opts, (lay or {}).get("src") or opts.get("src") or "",
+                                  read_json(os.path.join(job, "out", page + "_fit.json"), {}))
+    return sorted(show + [{**e, "words": True} for e in words], key=lambda e: (e["box"][1], e["box"][0])), under
 
 
 def look_later(job, names):
     """`left <project> <page …>`: the leftover check of pages lettered before (leftover.put_off; the app runs it after its
     answer, transapp/left_later.py). One line a page: {"looked": page, "pic": the sum of the picture looked at, "left": its
-    pieces, or null when it could not be looked at, "of": what the answer hangs on, as check_left stores it}. Writes
+    pieces, or null when it could not be looked at, "of", "under": as check_left stores them}. Writes
     nothing: the app stores the answer, if the page's picture is still that one."""
     from .. import leftover
 
@@ -1144,12 +1161,16 @@ def look_later(job, names):
             lay = read_json(os.path.join(job, "layout", page + ".json")) or {}
             tr = {int(k): v for k, v in ((read_json(os.path.join(job, "trans", page + ".json"), {}) or {}).get("units") or {}).items()}
             clean = os.path.join(job, "clean", page + ".png")
-            of = left_about(job, page, lay, tr, opts, clean if os.path.isfile(clean) else src_path(job, page)) if lay else None
-            found, whole = _look(page, lay, tr, opts, picture)
-            if leftover.file_sum(pic) == said["pic"]:   # (the picture read is the one summed)
-                said["left"] = found
-                if of and whole:
-                    said["of"] = {**of, "pic": said["pic"]}
+            clean = clean if os.path.isfile(clean) else src_path(job, page)
+            of = left_about(job, page, lay, tr, opts, clean) if lay else None
+            erased = load_rgb(clean)
+            found = _look(lay, tr, opts, erased, load_rgb(src_path(job, page)))
+            show, under = _left_now(job, page, lay, tr, opts, found, erased, picture)
+            # (the pictures read are the ones summed)
+            if leftover.file_sum(pic) == said["pic"] and (not of or leftover.file_sum(clean) == of["base"]):
+                said["left"] = show
+                if of:
+                    said.update(of={**of, "pic": said["pic"]}, under=under)
         except Unsupported as e:
             said["why"] = f"unsupported: {e}"
         except Exception as e:
@@ -1157,7 +1178,7 @@ def look_later(job, names):
         emit(**said)
 
 
-def check_left(job, page, lay, tr_units, opts, picture, of=None, same=None):
+def check_left(job, page, lay, tr_units, opts, picture, erased, of=None, source=None):
     """Write out/<page>_left.json for the page just lettered (MissedText slice 1, docs/CONTRACT.md §A).
 
     The check is a convenience for the person reading the finished page, never a reason for the lettering to fail: a
@@ -1170,8 +1191,10 @@ def check_left(job, page, lay, tr_units, opts, picture, of=None, same=None):
     cleared (leftover.clear: it was about the picture before this lettering), so the page reads as never checked, not
     clean and not with flags of another picture; its rev still counts for the next answer.
 
-    `of` = what the answer hangs on (left_about), stored with a whole-page reader's answer. `same` = the pieces of the answer from before when they
-    hold for this lettering too (left_holds; [] = nothing left): stored again under the next rev, no model loaded.
+    `erased` = the page before our letters, which is what the reader looks at; `picture` = the lettered page; `source` =
+    the source page (None: nothing is known of what was cleared).
+    `of` = what the answer hangs on (left_about), stored with it. When the page's stored answer was given for the same, what
+    it found serves this lettering too and no model is loaded: only what our letters cover is asked anew.
     TRANSAPP_LEFT_LATER (the app on your own PC, for a request's lettering): a page that must be looked at is only noted
     (leftover.put_off) and the check follows the app's answer (transapp/left_later.py, look_later)."""
     from .. import leftover
@@ -1181,35 +1204,31 @@ def check_left(job, page, lay, tr_units, opts, picture, of=None, same=None):
         src = (lay or {}).get("src") or opts.get("src") or ""
         if leftover.blind(src, opts.get("dst") or ""):
             # the translation is written in the letters the check counts as the source's (en -> es, ru -> uk, ja -> zh):
-            # every lettered line would be "left", so the page is not checked (never checked: no spots, no count)
+            # the page is not checked (never checked: no spots, no count)
             leftover.clear(job, page)
             emit(left="unsupported", page=page, why="same_script")
             return None
         later = os.environ.get("TRANSAPP_LEFT_LATER") == "1"
         pic = leftover.file_sum(os.path.join(job, "out", page + ".png")) if of or later else None
-        of = {**of, "pic": pic} if of and pic else None
-        if same is not None and of:
-            obj = leftover.write(job, page, same, leftover.next_rev(job, page), of)
-            written = True
-            emit(left=len(obj["left"]), page=page, rev=obj["rev"], same=True)
-            return obj
-        if later and pic:
+        about, of = of, {**of, "pic": pic} if of and pic else None
+        found = leftover.found_before(job, page, about) if of else None
+        same = found is not None
+        if later and pic and not same:
             leftover.put_off(job, page, pic)
             written = True
             emit(left="later", page=page)
             return None
-        try:
-            found, whole = _look(page, lay, tr_units, opts, picture)
-        except Unsupported as e:
-            leftover.clear(job, page)   # (no answer is about this picture: never checked)
-            emit(left="unsupported", page=page, reader=str(e))
-            return None
-        rev = leftover.next_rev(job, page)
-        # (only a whole-page reader's answer may be kept: the layout detector's boxes change with letters elsewhere on the
-        # page, so its "nothing left" says nothing about the next lettering: no `of`, the page is looked at every time)
-        obj = leftover.write(job, page, found, rev, of if whole else None)
+        if not same:
+            try:
+                found = _look(lay, tr_units, opts, erased, source)
+            except Unsupported as e:
+                leftover.clear(job, page)   # (no answer is about this picture: never checked)
+                emit(left="unsupported", page=page, reader=str(e))
+                return None
+        show, under = _left_now(job, page, lay, tr_units, opts, found, erased, picture)
+        obj = leftover.write(job, page, show, leftover.next_rev(job, page), of, under)
         written = True
-        emit(left=len(obj["left"]), page=page, rev=obj["rev"])
+        emit(left=len(obj["left"]), page=page, rev=obj["rev"], **({"same": True} if same else {}))
         return obj
     except Exception as e:
         if not written:
@@ -1243,6 +1262,7 @@ def typeset(job, names):
     csz = project_size(opts)
     pages = pages_of(job, names)
     norm = project_norm(job, src)
+    keep_sizes = kept_sizes()
     os.makedirs(os.path.join(job, "out"), exist_ok=True)
     for n, page in enumerate(pages, 1):
         emit(stage="lettering", page=n, of=len(pages), name=page)
@@ -1255,7 +1275,7 @@ def typeset(job, names):
             save_lettered(base, job, page, src_im)
             # A page with no layout was not lettered at all: whatever the source prints is still on it, so the leftover
             # check runs here too (it is the case where a reader found nothing at all and the page went out as drawn).
-            check_left(job, page, {}, {}, opts, base)
+            check_left(job, page, {}, {}, opts, base, base)
             continue
         lsrc = lay.get("src") or src
         W, H = lay["w"], lay["h"]
@@ -1266,25 +1286,33 @@ def typeset(job, names):
         clean_np = np.array(base)   # the erased page, before any new letters
         draw = ImageDraw.Draw(base)
         bmap = {b["id"]: b for b in lay["blocks"]}
-        last = read_json(os.path.join(job, "out", page + "_fit.json"), {}) or {}   # the last lettering's report (`px`)
+        last = read_json(os.path.join(job, "out", page + "_fit.json"))   # the last lettering's report (`px`); None: a first lettering
+        # {a line's mark: the size it keeps at 100 % though the plan has another one; "<mark>*1.5": at that scale, "<mark>*1.5<": the
+        # one at 100 % that was counted from}, the newest last
+        kept = (read_json(os.path.join(job, "out", page + "_facts.json")) or {}).get("kept") if last is not None else None
+        kept = {k: v for k, v in kept.items() if user_px({"px": v})} if isinstance(kept, dict) else {}
+        last = last or {}
         report = {}
         drawn = np.zeros((H, W), bool)   # letters already lettered on this page (+ a margin): no later piece goes there
         page_frames = None               # panels by their drawn border, found when first needed
         lettered = []                    # (unit, horizontal?, against the direction rule?, its ink, ink's corner)
         # 🤖 the lines with their own lettering (trans `look`) are drawn first; this loop leaves them alone
+        look = (read_json(os.path.join(job, "job.json")) or {}).get("caption_look")
+        cpage = agent_letters.page_of(src_im, clean_np, lay, opts, tlab, blab)
         own_looks, look_notes = agent_letters.letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn,
-                                                          lettered, report, tlab, blab, lsrc,
-                                                          (read_json(os.path.join(job, "job.json")) or {}).get("caption_look"))
+                                                          lettered, report, tlab, blab, lsrc, look, cpage)
+        told = caption.plain(cpage, tr, dst, look, own_looks)   # {a caption lettered below: the look's font, its ink and size}
         for u in lay["units"]:
             t = tr.get(u["id"]) or {}
             text = strip_tag(trans_text(t)).strip()
             if not text or keep_of(u, t, opts) or u["id"] in own_looks:
                 continue
-            if caps:
+            cap = told.get(u["id"])
+            if caps or cap and cap["upper"]:
                 text = text.upper()
             tm = np.isin(tlab, u["blocks"])
-            # the line's own font when it is one of the target's, else the project's
-            lk = t.get("font") if t.get("font") in T.fonts else fkey
+            # the line's own font when it is one of the target's, else the project's (a caption: that of the captions' look)
+            lk = t.get("font") if t.get("font") in T.fonts else cap["font"] if cap else fkey
             asked = lk
             lk = fonts.covering(text, lk, dst)   # a font without one of the line's characters: this line in one that has them
             text = fonts.cover(text, lk, dst)
@@ -1314,6 +1342,8 @@ def typeset(job, names):
                         fill = tint
                     else:
                         grey = None   # plain lettering without a clear colour: it may be grey (looked at below)
+            if cap:
+                fill, hollow, grey = cap["fill"], None, False
             # where letters may go besides the piece's own spot: not on another piece's text, not into another balloon
             occ = np.zeros((H, W), bool)
             for v in lay["units"]:
@@ -1326,6 +1356,8 @@ def typeset(job, names):
             if u["bubble"] is not None:
                 free |= blab == (u["bubble"] + 1)
             free &= ~occ & ~drawn
+            if cap:
+                free &= ~cap["panels"]
             # text outside balloons stays inside its panel (the smallest one that holds the piece's centre): never over the
             # panel's border, into the gutter or the next panel (a narration column lettered in lines needs a wider box;
             # at a panel's edge that box slides inwards instead of crossing the border). No panel of the layout model
@@ -1365,6 +1397,14 @@ def typeset(job, names):
             # rectangle (no balloon mask, no search for a better place, no keep-off-ink shrinking); direction, font, scale,
             # colour and outline as for any line; report mode "user" ----
             ubox = user_box(t, W, H)
+            before, mark, alike = last.get(str(u["id"])) or {}, None, False   # (a line in a hand frame has its own way to keep its size: `px`)
+            if ubox is None:
+                bub = (lay.get("bubbles") or [])[u["bubble"]:u["bubble"] + 1] if u["bubble"] is not None else []
+                mark = line_mark(text, lk, dst, csz, cap and cap["px"], direction, auto, u["kind"], u["bbox"], u.get("columns") or 0,
+                                 bub[0].get("bbox") if bub else None, pbox)
+                new = keep_sizes.get(page)   # `alike` = lettered again after an edit, and nobody changed this line (but for its scale)
+                alike = page in keep_sizes and (before.get("as") == mark or (new is not None and "as" not in before and str(u["id"]) not in new
+                                                                             and before.get("mode") in PLANNED and (before.get("font") or fkey) == lk))
             # ---- the source lettering as measured on the page (not for a hand frame or a sound effect): its rows, its
             # letter size (for text drawn in the picture and the `small` fault), and for a left-aligned block the edge
             # its rows start at (`ledge`: the new lines start there too; only where the lettering is in lines) ----
@@ -1505,12 +1545,35 @@ def typeset(job, names):
                 area, on_ground = spot_room(x0, y0, x1, y1)   # on_ground: more room only on that ground (same_ground)
                 stroke = 1
             bw, bh = x1 - x0, y1 - y0
+            box0, room0 = (x0, y0, x1, y1), area   # (the line's own box and its room there, whatever the fitting takes)
+            picture = taken = False
             usrc = u.get("src")
             ssz = source_size([bmap[i] for i in u["blocks"] if i in bmap], usrc or text, lsrc if usrc else dst)
             mode, target = "per-piece", None
             # the line's letter size: x the automatic size; the sizes the fitting starts from and falls back
             # to are scaled, so bigger letters still stay inside (they grow as far as the room allows)
-            sc = min(2.0, max(0.6, float(t.get("scale") or 1.0)))
+            wish = sc = user_scale(t)
+            # smaller: x the size the letters have at 100 % (`less`): the line is laid out as at 100 %, then set smaller where
+            # it stands (below), so every smaller size shows, also where the balloon had kept the letters under the size
+            # aimed at. Not a moved line (`px` is its size already), nor one lettered with this scale before that (its last
+            # report has no `auto`): it stays as it is while other lines of its page change
+            less = wish if wish < 1.0 and not (ubox is not None and user_px(t)) \
+                and not (before.get("scale") == wish and "auto" not in before) else 1.0
+            sc = 1.0 if less < 1.0 else sc
+            home = ((x0, y0, x1, y1), area_l if ubox is None and u["bubble"] is not None else area, stroke)
+            # an unchanged line keeps its size: `had_px` = the one it had at `sc` (100 % for a smaller line); `own_px` = the one it keeps at
+            # 100 % against the plan: a larger size counts from it, as a smaller one does. With another scale than before: at a
+            # larger one never smaller letters than it had (`bound` 1), at a smaller one never larger ones (-1)
+            at_sc = f"{mark}*{sc:g}" if sc != 1.0 else mark
+            had_px, bound = kept.get(at_sc), 0
+            held = had_px is not None
+            own_px = kept.get(at_sc + "<" if held else mark) if sc > 1.0 else None
+            if alike and not held:
+                then = user_scale(before)
+                if sc >= 1.0 or then == wish:   # (else a smaller line of an earlier version at another scale: planned anew)
+                    had_px = before.get("auto" if then < 1.0 and sc >= 1.0 else "size")
+                    bound = 0 if then == wish or max(then, sc) == 1.0 else 1 if wish > then else -1
+                had_px = user_px({"px": had_px})
 
             htext = text.translate(_HALF) if T.wrap == "cjk" else text   # a Japanese line lettered horizontally: 12 and OK
                                                                           # half-width (full-width forms are for columns)
@@ -1558,6 +1621,8 @@ def typeset(job, names):
                                               langs.text_em(usrc or text, lsrc if usrc else dst))
                 target = max(9, int(round(target * csz * sc)))
                 floor = max(9, min(target, int(round(floor * csz * min(sc, 1.0)))))
+                if cap and cap["px"]:
+                    target, floor = (max(9, int(round(cap["px"] * v))) for v in (sc, caption.SMALLEST * min(sc, 1.0)))
                 low = min(floor, readable_floor(dst, W, H))
                 mode = "user"
                 fit, px = None, user_px(t)
@@ -1613,7 +1678,7 @@ def typeset(job, names):
                 max_size = max(12, min(int(ssz * 1.05), int(0.05 * max(W, H)), int(bh * 0.45), 72))
                 if u["kind"] == "sfx":
                     max_size = max(12, min(int(ssz * 1.1), int(bh * 0.6), int(bw * 0.9), 110))
-                max_size = max(9, int(round(max_size * csz * sc)))
+                max_size = max(9, int(round((own_px or cap and cap["px"] or max_size * csz) * sc)))
                 fit = F(L, area, max_size)
                 if not fit and O is not None:
                     fit = F(O, area, max_size)
@@ -1644,6 +1709,11 @@ def typeset(job, names):
                 if csz != 1.0:   # the project's letter size: x the automatic target and floor
                     target = max(9, int(round(target * csz)))
                     floor = max(9, min(target, int(round(floor * csz))))
+                if cap and cap["px"]:   # (the page's caption size, as the captions lettered by rule have it)
+                    target, floor = cap["px"], max(9, int(round(caption.SMALLEST * cap["px"])))
+                floor_p = floor
+                if own_px:
+                    target, floor = own_px, min(floor, own_px)
                 normc = norm * csz
                 floor0, area0 = floor, area
 
@@ -1689,8 +1759,9 @@ def typeset(job, names):
                 # lettering took, turned level (level_size) with the box's margins, in the middle of the box: the
                 # slanted box of a phone's line is so big that the lifted size fitted it, at twice the source's size. ----
                 drawn_size = max(readable_floor(dst, W), int(round((lsz or 0) * 1.05)))
-                picture = bool(u["bubble"] is None and lsz and lsz < 0.7 * norm and not wide and not u.get("columns")
-                               and sum(c not in PUNCT for c in (usrc or text)) >= 2 and drawn_size < floor)
+                picture = bool(u["bubble"] is None and not cap and lsz and lsz < 0.7 * norm and not wide and not u.get("columns")
+                               and sum(c not in PUNCT for c in (usrc or text)) >= 2 and drawn_size < floor_p)
+                drawn_size = min(drawn_size, own_px or drawn_size)
                 lvl, tight = (level_size(ublocks, srows) if picture else None), None
                 if lvl:
                     cx, cy = (bx0 + bx1) / 2 - x0, (by0 + by1) / 2 - y0
@@ -1700,6 +1771,7 @@ def typeset(job, names):
                 fit, area, mode = first(tight)
                 if not fit and picture:
                     tries, target, floor = plan(drawn_size, drawn_size)
+                    tight = None
                     starts = [s[0] for s in srows["spans"]] if srows else [0.0]
                     if (ledge is None and lines_only and not lvl and (not srows or abs(srows["deg"]) <= TILTED)
                             and max(starts) - min(starts) <= edge_tol(lsz)
@@ -1754,10 +1826,15 @@ def typeset(job, names):
                         and letter_h.stack_lines(text)):
                     # a short word in a tall narrow balloon: stacked one letter per line, down to
                     # STACK_FACTOR (a sound word in a small oval: a letterer sets it smaller), before letters past the edge
-                    fit = letter_h.fit(text, area, lk, dst, tries[0][0], stack=True,
-                                       phases=((False, max(12, int(round(normc * STACK_FACTOR)))),))
-                    if fit:
-                        mode = "stack"
+                    low = max(12, int(round(normc * STACK_FACTOR)))
+                    if taken and len(letter_h.stack_lines(text)) == 2:   # ("EH?" in a drawn box: in one line first)
+                        fit = F(L, area_l, floor - 1, ((False, low),))
+                        if fit:
+                            area, mode = area_l, "small"
+                    if not fit:
+                        fit = letter_h.fit(text, area, lk, dst, tries[0][0], stack=True, phases=((False, low),))
+                        if fit:
+                            mode = "stack"
                 if not fit:   # whole words a little smaller still, inside (down to 70 % of normal; the target language's
                     # small_factor): rather than past the edge
                     if small < floor and not taken:
@@ -1891,6 +1968,26 @@ def typeset(job, names):
                                or (poor_columns(fit) and hf["size"] >= DIR_RATIO * fit["size"])):
                         L, fit, area, mode = O0, hf, area0, ("small" if hf["size"] < floor else "fit")
                 bw, bh = x1 - x0, y1 - y0
+            roomy = 0   # (the size its room would give now, when that is more than it keeps)
+            if had_px and fit and (fit["size"] < had_px and bound >= 0 or fit["size"] > had_px and bound <= 0):
+                # an unchanged line keeps the size it had: the room its neighbours' letters leave it may be another one now (a line
+                # above that became shorter had made it larger). Smaller only where that size no longer fits. The page remembers it
+                # (`kept`): the line has its size again as soon as there is room, when its page is lettered for another reason, and
+                # when another change of it is taken back
+                held, rows, rooms = True, before.get("lines"), [(area, (x0, y0, x1, y1), mode)]
+                roomy = fit["size"] if fit["size"] > had_px else 0
+                if fit["size"] < had_px:   # (past its edge already: no larger letters there)
+                    rooms = [] if mode in ("over", "below") else \
+                        [(room0, box0, "fit")] + ([(area_l, box0, "loose")] if u["bubble"] is not None else [])
+                hyph = (False, "box" if taken else True) if L is letter_h and T.wrap != "cjk" and not picture else (False,)
+                for (a, b, m), hy in [(r, h) for h in hyph for r in rooms]:   # (whole words first, then with a hyphen)
+                    same = letter_h.fit(htext, a, lk, dst, had_px, phases=((False, had_px),), stack=bool(fit.get("stack")), hyph=hy,
+                                        rows=rows) if L is letter_h else F(L, a, had_px, ((False, had_px),), rows)
+                    if same:
+                        fit, area, (x0, y0, x1, y1) = same, a, b
+                        if mode != "per-piece":   # (a sound effect has no planned sizes)
+                            mode = "small" if m in ("fit", "loose") and had_px < floor else m
+                        break
             if not fit:   # nothing fitted: the whole box as one
                 # rectangle, then a box twice as big (inside the page), words reaching past their line if they must;
                 # always inside the page and named in the report
@@ -1913,22 +2010,92 @@ def typeset(job, names):
                     mode = "none"
                 ufault = sorted(set(ufault) | {"over"})
                 stroke, ledge = 1, None
+            if held:
+                for k, v in ((at_sc, had_px), (at_sc + "<", own_px)):   # (the newest last)
+                    if v:
+                        kept.pop(k, None)
+                        kept[k] = v
+                if sc <= 1.0:   # its own size is what a larger one counts from (`own_px` at the next lettering): the size aimed at
+                    target = max_size = had_px
+                    tries = [(had_px, had_px)]
+            # ---- what the report tells of the other sizes: `most` = how large the letters get at the largest scale, `one` =
+            # their size at 100 % (None: not told) ----
+            one, most = (fit["size"] if sc == 1.0 else None), None
+            if mode == "per-piece":
+                target = max_size
+            if sc < 1.0 or mode == "none" or (ubox is not None and user_px(t)):
+                pass
+            elif ubox is not None or mode == "per-piece":   # one room
+                big = (fit["size"] >= target or roomy) and F(L, area, int(round(target / sc * 2.0)), ((False, fit["size"]),))
+                most = big["size"] if big else fit["size"] if fit["size"] < target else None
+            elif u["bubble"] is not None or mode != "loose":
+                most, stood = fit["size"], (tries, area)
+                area, base_size = area0, tries[-1][0]
+                if mode == "stack":   # (one letter a line: the same search from the larger size)
+                    big = letter_h.fit(text, area, lk, dst, max(base_size + 1, int(round(base_size * 2.0))), stack=True, phases=((False, most),))
+                    most = max(most, big["size"]) if big else most
+                elif most >= tries[0][0] or roomy or (sc == 1.0 and u["bubble"] is not None and mode in ("fit", "loose")):
+                    tries = [(max(base_size + 1, int(round(base_size * 2.0))), base_size)]   # (as `first` takes a larger scale)
+                    big = first(tight)[0]
+                    most = max(most, big["size"]) if big else most
+                if sc > 1.0:   # (at 100 % a line that got more of its balloon may stand in its box, smaller)
+                    tries = stood[0][-1:]
+                    big = first(tight)[0] if mode == "loose" and fit["size"] >= base_size else None
+                    one = big["size"] if big and not own_px else min(fit["size"], base_size)
+                tries, area, most = *stood, max(most, roomy)
+            whole = None   # a smaller line as it stands at 100 %: (letters, mode, where, outline)
+            if less < 1.0:   # ---- a smaller size: the same letters x `less`, in the same place, direction and lines ----
+                low, rows, small_fit = max(9, int(one * less + 0.5)), len(fit["lines"]), None
+                whole = (fit, mode, (x0, y0, x1, y1), stroke)
+                if mode == "over":   # (past the balloon at 100 %: inside it now?)
+                    small_fit = F(L, home[1], low, ((False, low),))
+                    if small_fit:
+                        (x0, y0, x1, y1), area, stroke = home
+                        mode = "small"
+                if not small_fit and fit.get("stack"):
+                    small_fit = letter_h.fit(text, area, lk, dst, low, stack=True, phases=((False, low),))
+                if not small_fit:
+                    small_fit = F(L, area, low, ((False, low),), rows)
+                    if L is letter_h and T.wrap != "cjk" and (not small_fit or len(small_fit["lines"]) != rows):   # (a broken word)
+                        cut_fit = letter_h.fit(htext, area, lk, dst, low, phases=((False, low),), hyph=True, rows=rows)
+                        small_fit = cut_fit if cut_fit and (not small_fit or len(cut_fit["lines"]) == rows) else small_fit
+                fit = small_fit or F(L, area, low, ((True, low),), rows) or fit
             narration = (u.get("columns") or 0) >= 3   # a merged block of columns (synopsis, narration): left-aligned lines
-            if ledge is not None and L is letter_h and fit.get("rights") and not fit.get("stack") and not narration:
-                anchor_left(fit, lk, dst)   # a left-aligned source block: the lines start at its edge
+
+            def dress(fit, mode, stroke, x0, y0):   # -> the letters' (fill, outline, outline's width) where they stand
+                if ledge is not None and L is letter_h and fit.get("rights") and not fit.get("stack") and not narration:
+                    anchor_left(fit, lk, dst)   # a left-aligned source block: the lines start at its edge
+                size = fit["size"]
+                # the colour must be readable on what it is drawn on (white letters on a white caption box, the
+                # paper sampled at the slanted box's corners; dark letters on a dark patch): the erased page under
+                # the letters decides, unless the source's own outlined style is kept
+                ground = ground_under(L, fit, x0, y0, lk, dst, clean_np)
+                ink, edge, busy = readable(fill, outline, ground, hollow, grey)
+                sw = max(1, size // 12) if stroke else 0
+                if mode == "over" or wide or busy:   # letters past the balloon / over artwork / on mixed ground: a thicker outline
+                    sw = max(2, size // 8)
+                if u["kind"] == "sfx":
+                    sw = max(2, size // 7)
+                if cap and mode != "over" and "over" not in ufault and not busy:
+                    sw = 0   # (a caption stands on the page's paper: no edge)
+                if hollow:   # outlined lettering: an outline about as thick as the source's
+                    sw = max(sw, 2, size // 6)
+                return ink, edge, sw
+
+            if whole:   # the place it has at 100 % stays taken: no line lettered after it moves because this one is smaller
+                wfit, wmode, (wx0, wy0, wx1, wy1), wstroke = whole
+                wfill, wedge, wsw = dress(wfit, wmode, wstroke, wx0, wy0)
+                gp = 2 * wfit["size"] + wsw
+                rx0, ry0, rx1, ry1 = max(0, wx0 - gp), max(0, wy0 - gp), min(W, wx1 + gp), min(H, wy1 + gp)
+                if rx1 > rx0 and ry1 > ry0:
+                    try_on = base.crop((rx0, ry0, rx1, ry1))
+                    was = np.asarray(try_on).copy()
+                    L.draw(ImageDraw.Draw(try_on), wfit, wx0 - rx0, wy0 - ry0, lk, dst, wfill, wedge, wsw, align="left" if narration else "center")
+                    ink = (np.asarray(try_on) != was).any(axis=2)
+                    if ink.any():
+                        drawn[ry0:ry1, rx0:rx1] |= dilate(ink, max(2, wfit["size"] // 4))
             size = fit["size"]
-            # the colour must be readable on what it is drawn on (white letters on a white caption box, the
-            # paper sampled at the slanted box's corners; dark letters on a dark patch): the erased page under
-            # the letters decides, unless the source's own outlined style is kept
-            ground = ground_under(L, fit, x0, y0, lk, dst, clean_np)
-            fill, outline, busy = readable(fill, outline, ground, hollow, grey)
-            sw = max(1, size // 12) if stroke else 0
-            if mode == "over" or wide or busy:   # letters past the balloon / over artwork / on mixed ground: a thicker outline
-                sw = max(2, size // 8)
-            if u["kind"] == "sfx":
-                sw = max(2, size // 7)
-            if hollow:   # outlined lettering: an outline about as thick as the source's
-                sw = max(sw, 2, size // 6)
+            fill, outline, sw = dress(fit, mode, stroke, x0, y0)
             # what is lettered now (+ a margin) is taken: later pieces keep clear of it (two pieces
             # outside balloons had grown into the same gap and were lettered over each other). The letters = what the
             # drawing changed around the box (letters may reach a little past it).
@@ -1950,7 +2117,9 @@ def typeset(job, names):
             lettered.append((u, L is letter_h, prefer_l and L is not L0, ink, (rx0, ry0)))
             report.setdefault(u["id"], {"size": size, "lines": len(fit["lines"]), "mode": mode, "dir": fit.get("dir", "h"),
                                         **({"target": target} if target else {}),
-                                        **({"scale": sc} if sc != 1.0 else {}),
+                                        **({"scale": wish} if wish != 1.0 else {}),
+                                        **({"auto": one} if wish != 1.0 and one else {}),
+                                        **({"most": most} if most else {}),
                                         **({"font": lk} if lk != fkey else {}),
                                         **({"font_fallback": True} if lk != asked else {}),   # `asked` lacks a character
                                         **({"wide": True} if wide else {}),
@@ -1958,17 +2127,19 @@ def typeset(job, names):
                                         **({"overflow": True} if mode == "below" or "over" in ufault else {}),   # too long
                                         **({"faults": faults} if faults else {})})   # (in the page's line list)
             # every line: the rectangle its letters were set in (SPEC_FrameEdit §4; a hand frame: exactly that frame)
+            if mark:   # (for the next lettering of the page: is it still the same line)
+                report[u["id"]]["as"] = mark
             report[u["id"]]["area"] = list(ubox) if ubox is not None else area_rect(ink, rx0, ry0, size, (x0, y0, x1, y1), W, H)
         agent_letters.finish_page(report, look_notes, lay, src_im, clean_np, tlab, own_looks)   # 🤖 notes + source facts
         page_faults(lettered, blab, lay["blocks"], report, T.direction == "vertical")
-        same = left_holds(left_before(job, page, answer_of), np.asarray(base), clean_np, src_im, lettered, own_looks, tr, lsrc)
         save_lettered(base, job, page, src_im)
         write_json(os.path.join(job, "out", page + "_fit.json"), report)
-        write_json(os.path.join(job, "out", page + "_facts.json"),   # 🤖 every line's source facts (lettered or not)
+        kept = {"kept": dict(list(kept.items())[-KEPT_MOST:])} if kept else {}
+        write_json(os.path.join(job, "out", page + "_facts.json"), kept |   # 🤖 every line's source facts (lettered or not)
                    agent_letters.page_facts(report, lay, src_im, clean_np, tlab, tr, opts))
-        # MissedText §A: what the finished page still holds in the source's script, after the page is on disk; the answer
-        # from before when only the lettering changed and it still holds (💾 Apply, ↶ ↷, 🔍: no model loaded then).
-        check_left(job, page, lay, tr, opts, base, answer_of, same)
+        # MissedText §A: what the finished page still holds in the source's script, after the page is on disk; what was found
+        # on this erased page before serves again (💾 Apply, ↶ ↷, 🔍: no model loaded then).
+        check_left(job, page, lay, tr, opts, base, Image.fromarray(clean_np), answer_of, src_im)
     emit(done="typeset", pages=len(pages))
 
 
