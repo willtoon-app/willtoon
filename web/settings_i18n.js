@@ -25,7 +25,6 @@ const SETTINGS_I18N = {
     "setx.agentHelp": "Let an AI agent you run read and correct lines in this page.",
     "setx.agentOpen": "Open the agent connection",
     "setx.about": "About",
-    "setx.aboutOpen": "Release of this page",
   },
   ja: {
     "setx.iface": "表示",
@@ -49,7 +48,6 @@ const SETTINGS_I18N = {
     "setx.agentHelp": "自分で動かすAIエージェントが、このページのセリフを読んで修正できます。",
     "setx.agentOpen": "エージェント接続を開く",
     "setx.about": "このアプリについて",
-    "setx.aboutOpen": "このページのリリース情報",
   },
   ko: {
     "setx.iface": "화면",
@@ -73,7 +71,6 @@ const SETTINGS_I18N = {
     "setx.agentHelp": "직접 실행하는 AI 에이전트가 이 페이지의 대사를 읽고 고칠 수 있어요.",
     "setx.agentOpen": "에이전트 연결 열기",
     "setx.about": "정보",
-    "setx.aboutOpen": "이 페이지 릴리스 정보",
   },
 };
 // into the page's dictionary (web/i18n.js loads first; without it the page keeps its English texts)

@@ -652,10 +652,8 @@ body.cloud #mg-skip-row, body.cloud #mg-skip-hint { display: none; }   /* the ho
 .si-legal button.link, #legal-foot button.link { font-size: 13px; text-decoration: underline; }
 #legal-foot { text-align: center; font-size: 13px; color: var(--ink3); padding: 18px 0 24px; border-top: 1px solid var(--line); }
 #legal-foot a { color: var(--ink3); }
-.keys-box input[type=password], .set-key input[type=password] { flex: 1; min-width: 180px; }
-.keys-box section { display: flex; flex-direction: column; gap: 10px; }
+.keys-box input[type=password] { flex: 1; min-width: 180px; }
 .keys-box p { margin: 0; color: var(--ink2); }
-.keys-box h3 { margin: 8px 0 0; font-size: 17px; }
 
 /* ---- small screens ---- */
 /* the top bar keeps one row: the tabs' words go first (their names stay for screen readers); above 760 px web/app.js topFit

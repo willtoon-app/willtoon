@@ -70,7 +70,7 @@ def _say(obj):
 
 
 def main(argv):
-    """<src> <work> <params JSON: max_pages, mp, max_width, memory_mb> -> exit code (0 cut, 2 refused, 3 out of memory)."""
+    """<src> <work> <params JSON: max_pages, mp, max_width, memory_mb, first> -> exit code (0 cut, 2 refused, 3 out of memory)."""
     src, work, params = argv[0], argv[1], json.loads(argv[2])
     if params.get("memory_mb"):
         _limit_memory(params["memory_mb"])
@@ -78,7 +78,7 @@ def main(argv):
         from transapp import strips
         try:
             info = strips.cut_into(src, work, int(params["max_pages"]), float(params["mp"]),
-                                   int(params.get("max_width") or 0))
+                                   int(params.get("max_width") or 0), first=int(params.get("first") or 0))
         except strips.Refused as e:   # a fixed sentence: too many pieces or pixels, too wide
             _say({"refused": str(e)})
             return 2
@@ -113,7 +113,7 @@ def _remove(work):
 
 def run(src, work, params, seconds=SECONDS, stop=lambda: False, started=None, log=print, env=None):
     """Cut the strip in <src> into <work> in a child process -> the child's answer {"ok": info, "peak": …}.
-    params = {max_pages, mp, max_width, memory_mb}; stop() = the project was stopped (checked every half second, also
+    params = {max_pages, mp, max_width, memory_mb, first?: strips.cut_into}; stop() = the project was stopped (checked every half second, also
     while waiting for another cut); started(proc) = the child has started (the caller may terminate it).
     On anything but a finished cut <work> is removed and nothing else is changed; raises Stopped, or ValueError with one
     plain sentence (a fixed refusal of the cut, or TOO_LARGE / TOO_SLOW / FAILED; the child's own output goes to the log).

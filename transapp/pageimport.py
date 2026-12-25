@@ -1025,6 +1025,8 @@ def _decode_item(i, item, work, mp, log, budget):
                 raise
             except ValueError as e:   # its fixed sentences
                 raise Refused(str(e)) from None
+            if item.get("first"):   # (only the first pages were asked for: download.First)
+                frames = frames[:int(item["pages"])]
             for n, k in enumerate(frames, 1):
                 im.seek(k)
                 page_label = label if len(frames) == 1 else f"{label} (page {n})"
@@ -1045,7 +1047,8 @@ def _decode_item(i, item, work, mp, log, budget):
 def _archive_read(la, download, a, work, mp):
     """The child's reading of one reader archive (a = archive()'s params): its format from its first bytes, the index
     walked with every rule as it is read, the pages in name order unpacked into work as NNNN.ext with the unpack cap,
-    each page opened as a zip's page is checked. -> ([[entry name, size]], [file names] or [] when not kept)."""
+    each page opened as a zip's page is checked. -> ([[entry name, size]], [file names] or [] when not kept, the pages it
+    holds). `room` (download.First): only so many come in, the first by name; the others are counted, not unpacked."""
     path, label = a["path"], a["label"]
     page_bytes, total_bytes = int(a["page_bytes"]), int(a["total_bytes"])
     with open(path, "rb") as f:
@@ -1058,10 +1061,15 @@ def _archive_read(la, download, a, work, mp):
     try:
         with opened() as arc:
             pages = download.walk_index(arc, label, int(a["max_pages"]), int(a["n"]), (page_bytes, total_bytes),
-                                        int(a["max_entries"]))
+                                        int(a["max_entries"]), a.get("room") is not None)
         pages.sort(key=lambda p: download.natural(p[0]))   # name order, as a zip's pages come
+        holds = len(pages)
+        if a.get("room") is not None:
+            pages = pages[:int(a["room"])]
+            if int(a["n"]) + len(pages) > int(a["max_pages"]):
+                raise download.too_many(int(a["n"]) + len(pages), int(a["max_pages"]))
         with opened() as arc:
-            files = download.unpack_pages(arc, pages, work, total_bytes, label, page_bytes)
+            files = download.unpack_pages(arc, pages, work, total_bytes, label, page_bytes) if pages else []
         # an entry the index gave no size: the size it unpacked to (within the page cap, unpack_pages)
         pages = [(name, os.path.getsize(os.path.join(work, f)) if size is None else size)
                  for (name, size), f in zip(pages, files)]
@@ -1083,7 +1091,7 @@ def _archive_read(la, download, a, work, mp):
         for f in files:
             os.remove(os.path.join(work, f))
         files = []
-    return [[name, int(size)] for name, size in pages], files
+    return [[name, int(size)] for name, size in pages], files, holds
 
 
 def _archive_main(work, params, log):
@@ -1111,14 +1119,14 @@ def _archive_main(work, params, log):
             why if not ok else f"{type(e).__name__} (the library was there but could not be opened)")})
         return 2
     try:
-        entries, files = _archive_read(libarchive, download, params["archive"], work, float(params["mp"]))
+        entries, files, holds = _archive_read(libarchive, download, params["archive"], work, float(params["mp"]))
     except Refused as e:
         _say({"refused": str(e)})
         return 2
     except MemoryError:
         _say({"error": "memory"})
         return 3
-    _say({"ok": {"entries": entries, "files": files}, "peak": _peak()})
+    _say({"ok": {"entries": entries, "files": files, "holds": holds}, "peak": _peak()})
     return 0
 
 
@@ -1465,7 +1473,8 @@ def decode(items, work_parent, mp, memory_mb=MEMORY_MB, seconds=SECONDS, log=pri
     params = {"mp": float(mp), "memory_mb": memory_mb,
               "items": [{"path": it["path"], "kind": it["kind"], "label": it["label"], "pages": len(it["out"]),
                          "max_bytes": int(it.get("max_bytes") or 0),
-                         "page_bytes": int(it.get("page_bytes") or 0)} for it in items]}
+                         "page_bytes": int(it.get("page_bytes") or 0),
+                         **({"first": 1} if it.get("first") else {})} for it in items]}
 
     def take(ans, work):
         files = _files(ans, items)
@@ -1493,24 +1502,28 @@ def decode(items, work_parent, mp, memory_mb=MEMORY_MB, seconds=SECONDS, log=pri
 
 
 def archive(path, label, max_pages, n, sizes, max_entries, mp, work_parent, out_dir=None, memory_mb=MEMORY_MB,
-            seconds=SECONDS, log=print, stop=lambda: False, env=None, wait=None):
+            seconds=SECONDS, log=print, stop=lambda: False, env=None, wait=None, first=None):
     """A .rar / .cbr / .7z / .cb7 at path, read in the child -> [(entry name, size, the page's path or None)] in name
     order. The child applies every rule of download.walk_index / unpack_pages as it reads, and opens every page as a zip's
     page is checked (download.check_picture); with out_dir the pages are moved there (NNNN.ext), without it they are only
     checked (check_uploads). sizes = (page bytes, total bytes); n pages are in the project already. Raises Stopped, or
     ValueError with one plain sentence: a fixed refusal, TOO_SLOW, or, for a child that crashed, ran out of memory or
     answered nonsense, UNREADABLE naming the file. The server goes on either way. An entry whose size the index does not
-    give (None) is counted as it is unpacked; its size here is then the one it unpacked to."""
+    give (None) is counted as it is unpacked; its size here is then the one it unpacked to. first (a download.First): only
+    its pages are read (none: an empty list), and it is told how many the archive holds."""
     page_bytes, total_bytes = int(sizes[0]), int(sizes[1])
+    room = None if first is None else max(0, first.most - int(n))
     params = {"mp": float(mp), "memory_mb": memory_mb,
               "archive": {"path": path, "label": label, "max_pages": int(max_pages), "n": int(n),
                           "page_bytes": page_bytes, "total_bytes": total_bytes, "max_entries": int(max_entries),
-                          "keep": out_dir is not None}}
+                          "keep": out_dir is not None, **({} if first is None else {"room": room})}}
 
     def take(ans, work):
         ok = ans.get("ok") if isinstance(ans.get("ok"), dict) else {}
-        entries, files = ok.get("entries"), ok.get("files")
-        if not isinstance(entries, list) or not entries or len(entries) > max(0, int(max_pages) - int(n)):
+        entries, files, holds = ok.get("entries"), ok.get("files"), ok.get("holds")
+        if not isinstance(entries, list) or not entries and room != 0 or len(entries) > max(0, int(max_pages) - int(n)):
+            return None
+        if first is not None and (type(holds) is not int or len(entries) != min(room, holds)):
             return None
         if not all(isinstance(e, list) and len(e) == 2 and isinstance(e[0], str) and type(e[1]) is int
                    and 0 <= e[1] <= page_bytes for e in entries):
@@ -1535,6 +1548,8 @@ def archive(path, label, max_pages, n, sizes, max_entries, mp, work_parent, out_
                 done.append((e[0], e[1], final))
         except OSError as err:
             return _not_moved(log, err)
+        if first is not None:
+            first.take(int(n), holds)
         return done
     return _child(params, work_parent, seconds, log, stop, env, take, dead=UNREADABLE.format(label=label), wait=wait)
 

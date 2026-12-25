@@ -59,8 +59,8 @@ const W = (k, v = {}) => AB.en[k].replace(/\{(\w+)\}/g, (m, x) => (x in v ? Stri
   check(used.size > 30 && missing.length === 0, `every word web/about.js and index.html ask for exists (${used.size})` + (missing.length ? ": " + missing.join(", ") : ""));
   const links = [...src.matchAll(/"(https:\/\/[^"]+)"/g)].map((m) => m[1]);
   check(links.every((u) => TOOL_LINKS.includes(u)) && TOOL_LINKS.every((u) => links.includes(u)), "about.js links only the tools' official pages: " + links.filter((u) => !TOOL_LINKS.includes(u)).join(" "));
-  check(W("tools.rights") === "For files you have the right to use." && /not affiliated/.test(W("tools.notice")) && /do not endorse/.test(W("tools.notice"))
-    && /receive nothing/.test(W("tools.notice")) && /you are responsible/.test(W("tools.notice")) && /No tool here pays us/.test(W("tools.checked")),
+  check(W("tools.rights") === "For files you have the right to use." && /not connected with them/.test(W("tools.notice")) && /don't recommend any/.test(W("tools.notice"))
+    && /get nothing for them/.test(W("tools.notice")) && /your responsibility/.test(W("tools.notice")) && /No tool here pays us/.test(W("tools.checked")),
     "the tools box: the rights line, the notice (no affiliation, no endorsement, nothing received, the user is responsible), no money either way");
 }
 

@@ -55,6 +55,20 @@ def too_many(n, max_pages):
     return ValueError(f"{n} pages is more than {max_pages}; split the project")
 
 
+class First:
+    """A project that takes only the first `most` pages of its files (options.first: the person was asked, or read it beside
+    the price) and leaves the rest out. The rule is here alone: each kind of file asks take() how many of its pages come in,
+    with the n pages already there. `of`: every page counted, also those left out (`out`: pages of files that were not even
+    sent). Without it (None, every other project) more pages than allowed are refused as ever, never cut."""
+
+    def __init__(self, most, out=0):
+        self.most, self.of = int(most), int(out or 0)
+
+    def take(self, n, pages):
+        self.of += pages
+        return max(0, min(pages, self.most - n))
+
+
 class _TooBig(Exception):
     """The link's answer is longer than it may be."""
 
@@ -409,14 +423,16 @@ def _refuse_locked(z, entries, name):
         raise ValueError(LOCKED_ARCHIVE.format(label=name))
 
 
-def extract_zip(fileobj, dest, n, max_pages=300, name="the zip", sizes=None, mp=None, max_entries=None):
+def extract_zip(fileobj, dest, n, max_pages=300, name="the zip", sizes=None, mp=None, max_entries=None, first=None):
     """Pictures of a zip / cbz in name order -> dest/NNN.ext. Returns the new count. More than max_pages in all, a page
     over the page size or pixel limit (sizes, see size_limits; mp, see page_megapixels), more entries than the cap
     (max_entries, see archive_limits) or pages that add up to more than the total limit: refused before anything is
-    written."""
+    written. first (a First): only its pages come in, the others are not opened."""
     mp = page_megapixels() if mp is None else mp
     with _open_zip(fileobj, name, max_entries) as z:
         names = _zip_pictures(z, name)
+        if first:
+            names = names[:first.take(n, len(names))]
         if n + len(names) > max_pages:
             raise too_many(n + len(names), max_pages)
         _zip_sizes(z, names, name, sizes, max_entries)
@@ -488,13 +504,14 @@ def archive_limits(cfg=None):
     return (int(float(lim.get("max_archive_mb") or ARCHIVE_MB) * MB), int(lim.get("max_entries") or ENTRIES))
 
 
-def walk_index(arc, base, max_pages, n, sizes, max_entries):
+def walk_index(arc, base, max_pages, n, sizes, max_entries, every=False):
     """Walk a reader archive's index (arc: an opened libarchive reader, in the decode child; nothing here opens one) and
     apply every limit AS the index is read, never after: stepping a solid 7z's index decompresses the entry before it, so a
     bomb must be stopped at the entry that passes a limit, not once the whole index has been walked. sizes = (page bytes,
     total bytes). Returns the picture entries [(name, size)] in the index's order; size None for an entry whose index
     gives no size (libarchive-c: not set): such a page is held to the page and total caps as it is unpacked
-    (unpack_pages), not passed as 0 bytes and then refused as too big."""
+    (unpack_pages), not passed as 0 bytes and then refused as too big. every: the pages are all counted, not refused by
+    their number (a project that takes only the first ones, First: which those are is known once all names are sorted)."""
     page_bytes, total_bytes = sizes
     pages, total, seen, count = [], 0, set(), 0
     for e in arc:
@@ -533,7 +550,7 @@ def walk_index(arc, base, max_pages, n, sizes, max_entries):
             raise ValueError(f"{base} holds two entries with the same name ({name})")
         seen.add(key)
         pages.append((name, size if known else None))
-        if n + len(pages) > max_pages:
+        if not every and n + len(pages) > max_pages:
             raise too_many(n + len(pages), max_pages)
     if not pages:
         raise ValueError(f"{base} holds no page pictures")
@@ -604,7 +621,7 @@ def entry_cap(decode=None):
     return int((decode or {}).get("max_entries") or archive_limits()[1])
 
 
-def _read_archive(data, name, max_pages, n, sizes, mp, tmp_parent, out_dir, decode=None, log=None):
+def _read_archive(data, name, max_pages, n, sizes, mp, tmp_parent, out_dir, decode=None, log=None, first=None):
     """A .rar / .cbr / .7z / .cb7 given as bytes, read by the decode child (pageimport.archive) -> [(entry name, size,
     the page's file in out_dir or None)] in name order. The archive's own bytes over the cap are refused before anything
     else; libarchive is never loaded in this process (the package is looked up; the child loads it). decode: the project's
@@ -630,7 +647,7 @@ def _read_archive(data, name, max_pages, n, sizes, mp, tmp_parent, out_dir, deco
         return pageimport.archive(path, name, max_pages, n, sizes or size_limits(), max_entries, mp, td, out_dir,
                                   memory_mb=d.get("memory_mb") or pageimport.MEMORY_MB,
                                   seconds=d.get("seconds") or pageimport.SECONDS, log=log or _stderr,
-                                  stop=d.get("stop") or (lambda: False), wait=d.get("wait"))
+                                  stop=d.get("stop") or (lambda: False), wait=d.get("wait"), first=first)
 
 
 class Checked:
@@ -666,7 +683,8 @@ class Checked:
         self.close()
 
 
-def _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ext, decode=None, log=None, checked=None):
+def _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ext, decode=None, log=None, checked=None,
+                     first=None):
     """A .rar / .cbr / .7z / .cb7 of page pictures -> dest/NNN.ext, in name order. The decode child reads it with every
     limit applied as it goes and checks every page; only then are the pages moved in. checked (a Checked): the pages
     check_uploads already had the child read, moved in without reading the archive again."""
@@ -675,8 +693,10 @@ def _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ext,
     with tempfile.TemporaryDirectory(prefix="arc_", dir=parent) as td:
         pages = checked.take(name, data) if checked is not None else None
         if pages is None:
-            pages = _read_archive(data, name, max_pages, n, sizes, mp, parent, td, decode, log)
-        elif n + len(pages) > max_pages:   # (checked with the pages before it in the upload order, this is name order)
+            pages = _read_archive(data, name, max_pages, n, sizes, mp, parent, td, decode, log, first)
+        elif first:
+            pages = pages[:first.take(n, len(pages))]
+        if n + len(pages) > max_pages:   # (checked with the pages before it in the upload order, this is name order)
             raise too_many(n + len(pages), max_pages)
         for entry, _size, path in pages:
             if os.path.getsize(path) > page_bytes:
@@ -688,17 +708,17 @@ def _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ext,
 
 
 def extract_rar(data, dest, n, max_pages=300, name="the archive", sizes=None, mp=None, tmp_parent=None, decode=None,
-                log=None, checked=None):
+                log=None, checked=None, first=None):
     """A .cbr / .rar of page pictures -> dest/NNN.ext, through libarchive in the decode child, with the zip path's
     safety."""
-    return _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ".rar", decode, log, checked)
+    return _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ".rar", decode, log, checked, first)
 
 
 def extract_7z(data, dest, n, max_pages=300, name="the archive", sizes=None, mp=None, tmp_parent=None, decode=None,
-               log=None, checked=None):
+               log=None, checked=None, first=None):
     """A .cb7 / .7z of page pictures -> dest/NNN.ext, through libarchive in the decode child, with the zip path's
     safety."""
-    return _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ".7z", decode, log, checked)
+    return _extract_archive(data, dest, n, max_pages, name, sizes, mp, tmp_parent, ".7z", decode, log, checked, first)
 
 
 class _Unsafe(ValueError):
@@ -809,14 +829,15 @@ def _go_on(stop):
         raise pageimport.Stopped()
 
 
-def _epub_entries(z, name, max_pages=None, n=0, stop=None):
+def _epub_entries(z, name, max_pages=None, n=0, stop=None, first=None):
     """The picture entries of a fixed-layout comic epub, in the OPF's spine order (not name order). A protection file, a
     reflowable text epub or a broken structure raises a plain sentence. Nothing is written. With max_pages (n pages in the
     project already): a spine far longer than the pages left (EPUB_SPINE) is refused before any page is read, and the walk
     stops at the first picture over the limit (the count named is then the pictures found plus the spine items not yet
     read: one picture each at most). Each spine file is read and parsed once, however often the spine names it; all the
     XML files read come to EPUB_XML_ALL at most, and more spine files without a picture than the EPUB_SPINE[1] a spine
-    may hold anyway (a cover, a contents page) make it a text book at once. stop: looked at before each spine file."""
+    may hold anyway (a cover, a contents page) make it a text book at once. stop: looked at before each spine file.
+    first (a First): the walk ends at the last page it takes; the rest of the spine is counted as one page an item."""
     names = z.namelist()
     spent = [0]   # the bytes of XML read so far (_epub_read)
     for protect in EPUB_ENCRYPT:   # the protection this format uses names the files it protects
@@ -847,13 +868,17 @@ def _epub_entries(z, name, max_pages=None, n=0, stop=None):
     if not spine:
         raise ValueError(f"{name} is not an epub")
     left = None if max_pages is None else max(0, int(max_pages) - int(n))
-    if left is not None and len(spine) > EPUB_SPINE[0] * left + EPUB_SPINE[1]:
+    room = first.take(n, len(spine)) if first else None   # (at most the spine; what is no page comes off below)
+    if first is None and left is not None and len(spine) > EPUB_SPINE[0] * left + EPUB_SPINE[1]:
         raise too_many(int(n) + len(spine), int(max_pages))
     names_set = set(names)
     pages, read = [], {}   # read: spine file -> the picture it shows (None: none), each file parsed once
     blank = 0              # spine files read that show no picture
     for k, idref in enumerate(spine):
         _go_on(stop)
+        if room is not None and len(pages) >= room:   # (at 0 the first item: a file that is all left out)
+            first.of -= k - len(pages)
+            return pages
         href, mtype = manifest.get(idref, ("", ""))
         if not href:
             raise ValueError(f"{name} is not an epub")
@@ -884,16 +909,19 @@ def _epub_entries(z, name, max_pages=None, n=0, stop=None):
                 raise too_many(int(n) + len(pages) + len(spine) - k - 1, int(max_pages))
     if not pages:
         raise ValueError(EPUB_TEXT)
+    if first:
+        first.of -= len(spine) - len(pages)
     return pages
 
 
-def extract_epub(fileobj, dest, n, max_pages=300, name="the epub", sizes=None, mp=None, max_entries=None, stop=None):
+def extract_epub(fileobj, dest, n, max_pages=300, name="the epub", sizes=None, mp=None, max_entries=None, stop=None,
+                 first=None):
     """A fixed-layout comic epub -> dest/NNN.ext, in the OPF's spine order (not name order). A reflowable text epub, a
     protected one, or one with a broken / unusual structure is refused with a plain sentence; more entries than the cap
     (max_entries, see archive_limits) is refused from the zip's directory, before one is opened. stop: the request's (or
     the project's), looked at between files: pageimport.Stopped."""
     with _open_zip(fileobj, name, max_entries) as z:
-        pages = _epub_checked(z, name, n, max_pages, sizes, mp, max_entries, stop)
+        pages = _epub_checked(z, name, n, max_pages, sizes, mp, max_entries, stop, first)
         try:
             for entry in pages:
                 _go_on(stop)
@@ -905,7 +933,7 @@ def extract_epub(fileobj, dest, n, max_pages=300, name="the epub", sizes=None, m
     return n
 
 
-def _epub_checked(z, name, n, max_pages, sizes, mp, max_entries=None, stop=None):
+def _epub_checked(z, name, n, max_pages, sizes, mp, max_entries=None, stop=None, first=None):
     """An epub's page entries in spine order, every one checked as a zip's page is before anything is written: the
     entry cap, the count, each page's bytes, all of them together, then each page opened (check_picture). stop: see
     extract_epub."""
@@ -914,7 +942,7 @@ def _epub_checked(z, name, n, max_pages, sizes, mp, max_entries=None, stop=None)
     max_entries = int(max_entries or archive_limits()[1])
     if len(z.infolist()) > max_entries:
         raise ValueError(f"{name} has too many entries: an archive may have at most {max_entries}")
-    pages = _epub_entries(z, name, max_pages, n, stop)
+    pages = _epub_entries(z, name, max_pages, n, stop, first)
     if n + len(pages) > max_pages:
         raise too_many(n + len(pages), max_pages)
     total = 0
@@ -1022,7 +1050,7 @@ def _decode(items, work_parent, mp, decode=None, log=None):
                              stop=d.get("stop") or (lambda: False), wait=d.get("wait"))
 
 
-def extract_pdf(data, dest, n, max_pages=300, name="the PDF", log=None, sizes=None, mp=None, decode=None):
+def extract_pdf(data, dest, n, max_pages=300, name="the PDF", log=None, sizes=None, mp=None, decode=None, first=None):
     """A PDF -> its pages as dest/NNN.png, each at its own resolution (pageimport.page_dpi: a scan at its pictures' ppi, a
     drawn page at 300 dpi; at most mp megapixels, see page_megapixels), rendered and written by the decode child
     (pageimport). Too many pages, a locked PDF, pages that add up to more than the archive limit (sizes, see size_limits):
@@ -1037,6 +1065,10 @@ def extract_pdf(data, dest, n, max_pages=300, name="the PDF", log=None, sizes=No
         with open(pdf, "wb") as f:
             f.write(data)
         pages = _pdf_pages(pdf, name)
+        if first:
+            pages = first.take(n, pages)
+            if not pages:
+                return n
         if n + pages > max_pages:
             raise too_many(n + pages, max_pages)
         _decode([{"path": pdf, "kind": "pdf", "label": name, "max_bytes": total_bytes, "page_bytes": page_bytes,
@@ -1045,7 +1077,7 @@ def extract_pdf(data, dest, n, max_pages=300, name="the PDF", log=None, sizes=No
 
 
 def extract_master(data, dest, n, max_pages=300, name="the file", kind="tiff", log=None, sizes=None, mp=None,
-                   decode=None):
+                   decode=None, first=None):
     """A master file (pageimport.KINDS): every page of a TIFF, the flattened picture of a Photoshop PSD -> dest/NNN.png,
     decoded by the child (pageimport). Counted and checked from its headers first: too many pages, a page over the pixel
     limit, a Photoshop colour mode this server cannot read (or no psd-tools): refused, nothing written. The file may have
@@ -1055,13 +1087,17 @@ def extract_master(data, dest, n, max_pages=300, name="the file", kind="tiff", l
     if len(data) > total_bytes:
         raise ValueError(pageimport.too_big(name, total_bytes))
     pages = pageimport.master_pages(io.BytesIO(data), name, kind, mp)
+    if first:
+        pages = first.take(n, pages)
+        if not pages:
+            return n
     if n + pages > max_pages:
         raise too_many(n + pages, max_pages)
     with tempfile.TemporaryDirectory(prefix="master_tmp_", dir=os.path.dirname(os.path.abspath(dest))) as td:
         path = os.path.join(td, "in" + (".tif" if kind == "tiff" else ".psd"))
         with open(path, "wb") as f:
             f.write(data)
-        _decode([{"path": path, "kind": kind, "label": name, "max_bytes": total_bytes,
+        _decode([{"path": path, "kind": kind, "label": name, "max_bytes": total_bytes, "first": bool(first),
                   "out": [os.path.join(dest, f"{n + k:03d}") for k in range(1, pages + 1)]}], td, mp, decode, log)
     return n + pages
 
@@ -1160,14 +1196,15 @@ def check_uploads(uploads, max_pages=300, tmp_dir=None, sizes=None, mp=None, dec
     return total
 
 
-def save_uploads(uploads, dest, n, max_pages=300, log=None, sizes=None, mp=None, decode=None, checked=None):
+def save_uploads(uploads, dest, n, max_pages=300, log=None, sizes=None, mp=None, decode=None, checked=None, first=None):
     """uploads = [(file name, bytes)] in name order: pictures, .zip / .cbz, .rar / .cbr, .7z / .cb7, .epub, .pdf, master
     files (TIFF, PSD / PSB); anything else is ignored. Any of them that brings the count over max_pages is refused (nothing
     is cut); loose pictures are counted by the project's run. A loose picture over the page size or pixel limit, a master
     file over the archive limit or that cannot be read here (sizes, mp: see size_limits / page_megapixels) is refused before
     anything is written. PDF pages and master files are decoded by the child (pageimport; decode = its limits, see
     _decode), and so are the pictures that cannot stay as they are (settle) once all are in. checked: what check_uploads
-    kept (a Checked): a rar / 7z it read is not read again."""
+    kept (a Checked): a rar / 7z it read is not read again. first (a First): only the first pages come in, in this same
+    order; what comes in is held to max_pages as ever."""
     page_bytes, total_bytes = sizes or size_limits()
     mp = page_megapixels() if mp is None else mp
     for name, data in uploads:
@@ -1189,21 +1226,23 @@ def save_uploads(uploads, dest, n, max_pages=300, log=None, sizes=None, mp=None,
         low = base.lower()
         kind = archive_kind(base, data, decode)
         if kind == "zip":
-            n = extract_zip(io.BytesIO(data), dest, n, max_pages, base, sizes, mp, entry_cap(decode))
+            n = extract_zip(io.BytesIO(data), dest, n, max_pages, base, sizes, mp, entry_cap(decode), first)
         elif kind == "rar":
             n = extract_rar(data, dest, n, max_pages, base, sizes, mp, os.path.dirname(os.path.abspath(dest)), decode, log,
-                            checked)
+                            checked, first)
         elif kind == "7z":
             n = extract_7z(data, dest, n, max_pages, base, sizes, mp, os.path.dirname(os.path.abspath(dest)), decode, log,
-                           checked)
+                           checked, first)
         elif kind == "epub":
             n = extract_epub(io.BytesIO(data), dest, n, max_pages, base, sizes, mp, entry_cap(decode),
-                             (decode or {}).get("stop"))
+                             (decode or {}).get("stop"), first)
         elif low.endswith(".pdf"):
-            n = extract_pdf(data, dest, n, max_pages, base, log, sizes, mp, decode)
+            n = extract_pdf(data, dest, n, max_pages, base, log, sizes, mp, decode, first)
         elif pageimport.kind_of(low):
-            n = extract_master(data, dest, n, max_pages, base, pageimport.kind_of(low), log, sizes, mp, decode)
+            n = extract_master(data, dest, n, max_pages, base, pageimport.kind_of(low), log, sizes, mp, decode, first)
         elif low.endswith(PAGE_EXT):
+            if first and not first.take(n, 1):
+                continue
             n += 1
             path = os.path.join(dest, f"{n:03d}{os.path.splitext(low)[1]}")
             with open(path, "wb") as f:

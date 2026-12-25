@@ -115,15 +115,16 @@ Willtoon. Every other download holds only the finished pages or parts of them.
 
 ## Exports
 
-**The finished pages:** a project's **⋯** menu → **Download .cbz**; as PNG pictures in a `.zip` or as one PDF they are in
-**Export**.
-**Script and cleaned pages** (the app on your own PC only, through its API; the script also through the MCP tools): a
-project's script as .csv, .tsv, .xlsx, .docx or .txt, one row per lettered piece; read back in, only the translation
-column is written, and a line changed since the export keeps its text and is listed. The cleaned pages with their text
-masks come as a .zip.
-**Export box and layered PSD** (the app on your own PC only): a project's ⋯ menu → **Export** opens one box for all of
-these files. The script, the cleaned pages and the layered PSDs are there; each file is made by the app on your computer
-and saved by your browser. The layered PSD export gives the lettered pages as a `.zip` of one Photoshop file a page
+**The finished pages:** a project's **⋯** menu → **Download .cbz**; as PNG or JPG pictures in a `.zip`, or as one PDF, they
+are in **Export**. The PNG pictures are the
+pages exactly; the JPG file is much smaller (quality 92), for places that take only JPG or small files.
+**Script and cleaned pages** (a project's **⋯** menu → **Export**; on your own PC also through the API, the script also
+through the MCP tools): a project's script as .csv, .tsv, .xlsx, .docx or .txt, one row per lettered piece; read back in,
+only the translation column is written, and a line changed since the export keeps its text and is listed. The cleaned pages
+with their text masks come as a .zip.
+**Export box and layered PSD** (the app on your own PC): **Export** opens one box for all of these files. The script, the
+cleaned pages and the layered PSDs are there; each file is made by the app on your computer and saved by your browser. The
+layered PSD export gives the lettered pages as a `.zip` of one Photoshop file a page
 (`<page>.psd`, or `<page>.psb` when a page is over 30 000 px a side), or one page alone. Each file opens at the page's own
 size, with its layers visible, stored bottom to top and in their places: the stored original picture, the cleaned page, one group
 per line the page shows — a balloon, a caption, a sound effect — each named by the line's own number and holding the

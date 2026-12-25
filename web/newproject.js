@@ -139,9 +139,14 @@ function mgFormTexts() {
   mgPagesLine();
   mgAtxSync();   // 🖼 its hint and the sound-effects switch's reason, in the page's language
   window.whoFormTexts?.();   // 🤖 / ✍ who translates (web/who.js): its choice decides the button's words below
-  $("#mg-go").textContent = MG.uploading != null ? t(MG.uploading < 100 ? "form.uploading" : "form.checking", { pct: MG.uploading })
-    : window.whoGoLabel?.() || t("form.goPair", { src: langNative(src.value), dst: langNative(dst.value) });
+  mgGoText();
 }
+function mgGoText() {
+  if (MG.shrinking || !$("#mg-src").options.length) return;   // (bigpics.js: pictures being made smaller say so on the button)
+  $("#mg-go").textContent = MG.uploading != null ? t(MG.uploading < 100 ? "form.uploading" : "form.checking", { pct: MG.uploading })
+    : window.whoGoLabel?.() || t("form.goPair", { src: langNative($("#mg-src").value), dst: langNative($("#mg-dst").value) });
+}
+window.mgGoText = mgGoText;
 // how many pages one project can have, said under the drop field before files are chosen; no number known, no line
 function mgPagesLine() {
   const el = $("#nc-limit"); if (!el) return;
@@ -219,7 +224,8 @@ function mgAddFiles(list, seen = false) {   // seen: web/projfile.js took the pr
   if (ok.length < all.length) toast(tLater(t, "toast.badFiles"), true);
   let big = ok.filter((f) => mgMaxOf(f) && f.size > mgMaxOf(f) * 1048576);
   mgTooBig(big);
-  MG.files.push(...ok.filter((f) => !big.includes(f))); mgRenderFiles();
+  const more = ok.filter((f) => !big.includes(f));
+  MG.files.push(...more); mgRenderFiles();
 }
 const mgMaxOf = (f) => (inCloud() ? cloudMaxMB(f.name) : mgLimitMB());
 // files left out for their size: a note each; more than three at once are one note, the first two and how many more (in turns
@@ -270,7 +276,9 @@ async function mgStartOnce() {
   const show = () => { if (MG.uploading != null) go.textContent = t(MG.uploading < 100 ? "form.uploading" : "form.checking", { pct: MG.uploading }); };
   show();
   try {
-    const r = inCloud() ? await cloudUpload(title, mgFormOptions(), files, (pct) => { MG.uploading = pct; show(); })
+    // the cloud: a JSON request, each file PUT to its own presigned link, then …/start (cloud.js), `first` = how many of the
+    // pages are taken (web/firstpages.js); locally one form upload
+    const r = inCloud() ? await cloudUpload(title, { ...mgFormOptions(), ...window.firstOptions?.(files, mgFormOptions()) }, files, (pct) => { MG.uploading = pct; show(); })
       : await apiUpload("/api/projects", fd, (pct) => { MG.uploading = pct; show(); });
     // only what was sent leaves the form
     const links = urls.split("\n").map((l) => l.trim());

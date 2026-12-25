@@ -12,10 +12,11 @@ const MG_BACK_CODES = ["page_waiting"];   // the GPU job's refusals of an edit t
 const mgSentFor = (id) => [...MG_SENT.values()].some((s) => s.job === id);
 // (➕ an added text box, web/missed.js: its own entry beside the page's 💾 edit, "job|page|addbox"; nothing of it goes
 // back into the line list when it fails, its toast says so: msBackText)
-function mgSentAdd(j, p, body, was = null) {   // (was: an edit of several pages, what its lines were: web/collect.js kpMissed)
+// (was: an edit of several pages, what its lines were: web/collect.js kpMissed; base: the same of any edit: web/kept_cloud.js)
+function mgSentAdd(j, p, body, was = null, base = was) {
   const on = (typeof CLOUD_SENT_ON !== "undefined" && CLOUD_SENT_ON.get(body)) || j;
   MG_SENT.set(j.id + "|" + p.name + (body.addbox ? "|addbox" : ""), { job: j.id, page: p.name, body, rev: Number(on.rev || 0), upd: Number(on.updated || 0), at: Date.now(), seen: false,
-    ...(body.addbox ? { had: (p.units || []).map((u) => u.id) } : {}), ...(was ? { on: was } : {}) });
+    ...(body.addbox ? { had: (p.units || []).map((u) => u.id) } : {}), ...(was ? { on: was } : {}), ...(base ? { base } : {}) });
 }
 // the same value for "nothing chosen" however it is written (the detail's null, the form's "" or 1 for the automatic size)
 const mgNorm = (k, v) => (k === "scale" ? (Number(v) && Math.abs(Number(v) - 1) > 0.01 ? Number(v) : null) : k === "keep" ? !!v
@@ -155,7 +156,7 @@ function lnSizeSet(f, n) {
 function mgSentSync() {
   const j = MG.job; if (!j) return;
   const bad = [...MG_SENT.values()].find((s) => s.job === j.id && s.run?.why); if (bad) kpFailed(bad.run);
-  const back = new Map(), left = [];   // (the pages of one failed edit in one toast; the pages an edit left as they were)
+  const back = new Map(), left = [], says = [];   // (the pages of one failed edit in one toast; the pages an edit left as they were)
   for (const [k, s] of MG_SENT) {
     if (s.job !== j.id || s.run) continue;
     if (mgActive(j.state)) { s.seen = true; continue; }
@@ -180,10 +181,11 @@ function mgSentSync() {
     const code = j.error_code, first = fresh && failed && MG_BACK_CODES.includes(code) ? "code." + code : "", why = [fresh, failed, code].join("|");
     if (back.has(why)) { back.get(why).push(s.page); continue; }
     const pgs = [s.page]; back.set(why, pgs);
-    toast(() => { const page = pgs.map((x) => mgPageName(x)).join(", ");
+    says.push(() => { const page = pgs.map((x) => mgPageName(x)).join(", ");
       return (first ? t(first) + " " : "") + (!fresh ? t("edit.back", { page, code: "no_news" }) : failed ? t("edit.back", { page, code })
-        : t("edit.backRefused", { page })); }, true, 12000);
+        : t("edit.backRefused", { page })); });
   }
+  says.forEach((say) => toast(say, true, 12000));   // (once all its pages are known)
   kpSay(left);
   const pend = [...MG_SENT.values()].filter((s) => s.job === j.id);
   if (!pend.length) return;

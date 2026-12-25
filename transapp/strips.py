@@ -234,12 +234,14 @@ class _Rows:
         return out[0] if len(out) == 1 else np.concatenate(out)
 
 
-def cut_into(src_dir, work_dir, max_pages=300, mp=download.PAGE_MP, max_width=0, names=None):
+def cut_into(src_dir, work_dir, max_pages=300, mp=download.PAGE_MP, max_width=0, names=None, first=0):
     """Stitch the pictures of `src_dir` (name order) into one strip and cut it into page-like pieces written to the new
     folder `work_dir` as 001.png / .jpg … (png when any picture is a png). Nothing in src_dir is changed.
     -> {"from": pictures, "pieces": n, "width": px, "height": px of the whole strip, "forced": cuts made without a quiet row}.
     Raises Refused before anything is decoded for a picture over mp megapixels (also once scaled to the strip's width) or
-    a strip wider than max_width (> 0), and while cutting when the pieces would be more than max_pages."""
+    a strip wider than max_width (> 0), and while cutting when the pieces would be more than max_pages. first > 0
+    (options.first): only the first pieces are written, the others are left out; then "height" is theirs, and "of" says
+    how many pieces the whole strip gives."""
     from PIL import Image
     names = picture_names(src_dir) if names is None else list(names)
     if not names:
@@ -252,11 +254,15 @@ def cut_into(src_dir, work_dir, max_pages=300, mp=download.PAGE_MP, max_width=0,
     heights = [_scaled_height(w, h, width) for w, h in sizes]
     lossless = any(n.lower().endswith(LOSSLESS_EXT) for n in names)
     os.makedirs(work_dir)
-    pieces, forced = [], 0
+    pieces, forced, out, tall = [], 0, 0, sum(heights)
     need, hard = int(HARD_RATIO * width) + 8, int(HARD_RATIO * width)
 
     def emit(arr):
+        nonlocal out, tall
         k = len(pieces) + 1
+        if first and k > first:
+            out, tall = out + 1, tall - arr.shape[0]
+            return
         if k > max_pages:
             raise Refused(f"the strip gives more than {max_pages} pages; split the project")
         name = f"{k:03d}" + (".png" if lossless else ".jpg")
@@ -284,7 +290,8 @@ def cut_into(src_dir, work_dir, max_pages=300, mp=download.PAGE_MP, max_width=0,
         forced += bool(f)
         emit(rows.take(y))
         held -= y
-    return {"from": len(names), "pieces": len(pieces), "width": width, "height": sum(heights), "forced": forced}
+    return {"from": len(names), "pieces": len(pieces), "width": width, "height": tall, "forced": forced,
+            **({"of": len(pieces) + out} if out else {})}
 
 
 def clear_work(work_dir, keep_dir):

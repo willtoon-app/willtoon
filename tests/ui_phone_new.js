@@ -73,7 +73,7 @@ function appPython() {
 const MEASURE = (roots) => {
   const vw = document.documentElement.clientWidth, out = [];
   const shown = (el) => {
-    if (!el.getClientRects().length) return false;
+    if (!el.getClientRects().length || !el.checkVisibility()) return false;   // (text in a closed fold has a place, but is not seen)
     const r = el.getBoundingClientRect(); if (r.width < 2 || r.height < 2) return false;
     for (let p = el; p && p !== document.documentElement; p = p.parentElement) {
       const c = getComputedStyle(p);

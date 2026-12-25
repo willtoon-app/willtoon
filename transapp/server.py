@@ -156,8 +156,9 @@ DOWNLOAD_PATH = re.compile(r"^/api/projects/([^/]+)/download$")
 # group only for a listed kind). download_kind reads its ?what= values from here, so a kind the route starts to serve is
 # listed by the same edit. "psd_text" (the same PSD with editable text, ?what=psd&text=1) is its own entry but no ?what=
 # of its own: download_kind accepts text=1 only while it is listed. "pages" (pages as pictures) is the .cbz's very
-# archive under a .zip name and type (jobs.write_cbz ext), so the hidden-page rule and the flattened drawings are its own.
-DOWNLOAD_KINDS = ("cbz", "pages", "pdf", "script", "clean", "psd", "psd_text")
+# archive under a .zip name and type (jobs.write_cbz ext), so the hidden-page rule and the flattened drawings are its own;
+# "jpg" is the same archive with every page as a JPG (write_cbz jpg).
+DOWNLOAD_KINDS = ("cbz", "pages", "jpg", "pdf", "script", "clean", "psd", "psd_text")
 
 # ?what=psd&text=1: the layered file with its EDITABLE TEXT LAYERS (one per horizontal balloon). It is part of the
 # ticket's target, so a ticket minted for the text-layer file opens only that one and a ticket minted without it opens
@@ -217,7 +218,7 @@ def download_target(path, request):
                 + (f"&text={TEXT_LAYERS}" if text == TEXT_LAYERS else ""))
     return f"{path}?what={what}&format={fmt}"
 # a download's reply type per ?what= (the .cbz keeps the one it always had)
-_CTYPE = {"cbz": "application/vnd.comicbook+zip", "pages": "application/zip",
+_CTYPE = {"cbz": "application/vnd.comicbook+zip", "pages": "application/zip", "jpg": "application/zip",
           "pdf": "application/pdf", "clean": "application/zip",
           "script": "application/octet-stream", "psd": "application/zip", projfile.KIND: projfile.MIME}
 # a single page's layered file is answered bare, with its own type (a .psd / .psb is not a zip to a reader)
@@ -809,6 +810,7 @@ def make_app(cfg, llm=None, gate=None, hub=None, start_jobs=True):
             raise web.HTTPBadRequest(reason="this server saves no project files")
         jobs = user_jobs(request)
         jid = request.match_info["id"]
+        as_png = []   # what=jpg: the pages no JPG can hold, in the archive as PNG (said in X-Willtoon-Png)
         if what == projfile.KIND:   # 💾 the whole project, to go on with later
             build = builds.submit(contextvars.copy_context().run, _project_file, jobs, jid, None, left.is_set)
         elif what == "script":   # 📄 the script: a table of every line, in one of the five formats
@@ -824,6 +826,9 @@ def make_app(cfg, llm=None, gate=None, hub=None, start_jobs=True):
         elif what == "clean":   # 🧼 the cleaned pages and their text masks
             build = builds.submit(contextvars.copy_context().run, _clean_file, jobs, jid, None if browser
                                   else picture_gate.WAIT, left.is_set)
+        elif what == "jpg":     # the same pages as JPG pictures in a .zip
+            build = builds.submit(contextvars.copy_context().run, jobs.zip_file, jid,
+                                  None if browser else picture_gate.WAIT, left.is_set, "_jpg.zip", False, as_png)
         else:                   # the .cbz, or the same pages as a plain .zip
             # comic = is this a comic archive? Only the .cbz gets ComicInfo.xml: the pages .zip is a bag of pictures,
             # not a comic a reader opens (jobs.write_cbz's `comic`)
@@ -869,6 +874,7 @@ def make_app(cfg, llm=None, gate=None, hub=None, start_jobs=True):
             resp = web.StreamResponse(headers={   # (a streamed reply sends the CORS headers itself, as the events do)
                 "Content-Type": ctype,
                 "Content-Disposition": f"attachment; filename*=UTF-8''{urllib.parse.quote(name)}",
+                **({"X-Willtoon-Png": ",".join(urllib.parse.quote(p, safe="") for p in as_png[:100])} if as_png else {}),
                 **request.get("cors", {})})
             resp.content_length = os.fstat(f.fileno()).st_size
             request[_STREAMED] = True   # from here the reply is under way: an error must not be answered a second time
@@ -1450,7 +1456,7 @@ def _cors_middleware(cfg):
         if not origin or not ("*" in allowed or origin.rstrip("/") in allowed):
             return await handler(request)
         hdrs = {"Access-Control-Allow-Origin": origin, "Vary": "Origin",
-                "Access-Control-Expose-Headers": "Content-Disposition"}
+                "Access-Control-Expose-Headers": "Content-Disposition, X-Willtoon-Png"}
         if request.method == "OPTIONS" and request.headers.get("Access-Control-Request-Method"):
             return web.Response(status=204, headers={
                 **hdrs, "Access-Control-Allow-Methods": "GET, POST, PUT, DELETE, OPTIONS",

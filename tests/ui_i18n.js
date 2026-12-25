@@ -656,6 +656,15 @@ async function main() {
     await page.selectOption("#ui-lang", "de"); await sleep(500);
     check(await page.evaluate(() => uiLang() === "en" && document.querySelector('label[for="mg-src"]').textContent === "From"),
       "choosing the broken de pack again: English again");
+    // (a tab from before a release: its sum for a pack it has not loaded yet is the old file's)
+    const says = () => page.evaluate(() => [...document.querySelectorAll("#toast div")].map((x) => x.textContent).join(" | "));
+    check((await says()).includes(await page.evaluate(() => I18N.en["crypt.other"])), `... and it says to reload (${await says()})`);
+    await page.selectOption("#ui-lang", "ko"); await sleep(200); await page.selectOption("#ui-lang", "de"); await sleep(500);
+    check(await page.evaluate(() => uiLang() === "ko" && document.documentElement.lang === "ko" && document.querySelector("#ui-lang").value === "ko" && document.querySelector('label[for="mg-src"]').textContent === I18N.ko["form.from"]
+      && [...document.querySelectorAll("#toast div")].some((x) => x.textContent.includes(I18N.ko["crypt.other"])) && localStorage.getItem("transapp_ui_lang") === "de"),
+      `from a Korean page: it stays Korean, says to reload in Korean, and keeps the choice for the reload (${await says()})`);
+    const asks = page.packRequests.filter((x) => x === "de.js").length;
+    check(asks >= 3, `a pack that failed is asked for again when it is chosen again (${asks} times)`);
     await page.context().close();
     // ---- a pack's tag carries the release's integrity, copied onto the real script the loader adds
     page = await newPage("en-US", { packSri: "es" });

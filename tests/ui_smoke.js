@@ -926,7 +926,7 @@ const NEW_JOB = (id, title, state) => ({ id, title, state, progress: null, optio
       const m = document.querySelector("#rd-menu"), was = [...m.children].map((x) => x.hidden);
       const look = () => { rdMenu(true); const v = [...m.children].filter((x) => x.getClientRects().length).map((x) => (x.tagName === "HR" ? "-" : "x")).join(""); rdMenu(false); return v; };
       const all = look();
-      ["mg-reread", "mg-retranslate", "mg-hide", "mg-page-delete", "mg-download", "ex-open", "mg-download-zip", "mg-pdf"].forEach((i) => { const e = document.getElementById(i); if (e) e.hidden = true; });
+      ["mg-reread", "mg-retranslate", "mg-hide", "mg-page-delete", "mg-download", "ex-open", "mg-download-zip", "mg-download-jpg", "mg-pdf"].forEach((i) => { const e = document.getElementById(i); if (e) e.hidden = true; });
       const few = look();
       [...m.children].forEach((x, i) => { x.hidden = was[i]; });
       return { all, few };
@@ -1055,6 +1055,8 @@ const NEW_JOB = (id, title, state) => ({ id, title, state, progress: null, optio
     // the choice before the first paint: set in <head>, before the page's scripts (app.js held back here) have run
     const slowApp = async (r) => { await sleep(900); r.fulfill({ contentType: "text/javascript", body: fs.readFileSync(path.join(WEB, "app.js")) }); };
     await page.route("http://transapp.test/static/app.js", slowApp);
+    // (this tab's last project is the one just begun, still without lines: it would open again; forgotten, as in a new tab)
+    await ev(() => sessionStorage.removeItem("transapp_tab_v1"));
     await page.reload({ waitUntil: "commit" });
     const early = await page.waitForFunction(() => document.body && typeof appStart === "undefined" && document.documentElement.getAttribute("data-theme") === "dark"
       && getComputedStyle(document.body).backgroundColor === "rgb(22, 21, 19)", null, { timeout: 5000 }).then(() => true, () => false);

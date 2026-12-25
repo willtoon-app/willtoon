@@ -112,8 +112,8 @@ const I18N = {
     "pgact.hide": "Hide this page",
     "pgact.hideTitle": "Leave this page out of the reader, the .cbz and every export; its files stay in the project, and Show again brings it back",
     "pgact.delete": "Delete this page for good",
-    "pgact.deleteTitle": "Remove this page and all its files from the project; this cannot be undone",
-    "pgact.confirmDelete": "Delete {page} for good? Its original, its translation, its lines, its drawing and its history are removed from the project; this cannot be undone.",
+    "pgact.deleteTitle": "Delete this page; you can't get it back",
+    "pgact.confirmDelete": "Delete {page}? You can't get it back.",
     "pgact.hidden": "Hidden pages ({n}):",
     "pgact.show": "Show again",
     "pgact.showTitle": "Put {page} back into the reader, the .cbz and the exports",
@@ -188,8 +188,8 @@ const I18N = {
 
     "list.h2": "Projects",
     "list.empty": "No projects yet.",
-    "list.locked": "Locked · {id}",
-    "list.lockedTitle": "Locked: the name shows once your encryption key is unlocked in this browser.",
+    "list.locked": "Project {id}",
+    "list.lockedTitle": "This project's name can't be read. You can give it a new one.",
     "shell.library": "Library",
     "shell.new": "New project",
     "shell.now": "Now",
@@ -501,8 +501,8 @@ const I18N = {
     "confirm.out": "Take “{title}” out of the line? Continue puts it back.",
     "confirm.leave": "Your edited lines on this page are not applied yet. Leave them?",
     "confirm.retranslate": "Re-translate this page with the translator model? Your edited lines on it are replaced.",
-    "confirm.reread": "Read this page again from the start? Its text is found, translated and lettered again. Your edited lines are replaced. The text boxes you set by hand on this page are lost.",
-    "confirm.delete": "Delete this project? Its original and translated pages are all removed; this cannot be undone.",
+    "confirm.reread": "Read this page again from the start? It is translated and lettered again. Your changes on this page are lost, also the text boxes you set by hand.",
+    "confirm.delete": "Delete this project with all its pages? You can't get it back.",
     "toast.orderFail": "Could not change the order: {msg}",
     "toast.orderSaveFail": "Could not save the order: {msg}",
     "toast.starFail": "Could not change the star: {msg}",
@@ -678,9 +678,9 @@ const I18N = {
     "srv.tooQuick": "too many project starts in a short time; wait a minute and try again",
     "srv.waitUploads": "waiting for the uploads",
     "srv.starting": "starting",
-    "srv.noStart": "the translator service did not start this project; press Continue to try again",
+    "srv.noStart": "the project did not start; press Continue to try again",
     "srv.uploadLate": "the upload did not finish in time; add the project again",
-    "srv.noNews": "the work stopped without a word (no news for 30 minutes); press Continue to try again",
+    "srv.noNews": "the project stopped; press Continue to go on",
     // page turning, a cut-off upload, how the text is read
     "turn.rtl": "Page turning: right to left",
     "turn.ltr": "Page turning: left to right",
@@ -708,8 +708,16 @@ const I18N = {
     "view.deleteBusy": "Delete: possible once this project is done",
     "view.noteParen": " ({note})",
     "brand.slogan": "",
+    "kept.back": "Your {n} changes are still here",
+    "kept.back.one": "Your change is still here",
+    "kept.go": "Go on",
+    "kept.askClose": "Apply them now, keep them for later, or throw them away? Kept changes wait in this browser for up to 14 days.",
+    "kept.ask": "Throw away your {n} changes?",
+    "kept.ask.one": "Throw away your change?",
+    "kept.newer": "Pages that changed in the meantime: {pages}. The newer lines stay. Your older changes to them are not used.",
+    "crypt.other": "That didn't work. Reload the page and try again.",
     // the server's refusals ("code." + its answer code: web/history.js, web/lines.js)
-    "code.unknown": "The service refused this ({code}). Reload the page and try again; if it stays, tell us this code.",
+    "code.unknown": "That didn't work. Please reload the page and try again. If it happens again, tell us this code: {code}",
     "code.bad_size": "The letter size must be between {min} and {max}.",
     "code.too_many_pages": "{pages} pages is more than {max} per project on your plan. Split the project.",
     "code.not_finished": "This project is not finished yet. Continue it first, then change its pages.",
@@ -719,7 +727,7 @@ const I18N = {
     "code.no_project": "This project is gone (deleted).",
     "code.no_file": "This file is gone (deleted).",
     "code.not_found": "Not found. Reload the page.",
-    "code.server_error": "The service had a problem. Try again in a moment.",
+    "code.server_error": "That didn't work. Please try again in a moment.",
     "unit.sent": "Being lettered",
     "unit.relettering": "Lettering again",
     "unit.sentTitle": "Sent with Apply: the GPU job is lettering the page with this line. If that fails, your line comes back here, not applied.",
@@ -873,8 +881,8 @@ const I18N = {
     "pgact.hide": "このページを非表示にする",
     "pgact.hideTitle": "このページを読書モード、.cbz、すべての書き出しから外します。ファイルはプロジェクトに残り、「再表示」で戻せます",
     "pgact.delete": "このページを完全に削除",
-    "pgact.deleteTitle": "このページとそのファイルをすべてプロジェクトから消します。元に戻せません",
-    "pgact.confirmDelete": "{page}を完全に削除しますか？元のページ、翻訳後のページ、セリフ、描き込み、履歴がプロジェクトから消え、元に戻せません。",
+    "pgact.deleteTitle": "このページを削除します。元に戻せません",
+    "pgact.confirmDelete": "{page}を削除しますか？元に戻せません。",
     "pgact.hidden": "非表示のページ（{n}）：",
     "pgact.show": "再表示",
     "pgact.showTitle": "{page}を読書モード、.cbz、書き出しに戻します",
@@ -948,8 +956,8 @@ const I18N = {
 
     "list.h2": "プロジェクト",
     "list.empty": "まだプロジェクトがありません。",
-    "list.locked": "ロック中 · {id}",
-    "list.lockedTitle": "ロック中：このブラウザで暗号化の鍵をロック解除すると、名前が表示されます。",
+    "list.locked": "プロジェクト {id}",
+    "list.lockedTitle": "このプロジェクトの名前を読み取れません。新しい名前を付けられます。",
     "shell.library": "ライブラリ",
     "shell.new": "新しいプロジェクト",
     "shell.now": "処理中",
@@ -1101,7 +1109,7 @@ const I18N = {
     "view.capOrig": "{lang}（原文）",
     "view.notYet": "このページはまだ写植されていません…",
     "view.notLettered": "写植されていません（このページの前で作業が止まりました）。",
-    "view.afterOk": "このページは、見積もりをご確認いただいたあとに翻訳されます。",
+    "view.afterOk": "このページは、料金をご確認いただいたあとに翻訳されます。",
     "view.failedPage": "このページは処理できませんでした。上のエラーを見てください。",
     "src.toggle": "取得元 · {sum} {arrow}",
     "src.nLinks": "{hosts}（リンク {n} 件）",
@@ -1258,8 +1266,8 @@ const I18N = {
     "confirm.out": "「{title}」を順番待ちから外しますか？再開で戻せます。",
     "confirm.leave": "このページで編集したセリフがまだ反映されていません。破棄して移動しますか？",
     "confirm.retranslate": "このページを翻訳モデルで翻訳し直しますか？このページで編集したセリフは置き換えられます。",
-    "confirm.reread": "このページを最初から読み直しますか？テキストの検出、翻訳、文字入れをもう一度行います。編集したセリフは置き換わります。このページで手動設定したテキスト枠は失われます。",
-    "confirm.delete": "このプロジェクトを削除しますか？元のページと翻訳したページがすべて消え、元に戻せません。",
+    "confirm.reread": "このページを最初から読み直しますか？翻訳と文字入れももう一度行います。このページでの変更と、手動で設定したテキスト枠は失われます。",
+    "confirm.delete": "このプロジェクトをすべてのページごと削除しますか？元に戻せません。",
     "toast.orderFail": "並び順を変えられませんでした：{msg}",
     "toast.orderSaveFail": "並び順を保存できませんでした：{msg}",
     "toast.starFail": "お気に入りを変更できませんでした：{msg}",
@@ -1434,9 +1442,9 @@ const I18N = {
     "srv.tooQuick": "短時間にプロジェクトを開始しすぎました。1分待ってからもう一度お試しください",
     "srv.waitUploads": "アップロードの完了待ち",
     "srv.starting": "開始中",
-    "srv.noStart": "翻訳サービスがこのプロジェクトを開始しませんでした。再開を押してもう一度お試しください",
+    "srv.noStart": "プロジェクトが開始されませんでした。「再開」を押してもう一度お試しください",
     "srv.uploadLate": "アップロードが時間内に終わりませんでした。プロジェクトをもう一度追加してください",
-    "srv.noNews": "作業が途中で止まりました（30分間応答なし）。「再開」を押してもう一度お試しください",
+    "srv.noNews": "プロジェクトが止まりました。「再開」を押すと続きます",
     "turn.rtl": "ページめくり：右から左",
     "turn.ltr": "ページめくり：左から右",
     "state.upCut": "アップロード未完了",
@@ -1463,7 +1471,15 @@ const I18N = {
     "view.deleteBusy": "削除：このプロジェクトの完了後にできます",
     "view.noteParen": "（{note}）",
     "brand.slogan": "",
-    "code.unknown": "サービスに断られました（{code}）。ページを再読み込みして、もう一度お試しください。続く場合はこのコードをお知らせください。",
+    "kept.back": "まだ反映していない変更 {n} 件が残っています",
+    "kept.back.one": "まだ反映していない変更が残っています",
+    "kept.go": "続ける",
+    "kept.askClose": "今すぐ反映するか、残しておくか、破棄するかを選んでください。残した変更は、このブラウザに最長14日間残ります。",
+    "kept.ask": "変更 {n} 件を破棄しますか？",
+    "kept.ask.one": "この変更を破棄しますか？",
+    "kept.newer": "その間に変わったページ：{pages}。新しいほうのセリフを残し、それより前の変更は使いません。",
+    "crypt.other": "うまくいきませんでした。ページを再読み込みして、もう一度お試しください。",
+    "code.unknown": "うまくいきませんでした。ページを再読み込みして、もう一度お試しください。また起きる場合は、このコードをお知らせください：{code}",
     "code.bad_size": "文字サイズは{min}から{max}の間にしてください。",
     "code.too_many_pages": "{pages}ページは、ご利用のプランの1プロジェクト{max}ページを超えています。プロジェクトを分けてください。",
     "code.not_finished": "このプロジェクトはまだ終わっていません。先に「再開」で仕上げてから、ページを直してください。",
@@ -1473,7 +1489,7 @@ const I18N = {
     "code.no_project": "このプロジェクトはもうありません（削除されました）。",
     "code.no_file": "このファイルはもうありません（削除されました）。",
     "code.not_found": "見つかりません。ページを再読み込みしてください。",
-    "code.server_error": "サービスで問題が起きました。少ししてから、もう一度お試しください。",
+    "code.server_error": "うまくいきませんでした。少ししてから、もう一度お試しください。",
     "unit.sent": "写植中",
     "unit.relettering": "写植し直し中",
     "unit.sentTitle": "反映で送信済み：GPUジョブがこのセリフでページを写植しています。失敗した場合、セリフは未反映のままここに戻ります。",
@@ -1627,8 +1643,8 @@ const I18N = {
     "pgact.hide": "이 페이지 숨기기",
     "pgact.hideTitle": "이 페이지를 읽기 모드, .cbz, 모든 내보내기에서 빼요. 파일은 프로젝트에 남고 ‘다시 보이기’로 되돌릴 수 있어요",
     "pgact.delete": "이 페이지 완전히 삭제",
-    "pgact.deleteTitle": "이 페이지와 그 파일을 모두 프로젝트에서 지워요. 되돌릴 수 없어요",
-    "pgact.confirmDelete": "{page}를 완전히 삭제할까요? 원본, 번역, 대사, 그림, 기록이 프로젝트에서 지워지고 되돌릴 수 없어요.",
+    "pgact.deleteTitle": "이 페이지를 삭제해요. 되돌릴 수 없어요",
+    "pgact.confirmDelete": "{page}를 삭제할까요? 되돌릴 수 없어요.",
     "pgact.hidden": "숨긴 페이지 ({n}):",
     "pgact.show": "다시 보이기",
     "pgact.showTitle": "{page}를 읽기 모드, .cbz, 내보내기에 다시 넣어요",
@@ -1702,8 +1718,8 @@ const I18N = {
 
     "list.h2": "프로젝트",
     "list.empty": "아직 프로젝트가 없어요.",
-    "list.locked": "잠김 · {id}",
-    "list.lockedTitle": "잠김: 이 브라우저에서 암호화 열쇠를 잠금 해제하면 이름이 보여요.",
+    "list.locked": "프로젝트 {id}",
+    "list.lockedTitle": "이 프로젝트의 이름을 읽을 수 없어요. 새 이름으로 바꿀 수 있어요.",
     "shell.library": "서재",
     "shell.new": "새 프로젝트",
     "shell.now": "진행 중",
@@ -1855,7 +1871,7 @@ const I18N = {
     "view.capOrig": "{lang} (원본)",
     "view.notYet": "이 페이지는 아직 식자되지 않았어요…",
     "view.notLettered": "식자되지 않았어요 (이 페이지 전에 작업이 멈췄어요).",
-    "view.afterOk": "이 페이지는 견적을 확인해 주시면 번역돼요.",
+    "view.afterOk": "이 페이지는 요금을 확인해 주시면 번역돼요.",
     "view.failedPage": "이 페이지는 처리하지 못했어요. 위의 오류를 보세요.",
     "src.toggle": "출처 · {sum} {arrow}",
     "src.nLinks": "{hosts} (링크 {n}개)",
@@ -2012,8 +2028,8 @@ const I18N = {
     "confirm.out": "“{title}” 프로젝트를 대기열에서 뺄까요? 이어서 하기로 다시 넣을 수 있어요.",
     "confirm.leave": "이 페이지에서 고친 대사가 아직 적용되지 않았어요. 그래도 나갈까요?",
     "confirm.retranslate": "이 페이지를 번역 모델로 다시 번역할까요? 이 페이지에서 고친 대사는 바뀌어요.",
-    "confirm.reread": "이 페이지를 처음부터 다시 읽을까요? 글자를 다시 찾아 번역하고 식자해요. 수정한 대사는 바뀌어요. 이 페이지에서 직접 맞춘 텍스트 상자는 사라져요.",
-    "confirm.delete": "이 프로젝트를 삭제할까요? 원본 페이지와 번역된 페이지가 모두 지워지고 되돌릴 수 없어요.",
+    "confirm.reread": "이 페이지를 처음부터 다시 읽을까요? 번역과 식자도 다시 해요. 이 페이지에서 수정한 내용과 직접 맞춘 텍스트 상자는 사라져요.",
+    "confirm.delete": "이 프로젝트를 모든 페이지와 함께 삭제할까요? 되돌릴 수 없어요.",
     "toast.orderFail": "순서를 바꾸지 못했어요: {msg}",
     "toast.orderSaveFail": "순서를 저장하지 못했어요: {msg}",
     "toast.starFail": "즐겨찾기를 바꾸지 못했어요: {msg}",
@@ -2188,9 +2204,9 @@ const I18N = {
     "srv.tooQuick": "짧은 시간에 프로젝트를 너무 많이 시작했어요. 1분 뒤에 다시 해 보세요",
     "srv.waitUploads": "파일이 다 올라오기를 기다리는 중",
     "srv.starting": "시작하는 중",
-    "srv.noStart": "번역 서비스가 이 프로젝트를 시작하지 않았어요. 이어서 하기를 눌러 다시 해 보세요",
+    "srv.noStart": "프로젝트가 시작되지 않았어요. 이어서 하기를 눌러 다시 해 보세요",
     "srv.uploadLate": "업로드가 제시간에 끝나지 않았어요. 프로젝트를 다시 추가하세요",
-    "srv.noNews": "작업이 아무 소식 없이 멈췄어요 (30분 동안 소식 없음). 이어서 하기를 눌러 다시 해 보세요",
+    "srv.noNews": "프로젝트가 멈췄어요. 이어서 하기를 누르면 계속돼요",
     "turn.rtl": "페이지 넘김: 오른쪽에서 왼쪽",
     "turn.ltr": "페이지 넘김: 왼쪽에서 오른쪽",
     "state.upCut": "업로드가 끝나지 않음",
@@ -2217,7 +2233,15 @@ const I18N = {
     "view.deleteBusy": "삭제: 이 프로젝트가 끝나면 할 수 있어요",
     "view.noteParen": " ({note})",
     "brand.slogan": "",
-    "code.unknown": "서비스가 거절했어요 ({code}). 페이지를 새로 고친 뒤 다시 해 보세요. 계속되면 이 코드를 알려 주세요.",
+    "kept.back": "아직 적용하지 않은 변경 {n}건이 그대로 있어요",
+    "kept.back.one": "아직 적용하지 않은 변경이 그대로 있어요",
+    "kept.go": "이어서 하기",
+    "kept.askClose": "지금 적용할지, 남겨 둘지, 버릴지 골라 주세요. 남겨 둔 변경은 이 브라우저에 최대 14일 동안 남아 있어요.",
+    "kept.ask": "변경 {n}건을 버릴까요?",
+    "kept.ask.one": "이 변경을 버릴까요?",
+    "kept.newer": "그사이 바뀐 페이지: {pages}. 더 새로운 대사를 그대로 두고, 그보다 먼저 한 변경은 쓰지 않아요.",
+    "crypt.other": "잘되지 않았어요. 페이지를 새로 고친 뒤 다시 해 보세요.",
+    "code.unknown": "잘 안 됐어요. 페이지를 새로 고친 뒤 다시 해 보세요. 또 그러면 이 코드를 알려 주세요: {code}",
     "code.bad_size": "글자 크기는 {min}에서 {max} 사이여야 해요.",
     "code.too_many_pages": "{pages}페이지는 내 요금제의 프로젝트당 {max}페이지보다 많아요. 프로젝트를 나누세요.",
     "code.not_finished": "아직 끝나지 않은 프로젝트예요. 먼저 ‘이어서 하기’로 끝낸 뒤에 페이지를 고쳐 주세요.",
@@ -2227,7 +2251,7 @@ const I18N = {
     "code.no_project": "이 프로젝트는 이제 없어요 (지웠어요).",
     "code.no_file": "이 파일은 이제 없어요 (지웠어요).",
     "code.not_found": "찾을 수 없어요. 페이지를 새로 고치세요.",
-    "code.server_error": "서비스에 문제가 생겼어요. 잠시 뒤 다시 해 보세요.",
+    "code.server_error": "잘 안 됐어요. 잠시 뒤 다시 해 보세요.",
     "unit.sent": "식자 중",
     "unit.relettering": "다시 식자 중",
     "unit.sentTitle": "적용으로 보냈어요: GPU 작업이 이 대사로 페이지를 식자하고 있어요. 실패하면 대사는 적용되지 않은 채로 여기에 돌아와요.",
@@ -2367,6 +2391,7 @@ function i18nLoadPack(code) {
     (document.head || document.documentElement).appendChild(s);
   });
   I18N_PACK_LOADS[code] = p;
+  p.catch(() => { delete I18N_PACK_LOADS[code]; });   // (chosen again: asked for again)
   return p;
 }
 // true while the page's language is a pack whose words are not in place yet
@@ -2647,9 +2672,11 @@ function setUiLang(code, keep = true) {
   applyI18n(document);
   window.uiRelang?.();
 }
-// a language whose words are in a pack: the menu shows the choice at once, the pack is loaded, then the words swap; a pack
-// that fails to load leaves the page in English (the saved choice stays as it was), with one console warning
+// a language whose words are in a pack: the menu shows the choice at once, the pack is loaded, then the words swap. A pack that
+// fails to load (no network; a tab opened before a release, whose sum for the file is the old one) leaves the page in the language
+// it had and says to reload: the choice is saved, so the page comes back in it
 function setUiLangPacked(code, keep = true) {
+  const was = i18nPackNeeded(UI_LANG) ? "en" : UI_LANG;
   UI_LANG = code;
   if (keep) { try { localStorage.setItem(I18N_KEY, code); } catch (e) { /* storage blocked: this visit only */ } }
   document.documentElement.lang = code;
@@ -2659,13 +2686,14 @@ function setUiLangPacked(code, keep = true) {
     applyI18n(document);
     window.uiRelang?.();
   }, (e) => {
-    console.warn(e.message + ": the page stays in English");
+    console.warn(e.message + ": the page stays in " + was);
     if (UI_LANG !== code) return;
-    UI_LANG = "en";
-    document.documentElement.lang = "en";
-    if (sel) sel.value = "en";
+    UI_LANG = was;
+    document.documentElement.lang = was;
+    if (sel) sel.value = was;
     applyI18n(document);
     window.uiRelang?.();
+    window.toast?.(tLater(t, "crypt.other"), false, 8000);
   });
 }
 // "Automatic": the saved choice is forgotten, so the browser's language counts again (now and on later visits)

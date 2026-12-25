@@ -10,8 +10,8 @@
 // While your own PC letters what an Apply sent, pages turn too: a page left meanwhile is shown as sent until the answer, and
 // what was not applied after all comes back as changes, the pages named (kpGone, kpRefused; the hosted service: MG_SENT).
 // Not kept: a drawing's strokes (a picture, saved by itself, free): the question at the turn is about them alone.
-// Nothing is stored anywhere: a sign-out, another project, a deleted project and a reload end it (projects.js, cloud.js).
-// Another project, a sample, the sign-out button and a reload ask first, also when the only page with changes is hidden (kpAll).
+// A sign-out, another project, a deleted project and a reload end what this tab holds (projects.js, cloud.js). Another
+// project, a sample, the sign-out button and a reload ask first, also when the only page with changes is hidden (kpLost).
 "use strict";
 const KP_PAGES = 500, KP_BYTES = 900000;
 const KP_SEALED = 1040000, KP_UTF8 = new TextEncoder();   // (the pages of a sealed task as they go: crypto.js TASK_MAX, with room for the rest of it)
@@ -165,6 +165,7 @@ function kpLine(units, id, on, taken) {
 }
 function kpRest(u, now, p) {
   const r = { ...u }; if (kpFull(u, now, p)) delete r.scale;
+  if ("look" in r && !now.lettering) delete r.look;   // (🤖 "Use this app's lettering": it has it)
   KP_FIELDS.forEach((k) => {
     if (!(k in r) || mgNorm(k, r[k]) !== mgNorm(k, kpOf(now, k))) return;
     delete r[k];
@@ -279,7 +280,7 @@ function kpSent(send, body, from) {
   send.forEach(({ p, s, open }) => {
     // (what waits for its lines was not sent; of a page hidden meanwhile what is kept stays: kpSync settles it once it is shown)
     if ((!open || !kpWaits(p)) && (!now || now.includes(p.name))) MG_BACK.delete(kpKey(from.id, p.name));
-    if (inCloud()) mgSentAdd({ id: from.id, rev: on.rev, updated: on.updated }, p, body.edits ? s.body : body, body.edits ? s.on : null);
+    if (inCloud()) mgSentAdd({ id: from.id, rev: on.rev, updated: on.updated }, p, body.edits ? s.body : body, body.edits ? s.on : null, s.on);
     if (!open && now) MG.dirty.delete(now.indexOf(p.name));
   });
 }
@@ -338,17 +339,21 @@ function kpReads(now, sent) {
  * is, or the line), or that hold somebody else's text by now (the service leaves such a line, `was`), come back as changes
  * not applied. -> are there any? */
 function kpMissed(j, k, s) {
-  const p = s.on && j.pages.find((x) => x.name === s.page); if (!p) return false;
-  const units = s.body.units.filter((u) => {
-    const now = p.units?.find((x) => x.id === u.id), was = s.on[u.id], ks = KP_FIELDS.filter((x) => x in u && kpSpace(x, u[x]) !== kpSpace(x, was?.[x]));
-    if (now && ks.includes("scale") && kpFull(u, now, p)) ks.splice(ks.indexOf("scale"), 1);   // (asked again, it would be the same)
-    if (!now || !was || !ks.length) return false;
-    return ks.every((x) => kpSpace(x, kpOf(now, x)) === kpSpace(x, was[x]) && !(x === "box" && was.off !== kpOff(now)))
-      || (ks.includes("tr") && !u.retranslate && !kpReads(now.tr, u.tr) && kpSpace("tr", now.tr) !== kpSpace("tr", was.tr));
-  });
+  const p = s.on && j.pages.find((x) => x.name === s.page), units = p ? kpLeft(p, s, s.on, s.still) : [];   // (s.still: kept_cloud.js)
   if (!units.length) return false;
   kpBack(k, { ...s, body: { page: s.page, units } }, true);
   return true;
+}
+/** The lines of a sent page that the edit did not change (`on`: what they were; `still`: only those that are still that,
+ * not those with somebody else's text). */
+function kpLeft(p, s, on, still = false) {
+  return s.body.units.filter((u) => {
+    const now = p.units?.find((x) => x.id === u.id), was = on[u.id], ks = KP_FIELDS.filter((x) => x in u && kpSpace(x, u[x]) !== kpSpace(x, was?.[x]));
+    if (now && ks.includes("scale") && kpFull(u, now, p)) ks.splice(ks.indexOf("scale"), 1);   // (asked again, it would be the same)
+    if (!now || !was || !ks.length) return false;
+    return ks.every((x) => kpSpace(x, kpOf(now, x)) === kpSpace(x, was[x]) && !(x === "box" && was.off !== kpOff(now)))
+      || (!still && ks.includes("tr") && !u.retranslate && !kpReads(now.tr, u.tr) && kpSpace("tr", now.tr) !== kpSpace("tr", was.tr));
+  });
 }
 /** Your own PC's answer to an edit of several pages: the lines it left as they are, by page. -> the pages' numbers
  * (`on`: what they were when they were changed; the project can have been read again since, with somebody else's text) */
@@ -383,6 +388,10 @@ const kpAny = () => (kpOn() ? MG.dirty.size > 0 : MG.dirty.has(MG.page));
 const kpHid = () => (MG.job && kpOn() ? mgHiddenOf(MG.job).filter((p) => MG_BACK.get(kpKey(MG.job.id, p.name))?.on).length : 0);
 /** How many pages have changes that would be lost with the project, the tab or the session: hidden ones count too. */
 const kpAll = () => MG.dirty.size + kpHid();
+/** Would leaving lose changes not applied? */
+function kpLost() {
+  return kpAll() > 0;
+}
 /** The question before every page's changes are lost (another project, a sample, the sign-out): their number first where
  * they are on more than the open page. */
 const kpLeaveWords = () => (edMany() || kpHid() ? lnTn("pages", kpAll()) + "\n\n" : "") + t("confirm.leave");

@@ -679,14 +679,33 @@ def flatten_bands(out_png, mul=None, top=None, frames=None, band=2048):
         canvas.close()
 
 
-def export_page(project_dir, page, wait=None, into=None, gone=None):
+JPG_QUALITY = 92
+JPG_SIDE = 65500     # the longest side the JPG writer takes: a longer page has no JPG
+
+
+def page_canvas(path):
+    """The lettered page (its path) as an RGB picture, without a drawing; the caller closes it."""
+    return _flat_canvas(path)
+
+
+def save_png(canvas, f):
+    canvas.save(f, "PNG")
+
+
+def save_jpg(canvas, f):
+    """The page as a JPG; its colours at the full size (4:4:4), so that coloured letters keep their edges."""
+    canvas.save(f, "JPEG", quality=JPG_QUALITY, subsampling=0)
+
+
+def export_page(project_dir, page, wait=None, into=None, gone=None, save=save_png):
     """The lettered page as it is handed out, flattened when the page has a drawing of its size: its PNG bytes, or —
     with into (a callable that opens the file to write it into, e.g. the .cbz entry) — True once written there, so the
     flattened PNG is never whole in memory. None = no drawing of its size, or a damaged layer file: the caller uses
     out/<page>.png as it is (nothing was written into `into`). The page and its layers are read and flattened holding
     a place at the server's picture gate (`picture_gate`; wait = seconds a request waits for it, else
     picture_gate.Busy; gone = the download's "its client went away", picture_gate.Gone while it waits), so a page
-    waiting for its turn holds nothing. An error writing into `into` is raised."""
+    waiting for its turn holds nothing. An error writing into `into` is raised. save = how the flattened page is written
+    (save_png, or save_jpg with a page of at most JPG_SIDE)."""
     with _lock(project_dir, page):
         m = _meta(project_dir, page)
     size = page_size(project_dir, page)
@@ -705,10 +724,10 @@ def export_page(project_dir, page, wait=None, into=None, gone=None):
         try:
             if into is None:
                 buf = io.BytesIO()
-                canvas.save(buf, "PNG")
+                save(canvas, buf)
                 return buf.getvalue()
             with into() as f:
-                canvas.save(f, "PNG")
+                save(canvas, f)
             return True
         finally:
             canvas.close()

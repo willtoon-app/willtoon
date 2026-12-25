@@ -114,7 +114,6 @@ const SAME_OK = new Map(Object.entries({
   "I18N.unit.horizontal": ["horizontal: the same word in Spanish and Portuguese", "es,pt"],
   "I18N.src.link": ["link: the same word in Portuguese (link)", "pt"],
   "I18N.src.nLinks": ["{hosts} ({n} links): only placeholders and a count", "pt"],
-  "I18N.cloud.plan": ["Plan: {plan}: the word Plan is Spanish too", "es"],
   "I18N.lot.total": ["Total: {amounts}: the word Total is Spanish and Portuguese too", "es,pt"],
   "I18N.cloud.email": ["E-mail: the same spelling in Portuguese", "pt"],
   "I18N.form.font": ["Lettering: the German trade word for it", "de"],

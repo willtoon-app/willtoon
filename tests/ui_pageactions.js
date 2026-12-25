@@ -6,10 +6,10 @@
 // {confirm: true}; detail pages[].hidden, hidden_pages; refusals {error, code}): made-up projects only, no server, no
 // models. It checks:
 // - the words: every pgact.* key in all nine languages (en / ja / ko and the six packs), none empty, none still in English,
-//   the same {placeholders}, no "…"; the ❓ help names what hiding does and that deleting cannot be undone;
+//   the same {placeholders}, no "…"; the ❓ help names what hiding does and that deleting cannot be taken back;
 // - a hidden page is out of the viewer (page count, turning) and listed as "Hidden pages (n):" with "Show again"; the comic
 //   check's left-out mark still finds its page (its record counts every page, hidden ones too);
-// - the ⋯ menu holds both items; Delete asks first ("cannot be undone"): Cancel sends nothing, OK sends {confirm: true};
+// - the ⋯ menu holds both items; Delete asks first ("You can't get it back"): Cancel sends nothing, OK sends {confirm: true};
 //   Hide sends no body and asks nothing; after either the project is read again; Show again brings the page back and goes
 //   to it; the server's last_page / busy refusals come in the page's words; the items wait (greyed, with the reason)
 //   while the project is at work, and Delete on a project's only page;
@@ -172,7 +172,7 @@ async function words(browser) {
       check(!bad.length, `${l}: every pgact.* key in its own words, the same {placeholders}, no "…"` + (bad.length ? ": " + bad.join(", ") : ""));
     }
     check(!keys.some((k) => D.en[k].includes("…")), "en: no pgact.* word holds \"…\"");
-    check(/cannot be undone/.test(D.en["pgact.confirmDelete"]) && /元に戻せません/.test(D.ja["pgact.confirmDelete"]) && /되돌릴 수 없어요/.test(D.ko["pgact.confirmDelete"]),
+    check(/You can.t get it back/.test(D.en["pgact.confirmDelete"]) && /元に戻せません/.test(D.ja["pgact.confirmDelete"]) && /되돌릴 수 없어요/.test(D.ko["pgact.confirmDelete"]),
       "the delete question says it cannot be undone (en, ja, ko)");
     // the page history names the server's hide / show steps (web/history.js HIST_WHAT), in all nine languages
     const hk = ["hist.what.hide", "hist.what.show"];
@@ -217,7 +217,7 @@ async function actions(browser) {
     // ---- delete: Cancel sends nothing
     S.answer = false; S.dialogs = [];
     await P.page.click("#mg-page-delete"); await sleep(300);
-    check(S.dialogs.length === 1 && S.dialogs[0].type === "confirm" && /^Delete page 1 for good\?/.test(S.dialogs[0].text) && /cannot be undone/.test(S.dialogs[0].text)
+    check(S.dialogs.length === 1 && S.dialogs[0].type === "confirm" && /^Delete page 1\?/.test(S.dialogs[0].text) && /You can.t get it back/.test(S.dialogs[0].text)
       && !S.acts.length && await shownNames(P) === "001,002,004", `${tag}: Delete asks first ("${(S.dialogs[0]?.text || "").slice(0, 60)}…"); Cancel sends nothing`);
     // ---- delete: OK sends {confirm: true}, the project is read again
     S.answer = true; S.dialogs = [];

@@ -233,6 +233,8 @@ async def routes(s, base, app, jid):
     cbz_names = names
     st, names = await zip_names(s, f"{url}/download?what=pages")
     check(st == 200 and names == cbz_names, f"the pages as pictures (.zip) lack page 002, as the .cbz ({names})")
+    st, names = await zip_names(s, f"{url}/download?what=jpg")
+    check(st == 200 and names == [n[:-4] + ".jpg" for n in cbz_names], f"the pages as JPG lack page 002 ({names})")
     st, names = await zip_names(s, f"{url}/download?what=clean")
     check(st == 200 and names and not any("002" in x for x in names), f"the cleaned pages lack page 002 ({names})")
     st, names = await zip_names(s, f"{url}/download?what=psd")

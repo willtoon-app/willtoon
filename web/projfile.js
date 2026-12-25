@@ -15,8 +15,14 @@ const PF_NOTES = {
 const PF_WHY = {
   not_project: "pf.badKind", damaged: "pf.badDamaged", newer: "pf.badNewer",
 };
+/** When the service's next day begins (midnight UTC), as the person's own clock shows it. */
+function pfNextDay(now = new Date()) {
+  const at = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), now.getUTCDate() + 1));
+  try { return new Intl.DateTimeFormat(typeof uiLang === "function" ? uiLang() : undefined, { month: "long", day: "numeric", hour: "numeric", minute: "2-digit" }).format(at); }
+  catch (e) { return at.toLocaleString(); }
+}
 /** Why the file `name` was not opened. A reason without a sentence of its own is told in the server's words. */
-const pfWhy = (name, e) => { const k = PF_WHY[e.pf || e.body?.code || e.name]; return k ? t(k, { max: e.body?.max, name }) : t("pf.openFail", { name, msg: e.message }); };
+const pfWhy = (name, e) => { const k = PF_WHY[e.pf || e.body?.code || e.name]; return k ? t(k, { max: e.body?.max, name, when: pfNextDay() }) : t("pf.openFail", { name, msg: e.message }); };
 const PF = { saving: false, pct: 0, queue: [], opening: false };
 const PF_EXT = ".willtoon", PF_FIRST = "manifest.json";
 

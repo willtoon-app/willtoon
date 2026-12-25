@@ -14,9 +14,10 @@ import zipfile
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 import aiohttp  # noqa: E402
 from aiohttp import web  # noqa: E402
+from PIL import Image, ImageChops, ImageStat  # noqa: E402
 
 from tests.fake_llm import Check, FakeLLM, free_port, make_cfg, page_png, tmp_root, zip_of  # noqa: E402
-from transapp import langs, server  # noqa: E402
+from transapp import draw, langs, server  # noqa: E402
 from transapp.jobs import NOT_NOW  # noqa: E402
 
 check = Check()
@@ -544,7 +545,7 @@ async def main_open():
         # so its 200 alone does not count it)
         async with s.get(base + "/api/info") as r:
             exports = (await r.json()).get("exports")
-        kind_query = {"cbz": "", "pages": "?what=pages", "pdf": "?what=pdf", "script": "?what=script&format=csv",
+        kind_query = {"cbz": "", "pages": "?what=pages", "jpg": "?what=jpg", "pdf": "?what=pdf", "script": "?what=script&format=csv",
                       "clean": "?what=clean", "psd": "?what=psd", "psd_text": "?what=psd&text=1", "project": "?what=project"}
         served = {}
         for kind, q in kind_query.items():
@@ -555,9 +556,9 @@ async def main_open():
               and all(served[k] == 200 for k in exports)
               and all(served[k] == 400 for k in kind_query if k not in exports),
               f"GET /api/info exports = the kinds GET …/download serves, and no other ({exports}; {served})")
-        check(exports == ["cbz", "pages", "pdf", "script", "clean", "psd", "psd_text", "project"] and served["psd"] == 200
-              and served["psd_text"] == 200 and served["pages"] == 200 and served["pdf"] == 200,
-              "at this release: the .cbz, the pages as pictures, the PDF, the script, the cleaned pages, both "
+        check(exports == ["cbz", "pages", "jpg", "pdf", "script", "clean", "psd", "psd_text", "project"] and served["psd"] == 200
+              and served["psd_text"] == 200 and served["pages"] == 200 and served["jpg"] == 200 and served["pdf"] == 200,
+              "at this release: the .cbz, the pages as pictures (PNG, JPG), the PDF, the script, the cleaned pages, both "
               "layered PSDs and the project file, each listed and served")
         # pages as pictures: the .cbz's very pages (names, order, bytes) as a plain .zip, named <title>_<dst>.zip
         async with s.get(f"{base}/api/projects/{jid}/download") as r:
@@ -576,6 +577,34 @@ async def main_open():
               and cbz_cd.endswith(".cbz") and pages_cd.endswith(".zip") and pages_cd[:-4] == cbz_cd[:-4],
               f"GET download?what=pages: the .cbz's pages, same names, order and bytes, as application/zip named "
               f"<title>_<dst>.zip, and no ComicInfo.xml in it ({pages_type}; {pages_z.namelist()} vs {cbz_names}; {pages_cd})")
+        # the same pages as JPG: each at its page's size and colours, no comic metadata, <title>_<dst>_jpg.zip; a page longer
+        # than a JPG can be stays its PNG, byte for byte, and the answer names it (readable from another origin, too)
+        async def as_jpg():
+            async with s.get(f"{base}/api/projects/{jid}/download?what=jpg", headers={"Origin": "https://willtoon.com"}) as r:
+                return zipfile.ZipFile(io.BytesIO(await r.read())), r.status, r.headers.copy()
+        jpg_z, st, h = await as_jpg()
+        jpg_cd = urllib.parse.unquote(h.get("Content-Disposition", ""))
+
+        def off(n):   # (kind, same size, the mean and the largest mean-of-a-column difference of a page's JPG from its PNG)
+            a, b = Image.open(io.BytesIO(cbz_z.read(n + ".png"))).convert("RGB"), Image.open(io.BytesIO(jpg_z.read(n + ".jpg")))
+            d = ImageStat.Stat(ImageChops.difference(a, b.convert("RGB"))).mean if a.size == b.size else [255.0]
+            return b.format, a.size == b.size, max(d)
+        stems = [n[:-4] for n in cbz_pics]
+        offs = [off(n) for n in stems] if jpg_z.namelist() == [n + ".jpg" for n in stems] else []
+        check(st == 200 and h.get("Content-Type", "").startswith("application/zip") and offs
+              and all(f == "JPEG" and same and d < 3 for f, same, d in offs)
+              and jpg_cd.endswith("_ko_jpg.zip") and "X-Willtoon-Png" not in h,
+              f"GET download?what=jpg: every page a JPG of its own size and colours, in the .cbz's order, named "
+              f"<title>_<dst>_jpg.zip ({jpg_z.namelist()}; {offs}; {jpg_cd})")
+        _side = draw.JPG_SIDE
+        draw.JPG_SIDE = 10
+        try:
+            png_z, st, h = await as_jpg()
+        finally:
+            draw.JPG_SIDE = _side
+        check(st == 200 and png_z.namelist() == cbz_pics and all(png_z.read(n) == cbz_z.read(n) for n in cbz_pics)
+              and h.get("X-Willtoon-Png") == ",".join(stems),
+              f"... a page no JPG can hold is in the file as its PNG, and the answer names it ({png_z.namelist()}; {h.get('X-Willtoon-Png')})")
         # unlisted, the editable-text PSD is refused (not served as the plain one): text=1 is read only while listed
         _kinds = server.DOWNLOAD_KINDS
         server.DOWNLOAD_KINDS = tuple(k for k in _kinds if k != "psd_text")

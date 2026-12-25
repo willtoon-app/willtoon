@@ -2122,6 +2122,13 @@ class Jobs:
         # the person turns it off
         finder = onoff("finder", form.get("finder"), True,
                        "finder: true (find text outside balloons too: signs, clothes, sound effects) or false")
+        # first: the project takes only the first N pages of its files (download.First), the rest stays out; first_out: the
+        # pages of files that were not even sent. The online service's start asks for it; left out = refused as ever
+        first, out = o.get("first"), o.get("first_out")
+        if first is not None and (type(first) is not int or not 1 <= first <= 5000):
+            raise ValueError("first: a whole number of pages from 1")
+        if out is not None and (first is None or type(out) is not int or not 0 <= out <= 99999):
+            raise ValueError("first_out: a whole number of pages, with first only")
         # 🖼 text on the artwork (transapp/art_text.py): "all" (translate everything) or "narration" (speech bubbles and
         # narration only). Given = checked (anything else refused); left out or null = the saved setting, then "all"
         at = o.get("art_text")
@@ -2130,6 +2137,7 @@ class Jobs:
         return {"src": src, "dst": dst, "rtl": rtl, "strip": strip, "font": font, "direction": direction, "size": round(float(size), 2),
                 "caps": caps, "honorifics": hon, "sfx": sfx, "picture": picture, "skip_plain": skip_plain,
                 "finder": finder, "art_text": at, "model": model if model in store.MODEL_KEYS else "", "ocr": ocr,
+                **({"first": first, **({"first_out": out} if out else {})} if first else {}),
                 **who_mod.resolve(o, form, self.cfg),   # 🤖 / ✍ who + the style note (only when not this app's alone)
                 **translator_choice.resolve(o, form, self.cfg)}
 
@@ -2218,9 +2226,11 @@ class Jobs:
                "run_started": 0.0, "finished": 0.0, "timings": {}, "glossary": {}, "redo": []}
         self._write(jid, job)
         if uploads:
+            first = download.First(opts["first"], opts.get("first_out")) if opts.get("first") else None
             try:
                 n = download.save_uploads(uploads, self.path(jid, "src"), 0, self.max_pages, log=self.log,
-                                          sizes=self.sizes, mp=self.mp, decode=decode or self.decode, checked=checked)
+                                          sizes=self.sizes, mp=self.mp, decode=decode or self.decode, checked=checked,
+                                          first=first)
             except (pageimport.Stopped, picture_gate.Busy):   # the request's client went away, or no turn came: no project
                 shutil.rmtree(self.path(jid), ignore_errors=True)
                 raise
@@ -2233,6 +2243,8 @@ class Jobs:
                 shutil.rmtree(self.path(jid), ignore_errors=True)
                 raise ValueError("no page pictures in those files (pictures, .zip / .cbz, .rar / .cbr, .7z / .cb7, "
                                    ".epub, .pdf, .tif / .tiff or .psd / .psb)")
+            if first and first.of > n:   # what the project says of itself afterwards: the first n of so many pages
+                self._set(jid, first={"n": n, "of": first.of})
             try:
                 self._decide_strip(jid)
             except ValueError:   # strip: true for pictures the cut would refuse by their sizes: no project left
@@ -2290,13 +2302,15 @@ class Jobs:
         then the pieces are put in place by renames (strips.put_in_place), which the next run finishes if the app
         stopped in between."""
         job = self.read(jid)
-        if not (job.get("options") or {}).get("strip"):
+        opts = job.get("options") or {}
+        if not opts.get("strip"):
             return
         src, keep, work = self.path(jid, "src"), self.path(jid, "src_orig"), self.path(jid, "src_cut")
         if not job.get("strip_cut"):
             strips.clear_work(work, keep)
             self._set(jid, state="reading", progress=None, note="cutting the strip into pages")
-            params = {"max_pages": self.max_pages, "mp": self.mp, "max_width": self.strip_width, "memory_mb": self.strip_mb}
+            params = {"max_pages": self.max_pages, "mp": self.mp, "max_width": self.strip_width, "memory_mb": self.strip_mb,
+                      **({"first": opts["first"]} if opts.get("first") else {})}
 
             def started(p):
                 self.procs[jid] = p   # stop() and shutdown() end it as they end the GPU worker
@@ -2308,7 +2322,13 @@ class Jobs:
                 raise Stopped() from None
             finally:
                 self.procs.pop(jid, None)
-            self._set(jid, strip_cut=ans["ok"])
+            # what the project says of itself (`first`: n of so many pages) in the pieces' count, no part of the cut's record:
+            # pictures left out before the cut stand for as many pieces as those that came in gave (`files`: the count
+            # before the cut, for a cut made anew)
+            cut, was = dict(ans["ok"]), job.get("first") or {}
+            of, files = cut.pop("of", cut["pieces"]), was.get("files") or ([was["n"], was["of"]] if was else [1, 1])
+            of = round(of * files[1] / files[0])
+            self._set(jid, strip_cut=cut, **({"first": {"n": cut["pieces"], "of": of, "files": files}} if of > cut["pieces"] else {}))
         strips.put_in_place(src, keep, work)
 
     # ------------------------------------------------------------ worker loop
@@ -5779,7 +5799,32 @@ class Jobs:
             return {"unit": u["id"], "queued": bool(e.get("redo")) or busy, "existing": True}
         return None
 
-    def write_cbz(self, jid, f, wait=None, gone=None, ext=".cbz", comic=True):
+    def _jpg_into(self, z, jid, page, wait=None, gone=None):
+        """The finished page as `<page>.jpg` into the open archive z, its 🎨 drawing in it as in the .cbz -> True; False =
+        the page has a side a JPG cannot have (draw.JPG_SIDE): nothing was written. Decoded holding a place at the picture
+        gate, as a flattened page is."""
+        size = draw.page_size(self.path(jid), page)
+        if not size or max(size) > draw.JPG_SIDE:
+            return False
+
+        def into():
+            return z.open(_cbz_entry(f"{page}.jpg"), "w")
+        if self.drawings and draw.rev(self.path(jid), page) and draw.export_page(
+                self.path(jid), page, wait, into=into, gone=gone, save=draw.save_jpg):
+            return True
+        with picture_gate.held(wait, gone):
+            try:
+                canvas = draw.page_canvas(self.path(jid, "out", page + ".png"))
+            except (OSError, ValueError):
+                return False   # (a damaged picture: handed out as it is, as the .cbz does)
+            try:
+                with into() as f:
+                    draw.save_jpg(canvas, f)
+            finally:
+                canvas.close()
+        return True
+
+    def write_cbz(self, jid, f, wait=None, gone=None, ext=".cbz", comic=True, jpg=None):
         """The finished pages as a .cbz, written into f (a file open for writing that can seek) -> its file name
         "<title>_<dst>.cbz". A hidden page is never in it (visible_pages). A page with a 🎨 drawing goes in flattened
         (the stored out/<page>.png is not changed);
@@ -5800,7 +5845,10 @@ class Jobs:
         disk: a page with no finished picture is left out (the loop skips it), and a count of the project's pages would
         call an empty .cbz a two-page comic. A project with no finished page writes the empty archive it always wrote
         (the entries loop writes none and no ComicInfo is written: comicinfo_xml refuses a page count of 0, and an
-        empty archive has nothing for a reader to read anyway)."""
+        empty archive has nothing for a reader to read anyway).
+
+        jpg = a list: every page goes in as `<page>.jpg` instead (the download's what=jpg); a page that cannot (_jpg_into)
+        goes in as the PNG it is, and its name is added to the list."""
         job = self.read(jid)
         with zipfile.ZipFile(f, "w", zipfile.ZIP_STORED) as z:
             written = 0   # the pictures actually in the archive (the ComicInfo page count)
@@ -5810,6 +5858,11 @@ class Jobs:
                 path = self.path(jid, "out", p + ".png")
                 if not os.path.isfile(path):
                     continue
+                if jpg is not None:
+                    if self._jpg_into(z, jid, p, wait, gone):
+                        written += 1
+                        continue
+                    jpg.append(p)
                 name = f"{p}.png"
                 if self.drawings and draw.rev(self.path(jid), p) and draw.export_page(
                         self.path(jid), p, wait, into=lambda name=name: z.open(_cbz_entry(name), "w"), gone=gone):
@@ -6386,14 +6439,14 @@ class Jobs:
         Image.fromarray(np.where(m, 255, 0).astype("uint8"), mode="L").save(buf, "PNG")
         return buf.getvalue()
 
-    def zip_file(self, jid, wait=None, gone=None, ext=".cbz", comic=True):
+    def zip_file(self, jid, wait=None, gone=None, ext=".cbz", comic=True, jpg=None):
         """The .cbz of the download -> (an open temporary file holding it, at its start; its file name); the caller closes
         the file. Made in the user's folder (the disk of the projects, not a /tmp that may live in memory) and, where the
         system allows it, without a name on the disk at all: it goes when it is closed or when the server stops, so a
-        download the client leaves half-way leaves nothing behind. wait, gone, ext, comic: as write_cbz."""
+        download the client leaves half-way leaves nothing behind. wait, gone, ext, comic, jpg: as write_cbz."""
         f = tempfile.TemporaryFile(dir=self.user_dir, prefix="cbz-", suffix=".tmp")
         try:
-            name = self.write_cbz(jid, f, wait, gone, ext, comic)
+            name = self.write_cbz(jid, f, wait, gone, ext, comic, jpg)
             f.seek(0)
         except BaseException:
             f.close()

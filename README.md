@@ -56,9 +56,8 @@ The original text is removed and the translation written in its place.
   get plain letters. Once every page is there, they get better ones, page by page, while you already read, edit or download.
 - **Your files, in and out.** In: pictures, .zip / .cbz, .rar / .cbr, .7z / .cb7, .epub, .pdf, .tif, .psd / .psb, or a direct
   link to such a file, up to 500 pages a project on your own PC.
-  Out: .cbz, a PDF, PNG pictures, layered
-  Photoshop files (the original, the cleaned page and every line in layers of its own), the script as a table, the cleaned
-  pages.
+  Out: .cbz, a PDF, PNG or JPG pictures, the script as a table, the pages without text, and layered
+  Photoshop files (the original, the cleaned page and every line in layers of its own).
 - **Go on later:** save the whole project as one `.willtoon` file and open it again on any PC with Willtoon, with
   its lines, drawings and undo steps.
 

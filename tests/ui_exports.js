@@ -5,7 +5,7 @@
 // - the groups follow what the server builds (GET /api/info exports): no field or cbz / script / clean = no PSD group,
 //   psd = the layered PSD, psd_text = the editable-text PSD, no script kind = no script groups, only the .cbz = no
 //   Export item; a hidden kind asks for nothing; the rest of a round runs on a server that builds every kind;
-// - Export is offered next to the .cbz once a page is lettered, not before, and never in the cloud;
+// - Export is offered below the downloads once a page is lettered, not before;
 // - the ⋯ menu reaches it by the arrow keys, Enter opens the box (a named modal dialog, named groups, a polite status
 //   line), Tab stays inside, Esc closes it and gives the focus back to ⋯;
 // - every button asks for its own file: the script in csv / tsv / xlsx / docx / txt, the cleaned pages, the layered PSD
@@ -112,6 +112,7 @@ function fileFor(q) {
   const p = new URLSearchParams(q), what = p.get("what");
   if (what === "script") return `${TITLE} 港 script.${p.get("format")}`;
   if (what === "clean") return `${TITLE} cleaned.zip`;
+  if (what === "jpg") return `${TITLE} jpg.zip`;
   const text = p.get("text") === "1" ? " text" : "";
   return p.get("page") ? `${TITLE} ${p.get("page")}${text}.psd` : `${TITLE} psd${text}.zip`;
 }
@@ -190,7 +191,7 @@ async function round(browser, width, keyed) {
         qp.delete("ticket"); qp.delete("link");
         const name = fileFor(qp.toString());
         return await r.fulfill({ status: 200, contentType: "application/octet-stream", body: Buffer.from("made-up file " + qp.toString()),
-          headers: { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}` } });
+          headers: { "Content-Disposition": `attachment; filename*=UTF-8''${encodeURIComponent(name)}`, ...(S.asPng ? { "X-Willtoon-Png": S.asPng } : {}) } });
       } catch (e) { return undefined; }   // (the page stopped it: the request is gone)
     }
     if (rest === "script" && m === "POST") {
@@ -227,15 +228,15 @@ async function round(browser, width, keyed) {
       S.exports = exports;
       await page.goto(BASE + "/");
       await page.waitForFunction(() => typeof MG !== "undefined" && MG.job, null, { timeout: 20000 });
-      await ev(async () => { await mgOpen("zz-ex"); mgGo(1); });
+      await ev(async () => { await mgOpen("zz-ex"); mgGo(1 - MG.page); });   // page 002, wherever it was left
     };
 
     // ---- what the server builds (GET /api/info exports) decides the groups: the page reloaded with each list
     const shown = () => ev(() => {
       const v = (q) => { const el = document.querySelector(q); return !!el && !el.closest("[hidden]") && el.getClientRects().length > 0; };
-      return { script: v('#ex section[aria-labelledby="ex-h-script"]') && v('#ex button[data-ex="script"][data-fmt="csv"]'),
+      return { script: v('#ex section[aria-labelledby="ex-h-script"]') && ["csv", "tsv", "xlsx", "docx", "txt"].every((f) => v(`#ex [data-at="own"] button[data-ex="script"][data-fmt="${f}"]`)),
         back: v('#ex section[aria-labelledby="ex-h-back"]') && v("#ex-back-pick"), pages: v('#ex section[aria-labelledby="ex-h-pages"]'),
-        clean: v('#ex button[data-ex="clean"]') && v("#ex-n-clean"), psd: v("#ex-h-psd") && v('#ex button[data-ex="psd"][data-scope="all"]'),
+        clean: v('#ex [data-at="own"] button[data-ex="clean"]') && v("#ex-n-clean"), psd: v("#ex-h-psd") && v('#ex button[data-ex="psd"][data-scope="all"]'),
         psdText: v("#ex-h-psdt") && v('#ex button[data-ex="psdText"][data-scope="all"]'), psdNote: v('#ex p[data-i18n="ex.psdNote"]') };
     });
     const GATES = [
@@ -273,6 +274,22 @@ async function round(browser, width, keyed) {
     const pgOn = await pagesRow(["cbz", "pages"]), pgOff = await pagesRow(["cbz", "script", "clean"]);
     check(pgOn?.shown && pgOn.query === "what=pages" && pgOff && !pgOff.shown,
       `${tag}: "Pages as pictures (.zip)" while the server lists pages (asking ?what=pages), none without it (${JSON.stringify({ pgOn, pgOff })})`);
+    // the same as JPG: a row of its own; pages the server had to leave as PNG are named beside "saved"
+    const jpgRow = async (kinds) => { await load(kinds); const opened = await openBox();
+      return opened ? await ev(() => { const b = document.querySelector('#ex button[data-ex="jpg"]');
+        return { shown: !!b && !b.closest("[hidden]") && b.getClientRects().length > 0, query: exQuery("jpg", "", null) }; }) : null; };
+    const jgOff = await jpgRow(["cbz", "pages"]); await closeBox();
+    const jgOn = await jpgRow(["cbz", "pages", "jpg"]);
+    check(jgOn?.shown && jgOn.query === "what=jpg" && jgOff && !jgOff.shown, `${tag}: "Pages as JPG" while the server lists jpg (${JSON.stringify({ jgOn, jgOff })})`);
+    for (const [asPng, want] of [["", ""], ["002,1%2C5", E("ex.jpgAsPng", { pages: "002, 1,5" })]]) {
+      S.asPng = asPng;
+      const n = S.downloads.length, name = fileFor("what=jpg"), got = await tryClick('#ex button[data-ex="jpg"]') && await until(() => S.downloads.length > n, 5000);
+      await sleep(100);
+      const msg = await txt("#ex-msg"), more = await ev(() => document.querySelector("#ex-status").textContent);
+      check(got && S.downloads[n] === name && msg === E("ex.saved", { file: name }) && (want ? more.includes(want) : !more.includes("PNG")),
+        `${tag}: Pages as JPG: saved as "${name}"${want ? ", and the pages left as PNG are named" : ", nothing more said"} (${JSON.stringify({ got, msg, more })})`);
+    }
+    S.asPng = ""; await closeBox();
     await load(["cbz"]);
     await tryClick("#rd-more");
     const onlyCbz = await ev(() => { const b = document.querySelector("#ex-open"), c = document.querySelector("#mg-download");
@@ -282,21 +299,21 @@ async function round(browser, width, keyed) {
       `${tag}: a server that builds only the .cbz: no Export item, Download .cbz stays (${JSON.stringify(onlyCbz)})`);
     await load(ALL_KINDS);   // the rest of the round: a server that builds every kind
 
-    // ---- offered: a lettered page, not before, never in the cloud
+    // ---- offered: a lettered page, not before
     const offered = () => ev(() => { const b = document.querySelector("#ex-open"); return !!b && !b.hidden; });
     const first = await offered();
     await ev(() => mgOpen("zz-none"));
     const none = await ev(() => !!document.querySelector("#ex-open")) && !(await offered());
-    await ev(async () => { await mgOpen("zz-ex"); mgGo(1); });
+    await ev(async () => { await mgOpen("zz-ex"); mgGo(1 - MG.page); });   // page 002, wherever it was left
     check(first && none && await offered(), `${tag}: Export is offered for a project with a lettered page, not for one whose pages are not lettered yet (as the .cbz)`);
 
     // ---- the ⋯ menu: the item, its place, by keyboard
     await tryClick("#rd-more");
     const item = await ev(() => {
-      const b = document.querySelector("#ex-open"), cbz = document.querySelector("#mg-download");
+      const b = document.querySelector("#ex-open"), menu = [...document.querySelectorAll("#rd-menu > .rd-mi")].filter((x) => x.getClientRects().length);
       if (!b || b.hidden || !b.getClientRects().length) return null;
       return { popup: b.getAttribute("aria-haspopup"), controls: b.getAttribute("aria-controls"), text: b.textContent.trim(), title: b.title,
-        nextToCbz: cbz?.nextElementSibling === b, cls: b.classList.contains("rd-mi"), type: b.type };
+        nextToCbz: menu[menu.indexOf(b) - 1]?.id === "mg-download", cls: b.classList.contains("rd-mi"), type: b.type };
     });
     check(!!item && item.popup === "dialog" && item.controls === "ex" && item.text === E("ex.open") && item.title === E("ex.openTitle") && item.nextToCbz && item.cls && item.type === "button",
       `${tag}: the ⋯ menu's Export item sits right after Download .cbz, says it opens a dialog, with its words (${JSON.stringify(item)})`);
@@ -317,7 +334,7 @@ async function round(browser, width, keyed) {
       const st = document.querySelector("#ex-status");
       return { role: d.getAttribute("role"), modal: d.getAttribute("aria-modal"), name: lab(d), groups: [...d.querySelectorAll("[role=group]")].map(lab),
         status: st?.getAttribute("role"), live: st?.getAttribute("aria-live"),
-        scripts: [...d.querySelectorAll('button[data-ex="script"]')].map((b) => b.getAttribute("aria-label")),
+        scripts: [...d.querySelectorAll('button[data-ex="script"]')].filter((b) => b.getClientRects().length).map((b) => b.getAttribute("aria-label")),
         pick: document.querySelector("#ex-back-pick")?.getAttribute("aria-describedby"), file: document.querySelector("#ex-back-file")?.accept };
     });
     check(!!dlg && dlg.role === "dialog" && dlg.modal === "true" && dlg.name === E("ex.h2")
@@ -339,8 +356,8 @@ async function round(browser, width, keyed) {
 
     // ---- every button asks for its own file
     const ITEMS = [
-      ...["csv", "tsv", "xlsx", "docx", "txt"].map((f) => ({ sel: `#ex button[data-ex="script"][data-fmt="${f}"]`, q: `what=script&format=${f}`, label: `script ${f}` })),
-      { sel: '#ex button[data-ex="clean"]', q: "what=clean", label: "cleaned pages" },
+      ...["csv", "tsv", "xlsx", "docx", "txt"].map((f) => ({ sel: `#ex [data-at="own"] button[data-ex="script"][data-fmt="${f}"]`, q: `what=script&format=${f}`, label: `script ${f}` })),
+      { sel: '#ex [data-at="own"] button[data-ex="clean"]', q: "what=clean", label: "cleaned pages" },
       { sel: '#ex button[data-ex="psd"][data-scope="all"]', q: "what=psd", label: "layered PSD, all pages" },
       { sel: '#ex button[data-ex="psd"][data-scope="page"]', q: "what=psd&page=002", label: "layered PSD, this page" },
       { sel: '#ex button[data-ex="psdText"][data-scope="all"]', q: "what=psd&text=1", label: "layered PSD with text, all pages" },
@@ -394,7 +411,7 @@ async function round(browser, width, keyed) {
       `${tag}: with the box closed while it worked, the page still saves the file (its name and bytes) and a toast says so (${JSON.stringify({ cameLater, toldLater, browserSaved,
         msg: await txt("#ex-msg"), toast: await txt("#toast"), hidden: await ev(() => document.querySelector("#ex")?.hidden) })})`);
     S.hold = true;
-    const startedRef = await openBox() && await tryClick('#ex button[data-ex="clean"]') && await until(() => !!S.release, 4000);
+    const startedRef = await openBox() && await tryClick('#ex [data-at="own"] button[data-ex="clean"]') && await until(() => !!S.release, 4000);
     await closeBox();
     S.next = json({ error: "the server is busy with another page; try again in a moment", code: "busy" }, 503);
     S.hold = false;
@@ -432,7 +449,7 @@ async function round(browser, width, keyed) {
       { status: 400, body: { error: "40 pages is more than 30 in one layered-PSD download; export a few pages at a time (limits.max_psd_pages)", code: "too_many" }, key: "ex.err.too_many", sel: '#ex button[data-ex="psd"][data-scope="all"]' },
       { status: 504, body: { error: "this export took longer than 10 minutes and was stopped; export fewer pages at a time (limits.psd_seconds)", code: "too_slow" }, key: "ex.err.too_slow", sel: '#ex button[data-ex="psdText"][data-scope="all"]' },
       { status: 400, body: { error: "page 002 is wider than a layered file can hold", code: "too_big" }, key: "ex.err.pageTooBig", sel: '#ex button[data-ex="psd"][data-scope="page"]' },
-      { status: 503, body: { error: "the server is busy with another page; try again in a moment", code: "busy" }, key: "ex.err.busy", sel: '#ex button[data-ex="clean"]' },
+      { status: 503, body: { error: "the server is busy with another page; try again in a moment", code: "busy" }, key: "ex.err.busy", sel: '#ex [data-at="own"] button[data-ex="clean"]' },
       { status: 400, text: "400: what: cbz, script, clean or psd", key: null, what: E("ex.what.script", { ext: "CSV" }), sel: '#ex button[data-ex="script"][data-fmt="csv"]' },
     ];
     for (const rf of REFUSALS) {
@@ -505,7 +522,7 @@ async function round(browser, width, keyed) {
     // ---- the page language: Korean, then German from its pack; a said sentence is worded again
     await openBox();
     const savedName = fileFor("what=script&format=txt");
-    await tryClick('#ex button[data-ex="script"][data-fmt="txt"]');
+    await tryClick('#ex [data-at="own"] button[data-ex="script"][data-fmt="txt"]');
     await until(async () => (await txt("#ex-msg")) === E("ex.saved", { file: savedName }), 4000);
     await ev(() => setUiLang("ko", false));
     const ko = await ev(() => ({ h: document.querySelector("#ex-h2")?.textContent, msg: document.querySelector("#ex-msg")?.textContent,
@@ -529,7 +546,7 @@ async function round(browser, width, keyed) {
       await openBox();
       before = S.req.length;
       const dl = S.downloads.length;
-      await tryClick('#ex button[data-ex="script"][data-fmt="docx"]');
+      await tryClick('#ex [data-at="own"] button[data-ex="script"][data-fmt="docx"]');
       const asked = await until(() => vis("#access"), 4000);
       if (asked) { await page.fill("#ak-key", KEY); await page.click("#ak-ok"); }
       const came = asked && await until(() => S.downloads.length > dl, 5000);

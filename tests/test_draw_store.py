@@ -369,6 +369,15 @@ async def route_tests(cfg):
             check(zp.namelist() == z_pics and all(zp.read(n) == z.read(n) for n in z_pics)
                   and "ComicInfo.xml" in z.namelist() and "ComicInfo.xml" not in zp.namelist(),
                   f"the pages as pictures hold the .cbz's pages, the drawn one flattened ({zp.namelist()} vs {z.namelist()})")
+            # as JPG: the drawing is in the drawn page (nearer to the flattened page than to the lettered one)
+            async with s.get(f"{base}/api/projects/{jid}/download?what=jpg") as r:
+                zj = zipfile.ZipFile(io.BytesIO(await r.read()))
+            jpg1 = np.asarray(Image.open(io.BytesIO(zj.read("001.jpg"))).convert("RGB")).astype(int)
+            bare = np.asarray(Image.open(io.BytesIO(out1)).convert("RGB")).astype(int)
+            changed = np.abs(got1.astype(int) - bare).max(axis=2) > 60
+            near, far = np.abs(jpg1 - got1)[changed].mean(), np.abs(jpg1 - bare)[changed].mean()
+            check(zj.namelist() == ["001.jpg", "002.jpg"] and changed.any() and near < 15 and far > 3 * near,
+                  f"the pages as JPG hold the drawing ({zj.namelist()}; off by {near:.1f}, from the page without it {far:.1f})")
             with open(os.path.join(chd, "out", "001.png"), "rb") as f:
                 check(f.read() == out1, "out/001.png is never changed")
             # undo / delete
