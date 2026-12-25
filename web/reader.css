@@ -117,10 +117,13 @@ html.rd-sheet { scroll-padding-bottom: calc(56vh + 64px); }
 .rd-editing .mg-box:hover, .rd-editing .mg-box:focus-visible { z-index: 2; }
 /* the card's "correct the source" link: a 24 px target */
 #rd-card .mg-src-edit { min-height: 24px; display: inline-flex; align-items: center; }
-.mg-box.rd-sel { border-color: var(--accent); border-width: 3px; background: rgba(194,56,31,.10); box-shadow: 0 0 0 2px #fff; }
+/* (the chosen box: its thick frame stands outside it, since the letters reach the box's edge; dashed or dotted as the box is) */
+.mg-box.rd-sel { --fr: var(--accent); border-color: transparent; background: rgba(194,56,31,.10); }
+.mg-box.rd-sel::before { content: ""; position: absolute; inset: -6px; border: 3px solid var(--fr); border-style: inherit; border-radius: 6px; box-shadow: 0 0 0 1px #fff, inset 0 0 0 1px #fff; pointer-events: none; }
+.rd-editing .mg-box.rd-sel:focus-visible { outline-offset: 6px; }
 .mg-box.rd-sel span { background: var(--ink); }
 /* back on the page after a jump (web/reader.js rdBack): the box flashes once */
-@keyframes rd-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px rgba(194,56,31,.28); } 100% { box-shadow: 0 0 0 2px #fff; } }
+@keyframes rd-flash { 0%, 35% { box-shadow: 0 0 0 3px var(--accent), 0 0 0 8px rgba(194,56,31,.28); } 100% { box-shadow: 0 0 0 2px transparent; } }
 .mg-box.rd-flash { animation: rd-flash 1.6s ease-out 1; }
 
 /* the polite line a row's number speaks (for screen readers only) */

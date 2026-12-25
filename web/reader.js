@@ -45,15 +45,25 @@ function mgrOpen(view = null) {   // view: "src" | "tr" from a click on that pag
     MG.dirty.delete(MG.page);
   }
   Object.assign(MGR, { open: true, page: MG.page, shown: "" });
+  mgrEntry();
   if (view === "src" || view === "tr") MGR.view = view;   // (not saved: 📖 Reader mode / R still open the saved view)
   const r = $("#mg-reader");
   r.hidden = false; document.body.classList.add("mg-reading");
   mgrLabels();
   mgrRender(); mgrPoke(); r.focus();
 }
-function mgrClose() {
+// one history entry while Reader mode is open, as Edit mode's (edEntry): the browser's or the phone's Back closes it
+function mgrEntry() {
+  try {
+    if (!history.state?.reading) history.pushState({ ...(history.state && typeof history.state === "object" ? history.state : {}), reading: 1 }, "");
+    MGR.entry = true;
+  } catch (e) { MGR.entry = false; /* no history here: ✕ and Esc still close it */ }
+}
+function mgrClose(popped = false) {
   if (!MGR.open) return;
   MGR.open = false;
+  if (MGR.entry && popped !== true && history.state?.reading) { ED.skip++; history.back(); }
+  MGR.entry = false;
   if (document.fullscreenElement) document.exitFullscreen().catch(() => {});
   const r = $("#mg-reader");
   if (r.contains(document.activeElement)) document.activeElement.blur();   // so the panel's ← → and R work again
@@ -293,7 +303,13 @@ function mgrWire() {
   if (k1) { k1.checked = mgrSingleKeys(); k1.onchange = () => { try { if (k1.checked) localStorage.removeItem(MGR_KEYS1); else localStorage.setItem(MGR_KEYS1, "off"); } catch (e) { /* storage off: this visit only */ } }; }
   $("#mg-read").onclick = mgrOpen;
   $("#mgr-close").onclick = mgrClose;
-  $("#mgr-prev").onclick = () => mgrSide(-1); $("#mgr-next").onclick = () => mgrSide(1);
+  // (a press counts as a mouse move: the bars stay up for whoever turns page after page; and when they go, the button a mouse
+  // rests on stays, so the next press turns the page too: web/style.css .over)
+  for (const [b, dir] of [[$("#mgr-prev"), -1], [$("#mgr-next"), 1]]) {
+    b.onclick = () => { if (!r.classList.contains("calm")) mgrPoke(); mgrSide(dir); };
+    b.onpointerenter = (e) => b.classList.toggle("over", e.pointerType === "mouse");
+    b.onpointerleave = () => b.classList.remove("over");
+  }
   $$("#mgr-view button").forEach((b) => b.onclick = () => mgrSetView(b.dataset.v));
   $("#mgr-fit").onclick = () => mgrSetFit(MGR.fit === "width" ? "page" : "width");
   $("#mgr-dir").onclick = () => mgrSetDir(!MGR.rtl);
@@ -1652,7 +1668,12 @@ function edWire() {
   // Back: the entry went. A box open over the window (Draw, the question) closes first, as with Esc, and Edit mode stays,
   // with its entry again; else Edit mode closes (with changes not applied its question comes first)
   addEventListener("popstate", (e) => {
-    if (ED.skip > 0) { ED.skip--; return; }
+    const over = MGR.open && MGR.entry && !e.state?.reading;   // (Reader mode is open and its entry went)
+    if (ED.skip > 0) { ED.skip--; if (over) mgrEntry(); return; }   // (closed and opened again before the browser was back)
+    if (over) {
+      if (OV.open) { mgrEntry(); ovClose(OV.open); } else if (!$("#mgr-keys").hidden) { mgrEntry(); $("#mgr-keys").hidden = true; } else mgrClose(true);
+      return;
+    }
     if (!ED.open || !ED.entry || e.state?.edMode) return;
     ED.entry = false;
     if (OV.open) { edEntry(); ovClose(OV.open); return; }

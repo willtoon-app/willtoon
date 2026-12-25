@@ -23,12 +23,13 @@ import { FIND_OPS, ToolError, makeTools } from "./tools.mjs";
 const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODERN = "2026-07-28";
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
+// the version: here and nowhere else (tools/make_mcp_package.py reads it for the npm package and the registry entry)
 const SERVER_INFO = { name: "willtoon-mcp", title: "Willtoon (local bridge)", version: "1.0.0" };
 const MAX_LINE = 256 * 1024 * 1024;   // one message (a new project's pages inline can be big); more = refused
 const MAX_FILE = 1024 * 1024 * 1024;  // a page file read for new_project
 const META = { version: "io.modelcontextprotocol/protocolVersion", caps: "io.modelcontextprotocol/clientCapabilities",
   server: "io.modelcontextprotocol/serverInfo" };
-const INSTRUCTIONS = "Willtoon translates comic projects (English, Japanese, Korean) and letters the translation into the pages. "
+const INSTRUCTIONS = "Willtoon translates comic projects from and into many languages and letters the translation into the pages. "
   + "Start with list_projects, then get_project and get_page_lines (text only; get_page_picture only when the text is not enough). "
   + "Change lines with edit_line, set_line_keep, set_line_style, correct_source or apply_page_edits (several lines, one lettering). "
   + "Over a whole project: find_in_project, then replace_in_project (dry_run first; expect_total guards against a changed project); "
@@ -66,7 +67,7 @@ const HELP = `willtoon-mcp ${SERVER_INFO.version}: the Willtoon tools for your A
   --token KEY       the app's access key, if it has one (env WILLTOON_TOKEN keeps it out of the process list)
   --export-dir DIR  where export_project saves .cbz files (default: ~/Downloads, else the home folder)
   --no-pictures     the agent gets no page pictures (get_page_picture is refused)
-Your agent app starts this program; see docs/MCP.md for its config.`;
+Your agent app starts this program, not you. How to add it to your app: https://willtoon.com/connect`;
 
 // ---------------------------------------------------------------- 🔍 a search with a pattern, off the main thread
 // A regular expression from an agent can run for a very long time on some text (the bridge would answer nothing else
@@ -296,6 +297,14 @@ function main() {
     process.stdout.write("", () => process.exit(0));
   });
   process.stderr.write(`willtoon-mcp ${SERVER_INFO.version}: ready (MCP ${MODERN}; app at ${opts.server}${opts.pictures ? "" : "; pictures off"})\n`);
+  if (process.stdin.isTTY) process.stderr.write("This program waits for an AI agent app; started by hand it does nothing. "
+    + "How to add it to your app: https://willtoon.com/connect (Ctrl+C ends it.)\n");
 }
 
-if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) main();
+/** Started as a program, not imported? npm starts it through a link in node_modules/.bin, so both paths are followed
+ *  to the file itself. */
+function startedAsProgram() {
+  try { return fs.realpathSync(process.argv[1]) === fs.realpathSync(fileURLToPath(import.meta.url)); } catch (e) { return false; }
+}
+
+if (startedAsProgram()) main();

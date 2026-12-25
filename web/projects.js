@@ -64,7 +64,13 @@ async function mgShow() {
   // The top of the list (★ first) — only when nothing is open and no other open was started while the list was loading.
   // A caller's open can be in flight across that await; this fallback opens without keepPage, so it would take the screen
   // and reset the reader to page 1 on a project the person is already reading.
-  if (!MG.job && mgOpenGen === gen0 && MG.jobs.length) await mgOpen(favSort(mgOrdered(), "projects", (j) => j.id)[0].id);
+  if (!MG.job && mgOpenGen === gen0 && MG.jobs.length) {
+    // (a new project begun while the list was loading keeps the screen: this one opens behind it)
+    const form = MG.begun || MG.files.length > 0 || mgHiddenBehind(), open = mgOpen(favSort(mgOrdered(), "projects", (j) => j.id)[0].id);
+    if (form) window.ncShow?.(true, true);
+    await open;
+    if (form && mgHiddenBehind()) window.ncShow(true, true);   // (its ✕, now that there is a project to go back to)
+  }
 }
 // (a top-level function already is window.<name>: assign the function itself; "window.f = (x) => f(x)" would replace f by a
 // wrapper that calls itself until the stack overflows)
@@ -680,6 +686,36 @@ function mgRenderNo() {
   $("#mg-pageno").textContent = n ? `${MG.page + 1} / ${n}` : "–";
   $("#mg-prev").disabled = MG.rtl ? last : first; $("#mg-next").disabled = MG.rtl ? first : last;
 }
+/** The open page is about to be drawn anew (Apply, Undo, Redo, a project read again): its pictures on the screen, so that it is never
+ * white in between. -> [{side, im: the <img>, over: the moved or resized letters shown over it, or an old picture still standing}] */
+function mgPicsHeld(p) {
+  if (MG.picOf !== MG.job.id + "|" + p.name) return [];
+  return $$("#mg-stage .mg-imgwrap").map((w) => {
+    const last = w.querySelector(":scope > .pic-last"), im = last ? last.firstElementChild : w.querySelector(":scope > img");
+    return { side: w.closest(".mg-orig") ? ".mg-orig" : ".mg-tr", im, over: last || w.querySelector(":scope > .mv-show") };
+  }).filter((h) => h.im?.complete && h.im.naturalWidth > 1);
+}
+/** … and drawn: the same picture stays as it is. A new one loads unseen in its own place, and the old one goes when that is there (or
+ * cannot be had: the page shows it as any picture that does not load). */
+async function mgPicKeep({ side, im, over }, p) {
+  const now = $(`#mg-stage ${side} .mg-imgwrap > img`); if (!now) return;   // (another view)
+  if (im.getAttribute("src") === now.getAttribute("src")) { im.alt = now.alt; if (now.dataset.dr) im.dataset.dr = now.dataset.dr; now.replaceWith(im); return; }
+  let last = over?.classList.contains("pic-last") ? over : null;
+  if (!last) {
+    last = document.createElement("div"); last.className = "pic-last"; last.setAttribute("aria-hidden", "true");
+    im.removeAttribute("data-dr"); last.append(im);
+    if (over) { over.className = "mv-last"; last.append(over); }
+  }
+  now.classList.add("pic-next"); now.after(last);
+  const path = mgPath(side === ".mg-orig" ? "src" : "out", p);
+  try {
+    if (inCloud()) await cloudPicLoad(path); else if (accessOn()) await accessPicLoad(path);
+    // (its load first: Firefox's decode() answers for the blank it still shows)
+    while (!now.complete) await new Promise((ok) => { now.addEventListener("load", ok, { once: true }); now.addEventListener("error", ok, { once: true }); });
+    await now.decode();
+  } catch (e) { /* (said by whoever loads it) */ }
+  now.classList.remove("pic-next"); if (last.parentElement === now.parentElement) last.remove();   // (not when the page was drawn once more meanwhile)
+}
 function mgRender() {
   const j = MG.job;
   $("#mg-viewer").hidden = !j; $("#mg-noview").hidden = !!j;
@@ -707,9 +743,12 @@ function mgRender() {
   const relet = p.relettering ? ` <span class="mg-pend mg-relet">${esc(t("unit.relettering"))}</span>` : "";
   const tr = p.done ? `<figure class="mg-fig mg-tr"><div class="mg-imgwrap"><img src="${mgUrl("out", p)}" alt="${esc(t("view.altTr"))}" data-dr="${esc(p.name)}">${mgBoxes(p)}</div><figcaption>${esc(langName(mgDst()))}${relet}</figcaption></figure>`
     : `<figure class="mg-fig mg-tr"><div class="mg-wait">${esc(t(mgPageWhy(j)))}</div><figcaption>${esc(langName(mgDst()))}</figcaption></figure>`;
+  const held = mgPicsHeld(p);
   // side by side: always the original on the left (first on a phone), the translation on the right, in every page language
   // and both reading directions (the reading direction only turns the pages)
   stage.innerHTML = MG.view === "src" ? orig : MG.view === "tr" ? tr : orig + tr;
+  MG.picOf = j.id + "|" + p.name;
+  held.forEach((h) => mgPicKeep(h, p));
   mgImgClicks();
   mgRenderUnits();
   mgBackApply();
@@ -827,9 +866,11 @@ function mgWire() {
   $("#mg-stop").onclick = () => mgAction("stop");
   $("#mg-resume").onclick = () => mgAction("resume");
   $("#mg-delete").onclick = () => mgAction("delete", {}, t("confirm.delete"));
-  // unsaved lines or frames: the browser asks before a reload, the back button or closing the tab (page turns and other
-  // projects ask with confirm.leave)
-  window.addEventListener("beforeunload", (e) => { if (kpAll() || [...MG_SENT.values()].some((s) => s.run)) { e.preventDefault(); e.returnValue = ""; } });
+  // unsaved lines or frames, pages still being uploaded: the browser asks before a reload, the back button or closing the tab
+  // (page turns and other projects ask with confirm.leave)
+  window.addEventListener("beforeunload", (e) => {
+    if (kpAll() || [...MG_SENT.values()].some((s) => s.run) || MG.uploading != null || window.pfcOpening?.size) { e.preventDefault(); e.returnValue = ""; }
+  });
   document.addEventListener("keydown", (e) => {
     if ($("#manga").hidden || /INPUT|TEXTAREA|SELECT/.test(document.activeElement?.tagName || "")) return;
     if (e.ctrlKey || e.metaKey || MGR.open || OV.open || mgHiddenBehind()) return;   // (not behind ⚙: app.js OV; nor "Add a project")
@@ -866,7 +907,7 @@ function mgWipe() {
   clearInterval(MG.poll); MG.poll = null;
   clearInterval(MGN.tick); clearTimeout(MGN.syncT);
   Object.assign(MGN, { syncT: null, syncAt: 0, lastSync: 0, tick: null, ticks: 0, ev: {}, open: false });
-  MG.job = null; MG.jobs = []; MG.info = null; MG.page = 0; MG.dirty.clear(); MG.files = []; MG.uploading = null;
+  MG.job = null; MG.jobs = []; MG.info = null; MG.begun = false; MG.page = 0; MG.dirty.clear(); MG.files = []; MG.uploading = null;
   MG.knownState = null; MG.knownLater = false; MG.doneToast = null; MG.sourceFor = null; MG.sourceOpen = false; MG.applying = false; MG.applyRun = MG.drawn = null;
   MG_SENT.clear(); MG_BACK.clear();
   PR.top.clear(); PR.new.clear(); PR.ran.clear(); prTitle();

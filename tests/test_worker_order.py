@@ -109,6 +109,17 @@ u = dt.build_units([dict(b) for b in cols], [], [], 1000, 1400, "ko")
 check(len(u) == 3 and not any(x.get("columns") for x in u), "ko: no column merge (merge_columns off)")
 u = dt.build_units([dict(b) for b in cols], [], [], 1000, 1400, "en")
 check(len(u) == 3, "en: no column merge")
+# the finder gives a caption column by column, each with the whole caption's top and bottom: a short last column's few letters do not fill
+# its box, so by the box's area they look twice as large, wider than the column (the caption came as two lines, the second lettered large)
+short = cols[:2] + [B(3, [660, 100, 720, 495], "なにぬ", True)]
+u = dt.build_units([dict(b) for b in short], [], [], 1000, 1400, "ja")
+check(len(u) == 1 and u[0].get("columns") == 3 and u[0]["src"].endswith("なにぬ"), f"ja: a last column of three letters in a box for ten is a column of its caption ({[x['src'] for x in u]})")
+u = dt.build_units([dict(b) for b in [cols[0], B(2, [730, 100, 790, 500], "さ", True), B(3, [660, 100, 720, 495], "なにぬねのはひふへほ", True)]], [], [], 1000, 1400, "ja")
+check(len(u) == 1 and u[0].get("columns") == 3, f"... also between two full ones, with one letter ({[x['src'] for x in u]})")
+u = dt.build_units([dict(b) for b in cols[:2] + [B(3, [660, 100, 720, 380], "な", True)]], [], [], 1000, 1400, "ja")
+check(sorted(x.get("columns") or 1 for x in u) == [1, 2], f"... not where its box ends elsewhere: a big letter beside the caption stays its own ({[x['src'] for x in u]})")
+u = dt.build_units([dict(b) for b in cols[:2] + [B(3, [645, 100, 725, 500], "なにぬね", True)]], [], [], 1000, 1400, "ja")
+check(sorted(x.get("columns") or 1 for x in u) == [1, 2], f"... nor letters that fill a wider column: they are larger ({[x['src'] for x in u]})")
 # a box read inside a bigger one outside balloons joins its piece, ko order top to bottom
 inn = [B(1, [100, 100, 500, 400], "BIG", False), B(2, [120, 300, 480, 380], "LOWER", False, inside=1),
        B(3, [120, 120, 480, 200], "UPPER", False, inside=1)]

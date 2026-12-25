@@ -14,11 +14,13 @@ if (typeof tLater !== "function") window.tLater = (f, ...a) => () => f(...a);
 // ---------------------------------------------------------------- utilities
 // msg: the words, or their recipe (tLater(t, "key", vars) or () => …): a toast still showing is worded again in a new
 // page language (web/i18n.js tSay). -> the note that says it
+// a failure stands as long as it takes to read it: 50 ms a character, twice that for Korean, Japanese and Chinese, 12 s at most
+const toastMs = (text, ms) => Math.max(ms, Math.min(12000, [...text].reduce((n, c) => n + (c > "\u2e7f" ? 100 : 50), 0)));
 function toast(msg, err = false, ms = 3500) {
   const d = document.createElement("div");
   if (typeof tSay === "function") tSay(d, msg); else d.textContent = typeof msg === "function" ? msg() : msg;
   if (!d.textContent) return;
-  if (err) d.className = "err";
+  if (err) { d.className = "err"; ms = toastMs(d.textContent, ms); }
   // news is read out politely, a failure at once: two live regions inside #toast (made again if something emptied #toast)
   const box = $("#toast"); if (!box) return;
   const id = err ? "toast-alert" : "toast-say";
@@ -34,6 +36,7 @@ function toast(msg, err = false, ms = 3500) {
   if (same) { same.stand = Math.max(same.stand, ms); if (!same.hidden) toastStand(same); return same; }
   q.appendChild(d);
   if (!err) { setTimeout(() => d.remove(), ms); return d; }
+  d.onclick = () => { clearTimeout(d.timer); d.remove(); toastTurn(); };   // (it may lie over a button: a tap puts it away)
   d.hidden = true; d.stand = ms; toastTurn();
   return d;
 }
@@ -755,11 +758,15 @@ async function appStart() {
   $("#settings").onclick = (e) => { if (e.target.id === "settings") ovClose("settings"); };
   $("#llm-stop").onclick = async () => { try { await postJSON("/api/llm/stop", {}); toast(tLater(t, "toast.llmStopped")); } catch (e) { toast(e.message, true); } };
   try { APP.info = await api("/api/info"); }
-  catch (e) { APP.noServer = e.message; $("#mg-noview").textContent = t("view.noServer", { msg: e.message }); return; }
+  catch (e) {
+    infoNone(e);
+    return;
+  }
   fontFaces();
   window.barRender?.();
   await appRest();
 }
+function infoNone(e) { APP.noServer = e.message; $("#mg-noview").textContent = t("view.noServer", { msg: e.message }); }
 async function appRest() {
   if (APP.started) return;
   APP.started = true;

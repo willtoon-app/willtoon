@@ -19,7 +19,7 @@ export const LIMITS = Object.freeze({ query: 200, replacement: 500, hits: 2000, 
 const PREVIEW = 200;   // lines shown before / after in a plan's preview
 
 /** A refused search: code = bad_pattern (the pattern does not compile; message = the engine's own) | bad_query (a
- *  wrong argument) | bad_name (a name that is not 1 – 40 characters on one line, without control characters:
+ *  wrong argument) | slow_pattern (the engine gave the pattern up on a text) | bad_name (a name that is not 1 – 40 characters on one line, without control characters:
  *  badName); message = a plain sentence. */
 export class FindError extends Error {
   constructor(code, message) { super(message); this.name = "FindError"; this.code = code; }
@@ -82,12 +82,27 @@ function sideOk(edge, neighbour) {
 const wholeWord = (s, start, end) => sideOk(charAt(s, start), charBefore(s, start)) && sideOk(charBefore(s, end), charAt(s, end));
 
 // ---------------------------------------------------------------- one text, one page after the other
-/** Every hit of re in s, left to right, to each(m); empty matches are skipped (the index moves on one character).
- *  -> true when the pattern matched the empty string somewhere. */
-function scan(re, s, whole, each) {
+/** The RegExp that scan runs for a query. An engine may give a pattern up on some text: WebKit's then answers "no match",
+ *  as if there were none. So a pattern gets a last alternative that always matches at the text's end, with an empty group
+ *  of its own as the last one: no match at all then means "given up". */
+function searcher(o) {
+  const re = compile(o);   // (the pattern alone first: what does not compile alone is refused)
+  return o.regex ? new RegExp(`(?:${re.source})|$()`, re.flags) : re;
+}
+/** One step of scan: the next hit or null; slow_pattern when the engine gave up (no match at all, or its own error). */
+function step(re, s, pattern) {
+  if (!pattern) return re.exec(s);
+  let m = null;
+  try { m = re.exec(s); } catch (e) { /* given up with an error (Firefox: too much recursion) */ }
+  if (!m) fail("slow_pattern", "the pattern takes too long");
+  return m.pop() === undefined ? m : null;   // (the added group: only at the end, and never among the hit's own)
+}
+/** Every hit of re (searcher) in s, left to right, to each(m); empty matches are skipped (the index moves on one
+ *  character). -> true when the pattern matched the empty string somewhere. */
+function scan(re, s, whole, pattern, each) {
   let empty = false;
   re.lastIndex = 0;
-  for (let m; (m = re.exec(s)) !== null;) {
+  for (let m; (m = step(re, s, pattern)) !== null;) {
     if (m[0] === "") {
       empty = true;
       if (m.index >= s.length) break;
@@ -128,7 +143,7 @@ function eachLine(job, o, fn) {
  *  2000); total = all hits, pages = how many pages hold one; empty_pattern: true when the pattern matched nothing but
  *  the empty string. state: lineState of the hit's line. */
 export function findInProject(job, q) {
-  const o = q && typeof q === "object" ? q : {}, re = compile(o), inSource = checkIn(o, false), whole = !!o.whole_word;
+  const o = q && typeof q === "object" ? q : {}, re = searcher(o), inSource = checkIn(o, false), whole = !!o.whole_word;
   const limit = Number.isInteger(o.limit) && o.limit >= 1 ? Math.min(o.limit, LIMITS.hits) : LIMITS.hits;
   const hits = [];
   let total = 0, pages = 0, empty = false, last = null;
@@ -136,7 +151,7 @@ export function findInProject(job, q) {
     const s = text(inSource ? u.src : u.tr);
     if (!s) return;
     const state = lineState(u);
-    const e = scan(re, s, whole, (m) => {
+    const e = scan(re, s, whole, !!o.regex, (m) => {
       total++;
       if (last !== p) { last = p; pages++; }
       if (hits.length < limit) hits.push({ page: p.name, line: u.id, start: m.index, end: m.index + m[0].length, match: m[0], state });
@@ -212,13 +227,13 @@ export function replacePlan(job, q, replacement, only) {
   if (typeof replacement !== "string") fail("bad_query", "replacement: a text is needed");
   const rep = replacement.normalize("NFC");
   if (chars(rep) > LIMITS.replacement) fail("bad_query", `replacement: at most ${LIMITS.replacement} characters`);
-  const re = compile(o), chosen = chooser(only), whole = !!o.whole_word, pattern = !!o.regex, plan = newPlan();
+  const re = searcher(o), chosen = chooser(only), whole = !!o.whole_word, pattern = !!o.regex, plan = newPlan();
   plan.total = 0;
   eachLine(job, o, (p, u) => {
     const was = text(u.tr);
     if (!was) return;
     let next = "", at = 0, n = 0;
-    scan(re, was, whole, (m) => {
+    scan(re, was, whole, pattern, (m) => {
       plan.total++;
       if (chosen && !chosen(p.name, u.id, m.index)) return;
       next += was.slice(at, m.index) + (pattern ? expand(rep, m) : rep);

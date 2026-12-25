@@ -19,6 +19,7 @@ import hashlib
 import io
 import json
 import os
+import re
 import shutil
 import sys
 import zipfile
@@ -209,12 +210,22 @@ async def made_up_project(base, title, n=2):
     return jid
 
 
+LANGUAGE = re.compile(r"\b(?:English|German|Spanish|French|Indonesian|Italian|Japanese|Korean|Polish|Portuguese|Russian|Ukrainian|Vietnamese|Chinese)\b")
+
+
+def no_list(res):
+    """What an agent reads first about Willtoon: "many languages"; a list of names would grow old with the next language."""
+    said = res.get("instructions") or ""
+    return "from and into many languages" in said and not LANGUAGE.search(said)
+
+
 async def protocol_modern(b):
     r = await b.rpc("server/discover")
     res = r.get("result", {})
     check(res.get("resultType") == "complete" and res.get("supportedVersions") == [MODERN] and "tools" in res.get("capabilities", {})
           and res.get("_meta", {}).get("io.modelcontextprotocol/serverInfo", {}).get("name") == "willtoon-mcp",
           "server/discover: complete, supportedVersions, tools capability, serverInfo")
+    check(no_list(res), f"server/discover: many languages, none by name ({(res.get('instructions') or '')[:110]})")
     r = await b.rpc("tools/list")
     res = r.get("result", {})
     check(res.get("resultType") == "complete" and res.get("tools") == expected_tools() and res.get("cacheScope") == "public"
@@ -1823,11 +1834,13 @@ async def legacy_and_limits(base):
     res = r.get("result", {})
     check(res.get("protocolVersion") == "2025-06-18" and res.get("capabilities", {}).get("tools") is not None
           and res.get("serverInfo", {}).get("name") == "willtoon-mcp" and "resultType" not in res, "initialize (2025-06-18): the asked revision, tools, serverInfo")
+    check(no_list(res), "initialize: many languages, none by name")
     await b.raw(json.dumps({"jsonrpc": "2.0", "method": "notifications/initialized"}), None)
     r = await b.rpc("tools/list", modern=False)
     check(r.get("result", {}).get("tools") == expected_tools(), "tools/list after initialize (no _meta) = mcp/tools.json")
     r = await b.tool("list_projects", modern=False)
-    check(err_code(r) == "server_unreachable" and "python -m transapp" in r["content"][0]["text"], "the app not running: server_unreachable with what to do")
+    check(err_code(r) == "server_unreachable" and all(x in r["content"][0]["text"] for x in ("python -m transapp", "Not installed yet?", "https://willtoon.com/connect")),
+          "the app not running: server_unreachable with what to do, for somebody who has not installed it too")
     r = await b.tool("get_page_picture", {"project_id": "x", "page": "001"}, modern=False)
     check(err_code(r) == "pictures_off", "--no-pictures: get_page_picture refused with pictures_off")
     r = await b.tool("get_line_review", {"project_id": "x", "page": "001"}, modern=False)
@@ -1836,6 +1849,21 @@ async def legacy_and_limits(base):
     check(r.get("result", {}).get("protocolVersion") == "2025-11-25", "initialize with an unknown revision: answered with 2025-11-25")
     code = await b.close()
     check(code == 0 and not b.bad_lines, "closing stdin ends the bridge (exit 0); every stdout line was JSON")
+
+
+async def through_a_link():
+    """npm starts a package's program through a link in node_modules/.bin."""
+    link = os.path.join(root, "willtoon-mcp")
+    try:
+        os.symlink(BRIDGE, link)
+    except OSError:
+        print("SKIP: no right to make links here (npm writes a .cmd file there)")
+        return
+    said = []
+    for start in (BRIDGE, link):
+        p = await asyncio.create_subprocess_exec(NODE, start, "--version", stdout=asyncio.subprocess.PIPE)
+        said.append((await asyncio.wait_for(p.communicate(), 60))[0].decode("utf-8").strip())
+    check(said[0] and said[1] == said[0], f"started through a link: the bridge answers as it does by its own name ({said})")
 
 
 async def main():
@@ -1863,6 +1891,7 @@ async def main():
         check("ready" in b.stderr and "harbour" not in b.stderr and "made-up" not in b.stderr,
               "stderr: the start line only, no title or line of the user's")
         await legacy_and_limits(base)
+        await through_a_link()
     finally:
         await runner.cleanup()
 

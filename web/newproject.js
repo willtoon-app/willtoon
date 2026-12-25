@@ -251,7 +251,8 @@ async function mgStart() {
   if (MG.starting) return;
   MG.starting = true;
   try { await mgStartOnce(); }
-  finally { MG.starting = false; const ins = APP.info?.installed || {}; $("#mg-go").disabled = !(ins.layout && ins.lama && ins.llm); }
+  // (nothing known yet, GET /api/info not answered: the button stays on)
+  finally { MG.starting = false; const ins = APP.info?.installed; $("#mg-go").disabled = !!ins && !(ins.layout && ins.lama && ins.llm); }
 }
 async function mgStartOnce() {
   const urls = $("#mg-urls").value.trim();
@@ -487,7 +488,8 @@ function ncShow(on) {
 window.ncShow = ncShow;
 (() => {
   const open = mgOpen;
-  mgOpen = function (...a) { if ($(".mg-wrap")?.classList.contains("nc-on")) ncShow(false); return open.apply(this, a); };
+  mgOpen = function (...a) { MG.begun = false; if ($(".mg-wrap")?.classList.contains("nc-on")) ncShow(false); return open.apply(this, a); };
+  for (const e of ["pointerdown", "focusin"]) $("#nc-screen").addEventListener(e, () => { MG.begun = true; });   // (web/projects.js mgShow)
   $$('header a[href="#manga"]').forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); ncShow(true); }));
   $("#mg-new")?.addEventListener("click", () => ncShow(true));
   $("#nc-pick").onclick = () => $("#mg-file").click();

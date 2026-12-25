@@ -51,14 +51,21 @@ when ink is left. LaMa is a stub (it greys its mask and records it), TRANSAPP_MO
   and their outline go, not only their counters; a burst's points and the light halo of dark letters are neither, nor is the
   paper of a balloon or a caption off the balloon map, nor a panel's light ground.
 - a drawn box that was taken for a balloon, its mask wider than the box: its own line and the art past it stay, letters that hang on the
-  line go, the paper keeps its tone from side to side.
+  line go, the paper keeps its tone from side to side; its line is measured without the letters that stand close to it (a letter's foot),
+  from a few points if there are no more (a soft line).
+- a caption in columns, a block each: a letter's tip past the seam of two column boxes goes, and none of it is taken off the eraser
+  model's list unpainted.
+- a finder's box over a balloon's line, more letters beside it: the line and the drawing past it stay. A drawn box whose corners letters
+  cut off keeps its line too, and a letter that cuts a thin corner off goes whole.
+- a caption's last letter of which the mask holds a part goes whole; a drawing beside it, in another ink, stays, and so does everything
+  beyond the masks where writing runs in lines.
 Run: python tests/test_worker_erase.py (from the repo, with the worker's Python)"""
 import json
 import os
 import sys
 
 import numpy as np
-from PIL import Image, ImageDraw, ImageFont
+from PIL import Image, ImageDraw, ImageFilter, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pagekit  # noqa: E402
@@ -628,7 +635,8 @@ out, _ = ip.erase_picture(im_, lay_, tl_, bl_, ip.dilate(tl_ == 1, 5), [1], rows
 left = int((out[where].max(axis=2) < 120).sum())
 check(left == 0 and (out[line_].max(axis=2) < 120).all(), f"a letter with a stroke along the line leaves no stubs on it ({left} px left), and the line is whole")
 
-# a drawn box that was taken for a balloon has a rule of its own for its line (box_lines): the rules for an outline are not asked there
+# a drawn box that was taken for a balloon has a rule of its own for its line (box_lines): what stands on the line is asked for there too, but the
+# rules that clean the line itself after the fill are not
 for taken in (False, True):
     im_, lay_, tl_, bl_, where, line_ = along()
     lay_["bubbles"][0]["taken"] = taken
@@ -640,8 +648,8 @@ for taken in (False, True):
     finally:
         for n, f in real.items():
             setattr(ip, n, f)
-    want = ["edge_letters, as before"] if taken else ["edge_letters", "halved_letters", "line_letters", "line_stubs"]
-    check(sorted(asked) == want, f"the rules for letters on an outline are asked for {'no drawn box' if taken else 'a balloon'} ({sorted(asked)})")
+    want = ["edge_letters, as before", "halved_letters", "line_letters"] if taken else ["edge_letters", "halved_letters", "line_letters", "line_stubs"]
+    check(sorted(asked) == want, f"the rules for letters on an outline are asked for {'a drawn box, not those for the line' if taken else 'a balloon'} ({sorted(asked)})")
 # what line_stubs finds is painted wherever its letters lay, also past the edge of the balloon's map
 im_, lay_, tl_, bl_, where = on_the_line(5, 14, 3, 0, (30, 60, 160))
 named, real = [], ip.line_stubs
@@ -2382,5 +2390,528 @@ for tail, slant, along in ((12, 4, 0), (60, 20, 0), (130, 43, 0), (40, 90, 0), (
     n, m = (int((np.abs(clean - src).sum(axis=2) > 90)[x].sum()) for x in (line, beside))
     check(line.sum() > 1000 and n <= 0.01 * line.sum(), f"... its line and the tail's stay ({n} of {int(line.sum())} px painted)")
     check(beside.sum() >= 30 and m <= 0.25 * beside.sum(), f"... also where the letters hung on it ({m} of {int(beside.sum())} px painted)")
+
+# ---- a letter whose foot stands just over a drawn box's line, a soft bridge between them, with other letters close to the line all round (they were
+# measured as the line, which looked twice as thick: the foot stayed on it). A letter of
+# thin soft strokes, mostly edge, stayed whole: too little of it is in the letters' full colour, and nothing asked whether it stands on the line.
+# With `rise` the box's line rises a little under the letter, where a line drawn from outside ends on it: no outside right behind it, so the
+# line was taken for part of the letter there (a crack in it)
+for soft, rise in ((0, 0), (1, 0), (0, 1)):
+    p = pagekit.Page(330, 270, "en")
+    p.dr.rectangle([0, 0, 330, 270], fill=PAPER)
+    p.dr.line([(152, 212), (152, 270)], fill=INK, width=5 + rise)
+    clean = np.array(p.im)
+    shape = [(70, 50), (260, 50), (260, 212), *[(177, 212), (174, 209), (131, 209), (128, 212)] * rise, (70, 212)]
+    p.dr.line(shape + shape[:2], fill=INK, width=3)
+    line = np.abs(np.array(p.im).astype(int) - clean).sum(axis=2) > 90
+    before = np.array(p.im).astype(int)
+    for k in range(6):                                                          # letters free of the line, 5 px off it
+        for x, y in ((78 + 30 * k, 58), (78 + 30 * k, 78 + 26 * (k % 2))):
+            p.dr.line([(x, y), (x + 14, y)], fill=INK, width=3)
+            p.dr.line([(x + 7, y), (x + 7, y + 14)], fill=INK, width=3)
+    for k in range(5):
+        for x in (78, 238):
+            p.dr.line([(x, 84 + 22 * k), (x + 14, 84 + 22 * k)], fill=INK, width=3)
+            p.dr.line([(x + 12 * (x < 100), 84 + 22 * k), (x + 12 * (x < 100), 98 + 22 * k)], fill=INK, width=3)
+    for a, b in (((140, 184), (164, 184)), ((163, 184), (163, 204)), ((138, 204), (164, 204))):   # the letter: a bar, a stroke down, its foot
+        p.dr.line([a, b], fill=INK, width=2 if soft else 4)
+    if soft:
+        at = (130, 176, 172, 210)
+        p.im.paste(p.im.crop(at).filter(ImageFilter.GaussianBlur(1.0)), at)
+        p.dr.rectangle([158, 206, 164, 210 - 3 * rise], fill=(176, 148, 112))              # ... and the soft bridge down to the line
+    else:
+        p.dr.rectangle([140, 206, 164, 210 - 3 * rise], fill=(176, 148, 112))
+    let = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    ImageDraw.Draw(box := Image.new("L", (330, 270))).polygon(shape, fill=255)
+    box = (np.array(box) > 0) & ~dilate(line, 1)
+    mask = np.zeros((270, 330), bool)
+    mask[40:222, 60:270] = True
+    bi = add_map(p, box)
+    p.bubbles[bi]["taken"] = True
+    u = add_block(p, bbox_of(mask), mask, bi)
+    job, src, clean = run(p, f"erase_foot_{soft}{rise}", {u: {"tr": "x"}})
+    foot = let & box & (np.abs(src - np.array(PAPER)).sum(axis=2) > 200)
+    foot[:178], foot[207:] = False, False
+    n = int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 100)[foot].sum())
+    m = int((np.abs(clean - src).sum(axis=2) > 90)[line].sum())
+    what = f"a letter{' of thin soft strokes' * soft} whose foot stands just over a drawn box's line{', a line from outside ending there' * rise}"
+    check(foot.sum() > 100 and n == 0, f"{what}: goes whole ({n} of {int(foot.sum())} px left)")
+    check(line.sum() > 1500 and m == 0, f"... and the line stays whole ({m} of {int(line.sum())} px painted)")
+
+# ---- a drawn box's line with soft edges, with a step in it, a letter hanging on the step: only a few points of the line meet clean paper
+# (the letters that stand free are not measured), and the line keeps its thickness all the same: with nothing to go by it was painted over
+# straight across the step
+for step in (3, 4):
+    p = pagekit.Page(330, 270, "en")
+    p.dr.rectangle([0, 0, 330, 270], fill=PAPER)
+    shape = [(70, 50), (260, 50), (260, 212), (200, 212), (196, 212 - step), (120, 212 - step), (116, 212), (70, 212)]
+    p.dr.line(shape + shape[:2], fill=tuple(int(a - (a - b) * 0.2) for a, b in zip(PAPER, INK)), width=9)       # (between paper and ink)
+    p.dr.line(shape + shape[:2], fill=INK, width=7)
+    p.dr.rectangle([60, 120, 66, 126], fill=PAPER)
+    p.dr.rectangle([74, 120, 76, 126], fill=PAPER)                                              # (its edge is sharp only here)
+    line = np.abs(np.array(p.im).astype(int) - np.array(PAPER)).sum(axis=2) > 200
+    before = np.array(p.im).astype(int)
+    for y in (70, 104, 138):
+        for x in (92, 132, 172, 212):
+            p.dr.line([(x, y), (x + 24, y)], fill=INK, width=4)
+            p.dr.line([(x + 20, y), (x + 4, y + 24)], fill=INK, width=4)
+    p.dr.line([(140, 178), (166, 178)], fill=INK, width=4)                                      # the letter on the step
+    p.dr.line([(152, 178), (152, 212 - step)], fill=INK, width=4)
+    let = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    ImageDraw.Draw(box := Image.new("L", (330, 270))).polygon(shape, fill=255)
+    box = (np.array(box) > 0) & ~dilate(line, 1)
+    mask = np.zeros((270, 330), bool)
+    mask[40:222, 60:270] = True
+    bi = add_map(p, box)
+    p.bubbles[bi]["taken"] = True
+    u = add_block(p, bbox_of(mask), mask, bi)
+    job, src, clean = run(p, f"erase_step_{step}", {u: {"tr": "x"}})
+    n = int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 200)[let & box].sum())
+    m = int((np.abs(clean - src).sum(axis=2) > 90)[line].sum())
+    check(n == 0 and m == 0, f"a drawn box's soft line with a step of {step} px, a letter on it: the letter goes ({n} px left), the line stays ({m} of {int(line.sum())} px painted)")
+
+# ---- a caption whose columns are a block each, their boxes edge to edge, on old paper that is darker at its ends: a letter's tip that reaches
+# past the seam into the next column's box goes with it (its own column did not paint there, the other took it for ink running on: a row
+# of dots stayed). With lines of a drawing running into the left column's letters that column is the eraser model's: what stands in the
+# margin round the next column's box stays on the model's list (taken off it unpainted, the model drew a smudge round it)
+for drawn in (0, 1):
+    p = pagekit.Page(300, 330, "en")
+    p.dr.rectangle([0, 0, 300, 330], fill=PAPER)
+    for y0, y1 in ((0, 76), (246, 330)):
+        p.dr.rectangle([0, y0, 300, y1], fill=tuple(v - 17 for v in PAPER))
+    cols = []
+    for k, x in enumerate((200, 150, 100)[drawn:]):                             # right to left, 50 px each
+        before = np.array(p.im).astype(int)
+        left = drawn and x == 100
+        for y in (104, 150, 196):
+            p.dr.line([(x + 10, y), (x + (38 if left else 40), y)], fill=INK, width=5)
+            p.dr.line([(x + 38, y), (x + 14, y + 28)], fill=INK, width=5)
+        if k:
+            p.dr.line([(x + 30, 150), (x + (49 if left else 60), 150 if left else 144)], fill=INK, width=5)   # the tip
+        m = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+        if left:
+            for y in (104, 150, 196):
+                p.dr.line([(0, y), (x + 9, y)], fill=INK, width=5)
+        cols.append(m)
+        add_block(p, [x, 30, x + 50, 290], dilate(m, 1), None)
+    let = np.any(cols, axis=0)
+    ids_ = [b["id"] for b in p.blocks]
+    p.units[:] = [dict(p.units[0], blocks=ids_, bbox=[100, 30, 250 - 50 * drawn, 290], columns=len(ids_))]
+    job, src, clean = run(p, f"erase_seam_{drawn}", {1: {"tr": "x"}})
+    n = int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 300)[let].sum())
+    check(let.sum() > 1500 and n == 0 and bool(lama_masks) == bool(drawn),
+          f"a caption in columns, a letter's tip at the seam{', the left column on a drawing' * drawn}: all of it goes ({n} of {int(let.sum())} px left)")
+
+# ---- the finder's text box reaches over a drawn box's line on three sides, and the reader's letters stand beside it: the mask as a whole
+# is no rectangle, but under the finder's box it is one: the line and the drawing under it stay (nothing was asked there, and the eraser model
+# drew a new, broken line round the box)
+p = pagekit.Page(420, 330, "en")
+p.dr.rectangle([0, 0, 420, 330], fill=(96, 130, 84))
+for k in range(12):
+    p.dr.line([(0, 30 + 26 * k), (99, 40 + 26 * k)], fill=(50, 80, 50), width=2)
+p.dr.rectangle([100, 60, 300, 250], fill=PAPER)
+clean = np.array(p.im)
+p.dr.rectangle([100, 60, 300, 250], outline=INK, width=3)
+line = np.abs(np.array(p.im).astype(int) - clean).sum(axis=2) > 90
+let = np.any([draw_text(p, (126 + 34 * c, 88 + 32 * k), ch, size=26, fill=INK, anchor="mm") for c, col in enumerate(("KAT", "TORNE", "MIBAN", "GENTS", "RUSEN"))
+              for k, ch in enumerate(col)], axis=0)
+body = np.zeros((330, 420), bool)
+body[64:247, 104:297] = True
+under = np.zeros((330, 420), bool)
+under[53:257, 92:212] = True
+add_block(p, [92, 53, 212, 257], under | dilate(let, 2), add_map(p, body, False))
+job, src, clean = run(p, "erase_box_beside", {1: {"tr": "x"}})
+n, m = (int((np.abs(clean - src).sum(axis=2) > 60)[x].sum()) for x in (line, ~dilate(body, 4)))
+check(line.sum() > 2000 and n == 0 and m == 0, f"the finder's box over a balloon's line, more letters beside it: the line and the drawing stay ({n} and {m} px painted)")
+n = int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 200)[let].sum())
+check(let.sum() > 2000 and n == 0, f"... and the letters go ({n} of {int(let.sum())} px left)")
+
+# ---- a narrow drawn box taken for a balloon, letters on its line that cut two opposite corners off its map: what is left fills less of its
+# rectangle than a box does, and it lost its rule for its line: the eraser model got the line's surroundings over a whole side, and the line broke
+p = pagekit.Page(420, 330, "en")
+p.dr.rectangle([0, 0, 420, 330], fill=(214, 140, 92))
+p.dr.rectangle([150, 40, 240, 240], fill=PAPER)
+clean = np.array(p.im)
+p.dr.rectangle([150, 40, 240, 240], outline=INK, width=3)
+line = np.abs(np.array(p.im).astype(int) - clean).sum(axis=2) > 90
+before = np.array(p.im).astype(int)
+for a, b in (((170, 42), (170, 92)), ((158, 58), (184, 54)), ((158, 74), (186, 70)), ((152, 108), (184, 102)),                       # on the top and the left side
+             ((206, 186), (238, 184)), ((214, 186), (208, 226))):                                                             # on the right side
+    p.dr.line([a, b], fill=INK, width=4)
+for x, y, ch in ((174, 140, "S"), (174, 172, "T"), (174, 206, "Y"), (216, 64, "N"), (216, 98, "K"), (216, 132, "M"), (216, 162, "T")):
+    draw_text(p, (x, y), ch, size=26, fill=INK, anchor="mm")
+let = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+body = np.zeros((330, 420), bool)
+body[44:237, 154:237] = True
+body[44:110, 154:188] = body[184:237, 204:237] = False                          # (as the search gives it)
+mask = np.zeros((330, 420), bool)
+mask[34:232, 140:236] = True
+bi = add_map(p, body, False)
+p.bubbles[bi]["taken"] = True
+add_block(p, bbox_of(mask), mask, bi)
+job, src, clean = run(p, "erase_box_corners", {1: {"tr": "x"}})
+round_it = np.ones((330, 420), bool)
+round_it[38:243, 148:243] = False
+off_line = line & ~dilate(let, 4)
+n, k = (int((np.abs(clean - src).sum(axis=2) > 60)[x].sum()) for x in (off_line, round_it))
+m = int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 220)[let & ~dilate(line, 2)].sum())   # (what the stub greyed is gone)
+check(off_line.sum() > 1000 and n <= 0.01 * off_line.sum() and k <= 60, f"a drawn box with two corners cut off by letters: its line and the drawing round it stay ({n} and {k} px painted)")
+check(let.sum() > 1500 and m <= 0.01 * let.sum(), f"... and the letters go ({m} of {int(let.sum())} px left)")
+
+# ---- a narrow drawn box taken for a balloon, one letter that touches its top and its left side: the corner behind it is under a third as wide as
+# long, like the line of a box drawn crooked, and half of the letter stayed on the clean page; this box is drawn crooked, too, so its corner is wider
+# than the box's rectangle, and the ends of the letter's bars stayed there. The ground under a step in a box's line, in the paper's colour, is past the
+# line, and the line stays: a strip over three letters long, a flat one of a quarter of a letter
+
+
+def thin_corner(size, outside):
+    """A box with letters `size` px high; the first one cuts a strip off its top left corner, or (`outside`: the box's right side, how much
+    higher its lower right part ends, from where on) the ground under a step is as light as its paper. -> (page, letters, the line off them)"""
+    p = pagekit.Page(420, 420, "en")
+    p.dr.rectangle([0, 0, 420, 420], fill=PAPER if outside else (214, 140, 92))
+    x1, step, foot = outside or (240, 0, 196)
+    top = 150 if outside else 141
+    shape = [(top, 40), (x1, 40), (x1, 240 - step), (foot, 240 - step), (foot, 240), (150, 240), (150, 118)]
+    p.dr.polygon(shape, fill=PAPER)
+    clean = np.array(p.im)
+    p.dr.line(shape + shape[:1], fill=INK, width=3)
+    line = np.abs(np.array(p.im).astype(int) - clean).sum(axis=2) > 90
+    before = np.array(p.im).astype(int)
+    if not outside:
+        for a, b in (((168, 42), (168, 104)), ((149, 58), (186, 54)), ((150, 82), (188, 78))):
+            p.dr.line([a, b], fill=INK, width=4)
+    for k in range(0 if outside else 2, 6):
+        draw_text(p, (174, 60 + 31 * k), "STYMNK"[k], size=26, fill=INK, anchor="mm")
+    for c in range(1, 4 if outside else 2):
+        for k in range(5):
+            draw_text(p, (174 + 42 * c - 4, 64 + 31 * k), "KENTORAMIBUTSGE"[5 * c + k - 5], size=26, fill=INK, anchor="mm")
+    let = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    ImageDraw.Draw(body := Image.new("L", (420, 420))).polygon(shape, fill=255)
+    body = (np.array(body) > 0) & ~dilate(line, 1)
+    if not outside:
+        body[:106, :171] = False                                                # (as the search gives it: cut off by the letter)
+    mask = np.zeros((420, 420), bool)
+    mask[34:246, top - 8:x1 + 8] = True
+    bi = add_map(p, body, False)
+    p.bubbles[bi]["taken"] = True
+    n = int(1.6 * (x1 - 150) * 200 / 1.25 / size ** 2)                          # (as many letters as make their size, half as wide as high)
+    add_block(p, bbox_of(mask), mask, bi, src="N" * n)
+    near = np.zeros((420, 420), bool)                                           # (round the corner the line is the eraser model's, as before)
+    near[:130, :200] = outside is None
+    return p, let & ~dilate(line, 2), line & ~dilate(let, 4) & ~near
+
+
+for name, step in (("a letter that cuts a thin corner off a drawn box", None), ("a drawn box with a long step in its line", (340, 16, 232)), ("a drawn box with a flat step in its line", (300, 8, 226))):
+    p, let, line = thin_corner(30, step)
+    off = ip.box_lines(np.array(p.im), {"w": 420, "h": 420, "src": "en", "blocks": p.blocks, "units": p.units, "bubbles": p.bubbles}, p.tlab, p.blab.astype(int), [1], 2)
+    n, m = int((off & let).sum()), int((line & ~off).sum())
+    check(let.sum() > 1000 and n == 0, f"{name}: the letters go whole ({n} of {int(let.sum())} px taken off the mask)")
+    check(line.sum() > 1000 and m == 0, f"... and its line{' away from the corner' if step is None else ''} stays ({m} of {int(line.sum())} px not taken off the mask)")
+
+# ---- old paper is darker on one side: a letter that stands on a drawn box's line gets the paper's colour of its place, as the letters inside the
+# box. One colour for the whole box showed the letter's shape
+p = pagekit.Page(700, 420, "en")
+shade = np.array(PAPER) - np.linspace(0, 24, 700)[None, :, None] * np.ones((420, 1, 3))
+p.im.paste(Image.fromarray(shade.round().astype(np.uint8)))
+p.dr.rectangle([60, 60, 640, 340], outline=INK, width=4)
+line = np.abs(np.array(p.im).astype(int) - shade).sum(axis=2) > 90
+before = np.array(p.im).astype(int)
+for x in (100, 590):                                                            # (a T on the box's upper line, near either end)
+    p.dr.rectangle([x - 2, 62, x + 2, 94], fill=INK)
+    p.dr.rectangle([x - 14, 90, x + 14, 94], fill=INK)
+on = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+for k in range(3):
+    draw_text(p, (110, 150 + 60 * k), "KENTORAMI BUTSUGE"[k:k + 13], size=44, fill=INK)
+body = np.zeros((420, 700), bool)
+body[66:335, 66:635] = True
+bi = add_map(p, body & ~dilate(on, 1), False)
+p.bubbles[bi]["taken"] = True
+mask = np.zeros((420, 700), bool)
+mask[56:344, 56:644] = True
+add_block(p, bbox_of(mask), mask, bi, src="TT" + "KENTORAMI BUTSUGE" * 2)
+job, src, clean = run(p, "erase_shade", {1: {"tr": "x"}})
+on &= ~dilate(line, 3)
+d = np.abs(clean - shade).sum(axis=2)[on]
+check(on.sum() > 300 and d.max() <= 12, f"a letter on a drawn box's line, the paper darker on one side: the paper's colour of its place (at most {d.max():.0f} off, sum of three; {int(on.sum())} px)")
+
+# ---- a drawn box's tail: where it begins, the box's line can go up round a bit of the ground outside. That is the line, no letter that stands on
+# it (a piece of the line was painted away; judged on what is taken for letters: the eraser model draws some of it again). A letter beside it on
+# the same line is found as before, also where the line is open and the ground outside and the paper are one
+for gap in (False, True):
+    p = pagekit.Page(700, 460, "en")
+    grain = np.random.default_rng(5).normal(0, 14, (460, 700, 1))               # (an old scan: the ground outside is grainy, some of it close to the paper)
+    p.im.paste(Image.fromarray(np.clip(np.array((214, 168, 128)) + grain, 0, 255).astype(np.uint8)))
+    round_ = [(60, 60), (640, 60), (640, 340), (272, 340), (270, 322), (250, 325), (246, 340), (226, 354), (220, 374), (196, 398), (204, 362), (190, 340), (60, 340)]
+    p.dr.polygon(round_, fill=PAPER)
+    p.dr.line(round_ + round_[:2], fill=INK, width=4)
+    if gap:
+        p.dr.rectangle([420, 336, 428, 345], fill=PAPER)
+    before = np.array(p.im).astype(int)
+    for g, c in ((1, tuple(v - 40 for v in PAPER)), (0, INK)):                  # (a letter on the line, with its soft edge)
+        p.dr.rectangle([500 - g, 316 - g, 503 + g, 337], fill=c)
+        p.dr.rectangle([500 - g, 316 - g, 513 + g, 319 + g], fill=c)
+    on = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    for k in range(5):
+        draw_text(p, (110, 90 + 36 * k), "KENTORAMI BUTSUGE"[k:k + 13], size=24, fill=INK)
+    body = np.zeros((460, 700), bool)
+    body[64:338, 64:637] = True
+    bi = add_map(p, body, False)
+    p.bubbles[bi]["taken"] = True
+    mask = np.zeros((460, 700), bool)
+    mask[56:346, 56:646] = True
+    add_block(p, bbox_of(mask), mask, bi, src="L" + "KENTORAMI BUTSUGE" * 4)
+    lay = {"w": 700, "h": 460, "src": "en", "blocks": p.blocks, "bubbles": p.bubbles}
+    stand = ip.outline_cuts(np.array(p.im), lay, p.tlab.astype(np.int32), p.blab.astype(np.int32), [1], np.zeros(on.shape, bool))[4]
+    root = np.zeros((460, 700), bool)
+    root[318:338, 243:276] = True
+    got, took = int((on & stand)[:336].sum()), int((root & stand).sum())
+    check(got >= 0.95 * on[:336].sum() and (gap or took == 0),
+          f"a letter on a drawn box's line is found{', a gap in the line' if gap else '; the line round the ground outside, where the tail begins, is none'} ({got} of {int(on[:336].sum())} px{'' if gap else f', {took} px of the line'})")
+
+# ---- the last column of a caption is one letter, and the finder's box stands beside it: the mask holds a part of the letter only, and the
+# rest stood on the clean page as a speck. It goes whole. A small drawn frame that a mask brushes is no letter, whatever its size: it is not
+# in the letters' ink. Only where text runs in columns: in other writing no such box was seen, and the drawings beside it were at risk
+for lang in ("ja", "ko"):
+    p = pagekit.Page(360, 330, lang)
+    grain = np.random.default_rng(3).normal(0, 10, (330, 360, 1)) + np.array(PAPER)   # (old paper: half of the letter was the eraser model's)
+    p.im.paste(Image.fromarray(grain.clip(0, 255).astype(np.uint8)))
+    col = np.any([draw_text(p, (240, 60 + 30 * k), ch, size=27, fill=INK, anchor="mm") for k, ch in enumerate("ソノウチハチ")], axis=0)
+    one = draw_text(p, (200, 60), "ガ", size=27, fill=INK, anchor="mm")
+    before = np.array(p.im).astype(int)
+    p.dr.rectangle([226, 236, 250, 256], fill=(150, 170, 200), outline=(20, 60, 150), width=3)
+    frame = np.abs(np.array(p.im).astype(int) - before).sum(axis=2) > 0
+    x0, y0, x1, y1 = bbox_of(one)
+    part = one & (np.arange(330) >= y0 + 12)[:, None]                           # (the mask: its lower part)
+    add_block(p, bbox_of(col), dilate(col, 1), None, src="ソノウチハチ")
+    add_block(p, [x0 - 2, y0 + 12, x1 + 2, y1 + 12], part, None, src="ガ")
+    brush = frame & (np.arange(330) < 240)[:, None]
+    p.tlab[brush] = 1
+    job, src, clean = run(p, f"erase_half_{lang}", {1: {"tr": "x"}, 2: {"tr": "x"}}, {"src": lang, "dst": "en", "sfx": False})
+    left = np.abs(clean - np.array(PAPER)).sum(axis=2) > 100   # (more than the paper's own grain, which the fill has too)
+    n, m = int(left[one].sum()), int((np.abs(clean - src).sum(axis=2) > 60)[frame & ~dilate(brush, 6)].sum())   # (what the stub greyed counts as left)
+    if lang == "ja":
+        check(one.sum() > 150 and part.sum() < 0.7 * one.sum() and n == 0, f"a caption's last letter, its mask holds {int(part.sum())} of {int(one.sum())} px: it goes whole ({n} px left)")
+        check(int((np.abs(clean - np.array(PAPER)).sum(axis=2) > 230)[col].sum()) == 0, "... with the caption beside it")
+    else:
+        check(n > 20, f"a page whose writing runs in lines: nothing is taken beyond the masks ({n} px of a mark stay)")
+    check(frame.sum() > 400 and m == 0, f"... and a small drawn frame its mask brushes stays ({m} px of it painted, {lang})")
+
+# ---- paper_grain: a paper fill on an old scan gets the grain and the shade of the paper beside it; white and even paper stays as it was filled
+
+
+def scan(dev, tone=(228, 200, 158), dark=0, seed=3, size=(360, 520)):
+    """Made-up paper: blotches of a few px (std `dev` of a channel) on `tone`, darker by `dark` towards the right. -> uint8"""
+    h, w = size
+    g = np.random.default_rng(seed).normal(0, 1, (h, w)).astype(np.float32)
+    g = cv2.GaussianBlur(g, (0, 0), 1.2)
+    a = np.array(tone, np.float32) - np.linspace(0, dark, w)[None, :, None] + (g / g.std() * dev)[..., None]
+    return np.clip(np.round(a), 0, 255).astype(np.uint8)
+
+
+def filled(im, box, tone=None, line=None):
+    """The page `im` with letters in `box`, and the same page with one even colour over the box (as the paper fills leave it). -> page, erased"""
+    x0, y0, x1, y1 = box
+    src, out = im.copy(), im.copy()
+    tone = np.median(im[y0:y1, x0:x1].reshape(-1, 3), axis=0) if tone is None else tone
+    for x in range(x0 + 12, x1 - 20, 30):
+        src[y0 + 14:y1 - 14, x:x + 7] = (50, 40, 36)
+    out[y0:y1, x0:x1] = np.round(tone).astype(np.uint8)
+    if line is not None:
+        for p in (src, out):
+            cv2.rectangle(p, (x0 - 3, y0 - 3), (x1 + 2, y1 + 2), line, 3)
+    return src, out
+
+
+def grained(src, out, redrawn=None):
+    got = out.copy()
+    ip.paper_grain(got, src, np.zeros(src.shape[:2], bool) if redrawn is None else redrawn)
+    return got
+
+
+def rough(a):
+    """the fine unevenness of a piece of a picture: std of what is left round its mean over 15 px"""
+    a = a.astype(np.float32)
+    return float((a - cv2.blur(a, (15, 15)))[8:-8, 8:-8].std(axis=(0, 1)).mean())
+
+
+BOX = (150, 90, 370, 250)
+IN = np.s_[BOX[1]:BOX[3], BOX[0]:BOX[2]]
+none = np.zeros((360, 520), bool)
+for name, paper in (("white", np.full((360, 520, 3), 255, np.uint8)), ("even", np.full((360, 520, 3), (228, 200, 158), np.uint8)), ("nearly even (0.7)", scan(0.7))):
+    src, out = filled(paper, BOX)
+    check((grained(src, out) == out).all(), f"{name} paper: a fill stays as it was painted")
+for dev in (2.5, 5):
+    src, out = filled(scan(dev), BOX)
+    got = grained(src, out)
+    a, b = rough(got[IN]), rough(src[:80])
+    check(0.7 * b <= a <= 1.3 * b, f"grainy paper ({dev}): the fill has the paper's grain ({a:.1f}, the paper {b:.1f}, the fill before {rough(out[IN]):.1f})")
+    away = none.copy()
+    away[BOX[1] - 1:BOX[3] + 1, BOX[0] - 1:BOX[2] + 1] = True
+    check((got[~away] == out[~away]).all(), "... nothing is changed outside the fill")
+    far = np.abs(got[IN].astype(int) - np.median(got[IN].reshape(-1, 3), axis=0)).max()
+    check(far <= 6 * dev, f"... and no piece of a letter or a line comes into it ({far:.0f} from its colour at most)")
+    check((grained(src, out) == got).all(), "... the same page gives the same picture")
+src, out = filled(scan(3, dark=40), BOX)
+got = grained(src, out).astype(int)
+left, right = (got[BOX[1]:BOX[3], s].mean() - scan(3, dark=40)[BOX[1]:BOX[3], s].astype(int).mean() for s in (slice(150, 180), slice(340, 370)))
+check(abs(left) < 5 and abs(right) < 5, f"paper that darkens to one side: the fill follows it ({left:+.1f} and {right:+.1f} at its two ends; one colour: {(out[IN][:, :30].mean() - scan(3, dark=40)[IN][:, :30].mean()):+.1f})")
+src, out = filled(scan(4), BOX)
+model = none.copy()
+model[BOX[1]:BOX[3], 260:370] = True
+soft = np.float32((228, 200, 158)) - np.clip((np.arange(520) - 260) / 3.6, 0, 30)[None, :, None].repeat(360, 0)
+for name, dev, paint in (("a soft shade", 4, lambda q: np.copyto(q, np.uint8(soft), where=model[..., None])),
+                         ("its own grain", 1.6, lambda q: np.copyto(q, np.roll(scan(1.6), 90, axis=0), where=model[..., None]))):
+    src, out = filled(scan(dev), BOX)
+    put = out.copy()
+    paint(put)
+    got = grained(src, put, model)
+    check((got[model] == put[model]).all() and (got[~model] != put[~model]).any(), f"what the eraser model painted ({name}) is left alone, the fill beside it gets its grain")
+src, out = filled(scan(4), BOX)
+put = cv2.line(out.copy(), (262, 200), (368, 150), (90, 70, 60), 2)
+got = grained(src, put, model)
+line = (put != out).any(axis=2)
+check((got[line] == put[line]).all() and rough(got[96:140, 270:360]) >= 0.7 * rough(src[:80]),
+      f"a drawing the eraser model goes on with: its line stays, the flat paper it carried on past the fill gets the grain ({rough(got[96:140, 270:360]):.1f})")
+src, out = filled(scan(4), BOX)
+put = out.copy()
+put[model] = np.roll(scan(4, tone=(216, 188, 146)), 90, axis=0)[model]   # (darker than the fill, as on the page where it was seen)
+flat_ = none.copy()
+flat_[130:180, 260:290] = True   # (its place: the paper's grain, but for one spot in the fill's colour beside the fill)
+put[flat_] = out[flat_]
+put[190:230, 320:350] = out[190:230, 320:350]   # (a spot away from every fill: the model's own)
+got = grained(src, put, model)
+away = model & ~cv2.dilate(flat_.astype(np.uint8), np.ones((19, 19), np.uint8)).astype(bool)   # (its edge is found to within 9 px)
+same_ = (got == put).all(axis=2)
+rim_ = flat_ & ~cv2.erode(flat_.astype(np.uint8), np.ones((7, 7), np.uint8)).astype(bool) & (np.arange(520) > 262)[None]   # (its border, not the side where the fill is)
+check(rough(put[126:184, 256:294]) < 0.6 * rough(src[:80]) <= rough(got[126:184, 256:294]) and same_[away].all() and same_[rim_].mean() < 0.25,
+      f"a place the model painted with grain but for a spot where the fill's one colour goes on: the spot gets the grain, the rest and a spot away from the fill are left alone ({rough(put[126:184, 256:294]):.1f} -> {rough(got[126:184, 256:294]):.1f}; {same_[rim_].mean():.0%} of its border as before)")
+edge = none.copy()
+edge[BOX[1]:BOX[3], 320:370] = True
+for what, dev, dark, carried in (("where the paper darkens", 4, 80, True), ("where the paper is nearly the fill's colour", 1.6, 17, True), ("the paper's own shade", 4, 80, False)):
+    src, out = filled(scan(dev, dark=dark), BOX)
+    put = out.copy()
+    put[edge] = np.roll(scan(dev, tone=out[100, 200]) if carried else scan(dev, dark=dark, seed=5), 90, axis=0)[edge]   # (with a grain of its own)
+    bare = put.copy()
+    cv2.line(put, (326, 205), (364, 220), (90, 70, 60), 2)
+    cv2.line(put, (326, 240), (364, 232), tuple(int(v) - 36 for v in out[100, 200]), 1)   # (and a faint one)
+    line = (put != bare).any(axis=2)
+    got = grained(src, put, edge)
+    if carried and dark == 80:
+        was, now = (float(np.abs(q[100:190, 326:364].astype(int).mean(axis=(0, 1)) - scan(4, dark=dark)[100:190, 326:364].astype(int).mean(axis=(0, 1))).mean()) for q in (put, got))
+        check(was > 8 and now < 3 and (got[line] == put[line]).all(), f"the model goes on in the fill's colour, with a grain of its own, {what}: it gets the paper's shade, the lines in it stay ({was:.1f} -> {now:.1f} a channel from the paper)")
+    else:
+        check((got[edge] == put[edge]).all() and (got[~edge] != put[~edge]).any(), f"... {what if carried else 'painted in ' + what}: the model's place is left alone")
+spot = none.copy()
+spot[170:200, 300:330] = True
+for dev in (4, 0.7):
+    src = scan(dev)
+    put = src.copy()
+    put[spot] = np.median(src.reshape(-1, 3), axis=0)
+    got = grained(src, put, spot)
+    if dev == 4:
+        check(rough(got[170:200, 300:330]) >= 0.7 * rough(src[:80]) and (got[~spot] == put[~spot]).all(), "a place the eraser model left as one smooth spot on grainy paper gets the grain")
+    else:
+        check((got == put).all(), "... on nearly even paper it stays as it is")
+# a drawn box filled up to its line has no paper of its own left: the paper past the line, if the box's ground was of the same kind
+src, out = filled(scan(4), BOX, line=(40, 34, 30))
+got = grained(src, out)
+a, b = rough(got[IN]), rough(src[:80])
+check(0.7 * b <= a <= 1.3 * b, f"a box filled up to its line, the same paper on both sides: it gets the grain ({a:.1f}, the paper {b:.1f})")
+plain = scan(4)
+plain[IN] = (228, 200, 158)
+src, out = filled(plain, BOX, line=(40, 34, 30))
+check((grained(src, out) == out).all(), "a box whose own ground is even stays even, whatever lies past its line")
+for tone in ((228, 200, 158), (226, 226, 226), (255, 255, 255)):   # a clean page saved as JPEG: it shimmers round the letters
+    src, out = filled(np.full((360, 520, 3), tone, np.uint8), BOX)
+    for x in range(20, 500, 40):   # (letters that stay, outside the fill)
+        src[270:300, x:x + 8] = src[40:70, x:x + 8] = (50, 40, 36)
+    src = cv2.imdecode(cv2.imencode(".jpg", src, [cv2.IMWRITE_JPEG_QUALITY, 60])[1], cv2.IMREAD_COLOR)
+    put = src.copy()
+    put[IN] = np.uint8(tone)
+    check((grained(src, put) == put).all(), f"clean paper {tone} saved as JPEG: the shimmer round the letters is no grain, the fill stays as it was painted")
+# (a narrow case for each limit)
+for box, enough in (((150, 90, 216, 206), True), (BOX, False)):   # a drawing all round, one small rest of paper left beside the letters
+    rest_ = np.full((360, 520, 3), (90, 110, 80), np.uint8)
+    for z in (np.s_[box[1] - 2:box[3] + 2, box[0] - 2:box[2] + 2], np.s_[100:140, 118:148]):
+        rest_[z] = scan(4)[z]
+    src, out = filled(rest_, box, tone=(228, 200, 158))
+    got = grained(src, out)
+    if not enough:
+        check((got == out).all(), "only a small rest of paper beside a large fill: it stays as it was filled, no pattern of the same few specks")
+        continue
+    d = got[box[1] + 6:box[3] - 6, box[0] + 6:box[2] - 6].astype(np.float32).mean(axis=2)
+    d -= cv2.blur(d, (15, 15))
+    like = np.fft.irfft2(np.abs(np.fft.rfft2(d, (256, 256))) ** 2, (256, 256))
+    like = max(float(like[a, b] / like[0, 0]) * d.size / ((d.shape[0] - abs(a)) * (d.shape[1] - b)) for a in range(-50, 51) for b in range(0, 27) if max(abs(a), b) >= 12)
+    check(d.std() > 2 and like < 0.24, f"a small rest of paper beside a small fill: its specks do not come in rows (like itself further on: {like:.2f})")
+rest_ = np.full((360, 520, 3), (90, 110, 80), np.uint8)
+for z in (np.s_[BOX[1] - 12:BOX[3] + 12, BOX[0] - 12:BOX[2] + 12], np.s_[100:140, 106:140]):
+    rest_[z] = scan(4)[z]
+src, out = filled(rest_, BOX, tone=(228, 200, 158))
+check((grained(src, out) == out).all(), "narrow strips of paper round a large fill and one small spot where a piece fits: no pattern of that one spot either")
+
+
+def box_on(ground, page, tone):
+    """a drawn box filled up to its line: its own ground `ground`, the page round it `page`"""
+    im = page.copy()
+    im[IN] = ground[IN]
+    return filled(im, BOX, tone=tone, line=(40, 34, 30))
+
+
+for tone, what in (((250, 244, 236), "in quite another colour than"), ((214, 186, 144), "a little darker than")):
+    src, out = box_on(scan(4, tone=tone), scan(4), tone)
+    check((grained(src, out) == out).all(), f"a box {what} the paper past its line gets nothing from there")
+src, out = box_on(scan(0.7), scan(4), (228, 200, 158))
+check((grained(src, out) == out).all(), "a box whose own ground is nearly even gets no coarse grain from past its line")
+dots = scan(4).astype(np.int16)
+dots[::5, ::6] -= 20
+src, out = box_on(scan(4), np.uint8(np.clip(dots, 0, 255)), (228, 200, 158))
+check((grained(src, out) == out).all(), "a dot screen printed past a box's line does not come into the box")
+even = np.full((360, 520, 3), (228, 200, 158), np.uint8)
+for (src, out), what in ((filled(even, BOX), "a fill on it stays as painted"), (box_on(scan(3), even, (228, 200, 158)), "a filled-up box gets nothing from it")):
+    for p in (src, out):   # a drawing with soft edges all round
+        for x in range(20, 500, 40):
+            for y in (30, 60, 256, 290):
+                p[y:y + 24, x:x + 20] = (60, 50, 44)
+        soft = cv2.GaussianBlur(p, (0, 0), 1.5)
+        keep = np.zeros(p.shape[:2], bool)
+        keep[BOX[1] - 4:BOX[3] + 4, BOX[0] - 4:BOX[2] + 4] = True
+        p[~keep] = soft[~keep]
+    check((grained(src, out) == out).all(), f"even paper with a drawing near by whose edges are soft has no grain: {what}")
+spots = scan(3)
+at = np.random.default_rng(5).integers((4, 4), (350, 510), size=(260, 2))
+for y, x in at:
+    spots[y:y + 2, x:x + 2] = np.clip(spots[y:y + 2, x:x + 2].astype(int) - 24, 0, 255)
+src, out = filled(spots, BOX, tone=(228, 200, 158))
+got = grained(src, out)
+far = (np.median(got[IN].reshape(-1, 3), axis=0) - got[IN].astype(int)).max()
+check((got != out).any() and far <= 17, f"specks on the paper are not sown over the fill ({far:.0f} darker than it at most; the specks 24)")
+fold = scan(2)
+fold[:, 330:] = np.clip(fold[:, 330:].astype(int) - 26, 0, 255)
+src, out = filled(fold, BOX, tone=(228, 200, 158))
+got = grained(src, out).astype(int)
+off = (got[BOX[1]:BOX[3], 355:370].mean(axis=(0, 1)) - (228, 200, 158)).mean()
+check((got != out).any() and off > -14, f"a fold through the fill (the paper 26 darker past it): its shade does not run into the fill ({off:+.1f} at that end)")
+bars = scan(4)
+for y in range(0, 360, 24):   # lines all over the page, 24 px apart: no piece of clean paper is larger than 15 px
+    if not BOX[1] - 6 < y < BOX[3] + 6:
+        bars[y:y + 3] = (40, 34, 30)
+for x in list(range(0, BOX[0] - 5, 24)) + list(range(BOX[2] + 6, 520, 24)):
+    bars[:, x:x + 3] = (40, 34, 30)
+src, out = filled(bars, BOX, tone=(228, 200, 158))
+got = grained(src, out)
+a, b = rough(got[IN]), rough(scan(4)[:80])
+check(0.6 * b <= a <= 1.3 * b, f"only small pieces of clean paper between lines: the grain comes from them ({a:.1f}, the paper {b:.1f})")
+lines = np.zeros((360, 520), np.float32)
+for x in range(12, 520, 34):
+    if not BOX[0] - 30 < x < BOX[2] + 24:
+        lines[:, x:x + 5] = 1
+lines[:, :] = cv2.GaussianBlur(lines, (0, 0), 2.5)
+src, out = box_on(scan(2), np.uint8(np.clip(scan(2) * (1 - 0.7 * lines[..., None]), 0, 255)), (228, 200, 158))
+a, b = rough(grained(src, out)[IN]), rough(scan(2)[:80])
+check(0.7 * b <= a <= 1.3 * b, f"soft-edged lines past a box's line: the box gets the grain of the paper between them ({a:.2f}, the paper {b:.2f})")
+yellow = scan(4, tone=(236, 206, 128))   # (a yellow print all round a fill in the paper's colour)
+src, out = filled(yellow, BOX, tone=(228, 200, 158))
+check((grained(src, out) == out).all(), "only a print of another tint beside the fill: nothing of it comes into the fill")
 
 check.done()

@@ -798,21 +798,26 @@ def _letter_px(box, src, lang=langs.DEFAULT_SRC):
     return ((box[2] - box[0]) * (box[3] - box[1]) / (n * 1.25)) ** 0.5
 
 
-def _merge_columns(units, bid, panels, lang=langs.DEFAULT_SRC, whole=()):
+def _merge_columns(units, bid, panels, lang=langs.DEFAULT_SRC, whole=(), cuts=()):
     """A caption written in several vertical columns (a synopsis, a narration box) is found as one block per
     column, so each column was translated and lettered alone (fragments, narrow boxes). Neighbouring vertical caption columns
     outside balloons become one piece: same panel, tops level (within one column width), about the same column width and
     letter size, and the gap between them under one column width. Columns are read right to left; the piece is lettered
     horizontally over the whole block (see typeset). `whole` = blocks known to hold a caption of several columns: by their
-    own width the caption beside them would look like the next column."""
+    own width the caption beside them would look like the next column. `cuts` = lists of blocks known to be the columns of one
+    caption: one piece, whatever their widths, and what stands beside them with a gap between is another caption.
+    The size of the letters comes from the box's area, so it holds only for a box its letters fill. The finder can give a
+    caption column by column, each with the whole caption's top and bottom: three letters of a short last column in a box for
+    twelve look twice as large, wider than their own column. There the widths decide, if both ends of the boxes are level."""
     def panel_of(b):
         cx, cy = (b[0] + b[2]) / 2, (b[1] + b[3]) / 2
         for i, p in enumerate(panels):
             if p[0] <= cx <= p[2] and p[1] <= cy <= p[3]:
                 return i
         return -1
+    one = {i: k for k, c in enumerate(cuts) for i in c}
     cols = [u for u in units if u["kind"] == "text" and u["bubble"] is None and len(u["blocks"]) == 1 and bid[u["blocks"][0]]["vertical"]
-            and u["blocks"][0] not in whole]
+            and (u["blocks"][0] not in whole or u["blocks"][0] in one)]
     other = [u for u in units if u not in cols]
     cols.sort(key=lambda u: -(u["bbox"][0] + u["bbox"][2]) / 2)   # right to left
     groups = []
@@ -820,14 +825,22 @@ def _merge_columns(units, bid, panels, lang=langs.DEFAULT_SRC, whole=()):
         b = u["bbox"]
         w = b[2] - b[0]
         lp = _letter_px(b, bid[u["blocks"][0]]["src"], lang)
+        k = one.get(u["blocks"][0], -1)
+        mine = [g for g in groups if one.get(g[-1]["blocks"][0]) == k]
+        if mine:
+            mine[0].append(u)
+            continue
         for g in groups:
             last = g[-1]["bbox"]   # the group's leftmost column so far
             lw = last[2] - last[0]
             llp = _letter_px(last, bid[g[-1]["blocks"][0]]["src"], lang)
             gap = last[0] - b[2]
-            if (panel_of(b) == panel_of(last) and -0.2 * min(w, lw) <= gap < 0.95 * (w + lw) / 2
+            big, width = max((lp, w), (llp, lw))
+            alike = big / max(1.0, min(lp, llp)) < 1.6 or (big > width and abs(b[3] - last[3]) <= max(w, lw))
+            wide = 0.15 * min(w, lw) if k >= 0 or g[-1]["blocks"][0] in one else 0.95 * (w + lw) / 2   # (qwen_merge.F_EDGE)
+            if (panel_of(b) == panel_of(last) and -0.2 * min(w, lw) <= gap < wide
                     and abs(b[1] - last[1]) <= max(w, lw) and max(w, lw) / max(1.0, min(w, lw)) < 1.4
-                    and max(lp, llp) / max(1.0, min(lp, llp)) < 1.6):
+                    and alike):
                 g.append(u)
                 break
         else:
@@ -2527,12 +2540,12 @@ def sure_lettering(text, src):
     return sum(c.isalnum() for c in text or "") >= SURE_LETTERS
 
 
-def build_units(blocks, bubbles, panels, W, H, src, rtl=None, sure_reader=False, strip=False, whole=()):
+def build_units(blocks, bubbles, panels, W, H, src, rtl=None, sure_reader=False, strip=False, whole=(), cuts=()):
     """Units = what gets one translation: a bubble with its text blocks, or one text block outside bubbles (with the boxes
     read inside it), numbered in the source language's reading order. `bubbles` = dicts with "bbox". `sure_reader` = the
     OCR engine finds text lines before it reads them (the PaddleOCR engines), so a real reading is proof of lettering:
-    such a piece is not "unsure" whatever the layout model's score (it scores western lettering on artwork low). `whole`: see
-    _merge_columns."""
+    such a piece is not "unsure" whatever the layout model's score (it scores western lettering on artwork low). `whole`,
+    `cuts`: see _merge_columns."""
     S = langs.source(src)
     sep = _join_sep(src)
     units = []
@@ -2555,7 +2568,7 @@ def build_units(blocks, bubbles, panels, W, H, src, rtl=None, sure_reader=False,
             u["blocks"] = [x["id"] for x in bl]
             u["bbox"] = [min(x["bbox"][0] for x in bl), min(x["bbox"][1] for x in bl), max(x["bbox"][2] for x in bl), max(x["bbox"][3] for x in bl)]
     if S.merge_columns:
-        units = _merge_columns(units, {b["id"]: b for b in blocks}, panels, src, whole)
+        units = _merge_columns(units, {b["id"]: b for b in blocks}, panels, src, whole, cuts)
     for bi, bl in by_bubble.items():
         bl[:] = _bubble_order(bl, src)
         units.append({"blocks": [b["id"] for b in bl], "bubble": bi, "kind": "text",

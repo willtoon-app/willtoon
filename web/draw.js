@@ -209,8 +209,10 @@ async function drawOverlay(img, cid, page) {
   }
   img.after(ov);
   drOvPlace(img, ov);
-  if (typeof ResizeObserver === "function") { const ro = new ResizeObserver(() => { if (!ov.isConnected) ro.disconnect(); else drOvPlace(img, ov); }); ro.observe(img); }
-  img.addEventListener("load", () => drOvPlace(img, ov));
+  // (a picture that stays while the page is drawn anew, web/projects.js mgPicKeep: what watched it for the layers before these ends)
+  img._drOff?.abort(); const off = img._drOff = new AbortController();
+  if (typeof ResizeObserver === "function") { const ro = new ResizeObserver(() => { if (!ov.isConnected) ro.disconnect(); else drOvPlace(img, ov); }); ro.observe(img); off.signal.addEventListener("abort", () => ro.disconnect()); }
+  img.addEventListener("load", () => drOvPlace(img, ov), { signal: off.signal });
 }
 /** Every translated picture marked data-dr="<page>" under root gets its layers. */
 function drOverlays(root) {

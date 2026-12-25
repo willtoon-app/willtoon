@@ -101,6 +101,19 @@ const trs = (plan) => plan.pages.flatMap((p) => p.units.map((u) => u.tr));
   check(r.total === 1 && r.hits[0].match === "baa", "named groups compile");
 }
 
+// ---------------------------------------------------------------- a pattern the engine gives up on
+{
+  const job = project("ja", "en", [["aa one", "given up aa"], ["b two"]]), real = RegExp.prototype.exec;
+  const as = (how, fn) => { RegExp.prototype.exec = function (s) { return String(s).startsWith("given up") ? how() : real.call(this, s); }; try { return codeOf(fn); } finally { RegExp.prototype.exec = real; } };
+  const none = () => null, thrown = () => { throw new Error("too much recursion"); };
+  const got = [none, thrown].flatMap((how) => [as(how, () => find(job, "a+", { regex: true })), as(how, () => F.replacePlan(job, { query: "a+", regex: true }, "c"))]);
+  check(eq(got, ["slow_pattern", "slow_pattern", "slow_pattern", "slow_pattern"]), `an engine that gives a pattern up ("no match", as WebKit's, or an error): slow_pattern, never 0 hits (${got.join(", ")})`);
+  check(eq(at(find(job, "one|aa$|^b", { regex: true })), [["001", 1, 3, 6], ["001", 2, 9, 11], ["002", 1, 0, 1]]), "a pattern with | , ^ and $: its own hits only");
+  check(find(job, "$", { regex: true }).empty_pattern === true && find(job, "zz", { regex: true }).empty_pattern === undefined, "the end of a line counts as an empty match only where the pattern asks for it");
+  check(eq(trs(F.replacePlan(job, { query: "(b) (?<w>two)", regex: true }, "$<w> $1 $3")), ["two b $3"]), "$3 without a third group stays as written");
+  check(codeOf(() => find(job, "(a)\\2", { regex: true })) === "bad_pattern", "a reference to a group the pattern does not have: bad_pattern");
+}
+
 // ---------------------------------------------------------------- the replace plan
 {
   const long = "x".repeat(1990) + " ab";

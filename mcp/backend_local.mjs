@@ -38,6 +38,12 @@ function zipEntries(bytes) {
   return out;
 }
 
+/** What an agent tells its user when no app answers: many who add the connector from a list have not installed the app. */
+const notRunning = (base) => `Willtoon does not answer at ${base}. If the app is on this computer, start it (its start file, or `
+  + "python -m transapp) and ask again; an app at another address: --server. Not installed yet? It is free and open source, for a PC "
+  + "with Windows or Linux and an NVIDIA graphics card. On any other computer Willtoon runs in the browser: https://willtoon.com. "
+  + "Both ways, step by step: https://willtoon.com/connect";
+
 /** server: "http://127.0.0.1:8190"; token: the server's access key or "". */
 export function localBackend({ server, token = "" }) {
   const base = String(server).replace(/\/+$/, "");
@@ -49,7 +55,7 @@ export function localBackend({ server, token = "" }) {
     if (form) opts.body = form;
     let r;
     try { r = await fetch(base + path, opts); }
-    catch (e) { throw new ToolError("server_unreachable", `the Willtoon app does not answer at ${base}: start it (python -m transapp) or check --server`); }
+    catch (e) { throw new ToolError("server_unreachable", notRunning(base)); }
     if (r.ok) {
       if (bytes) return { bytes: new Uint8Array(await r.arrayBuffer()), type: r.headers.get("content-type") || "", disposition: r.headers.get("content-disposition") || "",
         crop: r.headers.get("x-willtoon-crop") || "" };

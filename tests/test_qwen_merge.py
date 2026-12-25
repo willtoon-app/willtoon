@@ -4,8 +4,8 @@ empty art = a new block with its box in the text mask, a find over an app block 
 (a wide find takes the balloon of the app blocks it replaces; its fill stays inside that balloon), rule b (stacked vertical
 pieces of one caption join into one block on the app's box and glyph pixels), rule c (a caption's columns are one line: a find
 beside its caption, two finds on one caption, a caption the reader has a block a column), rule d (a find put beside its
-letters goes back to its caption) and the net (a piece's box covers the
-letters it takes over). Synthetic pages; no model, no GPU.
+letters goes back to its caption), rule e (a find on a caption is a column of it), rule g (a box that runs on past its caption)
+and what neither it nor rule f may cut off, and the net (a piece's box covers the letters it takes over). Synthetic pages; no model, no GPU.
 Usage: <python> tests/test_qwen_merge.py"""
 import os
 import sys
@@ -114,6 +114,12 @@ for kw in ({"bubble": 0}, {"kind": "sfx"}, {"vertical": False}):
           f"rule b: pieces {kw} do not group")
 check(M.stacked_groups([added(11, [221, 118, 322, 522]), added(12, [221, 552, 322, 740])],
                        [blk(5, [213, 112, 344, 570], bubble=0, vertical=True)]) == [], "rule b: a replaced block in a balloon, no group")
+
+two = [added(11, [221, 118, 322, 522]), added(12, [221, 552, 322, 740])]
+check(len(M.stacked_groups(two, app, [[200, 100, 400, 800]])) == 1 and len(M.stacked_groups(two, app, [[500, 0, 600, 900]])) == 1,
+      "rule b: pieces of one panel, or in none, group")
+check(M.stacked_groups(two, app, [[200, 100, 400, 535], [200, 540, 400, 800]]) == [], "rule b: a caption and the words in the panel under it do not group")
+check(M.stacked_groups([added(11, [221, 118, 322, 522]), added(12, [250, 530, 290, 740])], app) == [], "rule b: a piece less than half as wide does not group")
 
 # ---- both rules on one page (a made-up page)
 lay, im, bl, tl = page()
@@ -237,6 +243,176 @@ cut = len(KO) - 2
 new, tm, bare = merged([(ON, KO[:cut], "caption"), (OFF, KO[cut:], "caption")], caption(((165, 95, 280, 405, KO),), src="ko", last=2), dict(OPTS, src="ko", rtl=False))
 check(len(new["blocks"]) == 2, "rule d: only where text runs in columns")
 
+# ---- rule e: the caption's box is whole, its short last column a find of its own on it: one line, not two on one another
+for n in (2, 1):
+    new, tm, bare = merged([(ON, SAID[:-n], "caption"), ((165, 100, 200, 100 + 33 * n), SAID[-n:], "caption")], caption(last=n))
+    check(len(new["blocks"]) == 1 and new["blocks"][0]["src"] == SAID and new["blocks"][0]["joined"] == 2 and bare == [0] and len(new["units"]) == 1,
+          f"rule e: a last column of {n} on its caption is read into it, at the end ({[b['src'] for b in new['blocks']]})")
+FIRST = (244, 100, 278, 166)
+new, tm, bare = merged([(ON, SAID[2:], "caption"), (FIRST, SAID[:2], "caption")], caption())
+check([b["src"] for b in new["blocks"]] == [SAID], "rule e: a piece at its right side goes to the start")
+new, tm, bare = merged([(ON, SAID[2:-2], "caption"), ((165, 100, 200, 166), SAID[-2:], "caption"), (FIRST, SAID[:2], "caption")], caption(last=2))
+check([b["src"] for b in new["blocks"]] == [SAID] and new["blocks"][0]["joined"] == 3, "rule e: a piece at either side")
+new, tm, bare = merged([(ON, SAID, "caption"), ((165, 100, 200, 166), SAID[-2:], "caption")], caption(last=2))
+check([b["src"] for b in new["blocks"]] == [SAID], "rule e: letters the caption's reading has at that end are not said twice")
+new, tm, bare = merged([(ON, SAID, "caption"), ((165, 100, 200, 200), SAID[9:12], "caption")], caption())
+check([b["src"] for b in new["blocks"]] == [SAID], "rule e: ... nor three letters it has anywhere")
+for what, find in (("a reading aid half as large as the letters", ((236, 100, 250, 150), "あさの", "caption")), ("a sound effect", ((165, 100, 200, 166), "ドン", "sfx")),
+                   ("a find that lies mostly beside it", ((140, 100, 175, 166), "そら", "caption")), ("a find as wide as the caption", ((170, 330, 275, 392), "そらのいろ", "caption")),
+                   ("a find with more than half as many letters", ((165, 100, 240, 392), "つぎのひはあめがふっていたのでした", "caption"))):
+    new, tm, bare = merged([(ON, SAID, "caption"), find], caption())
+    check(sorted(b["src"] for b in new["blocks"]) == sorted([SAID, find[1]]), f"rule e: {what} stays its own ({[b['src'] for b in new['blocks']]})")
+new, tm, bare = merged([(ON, KO, "caption"), ((165, 100, 200, 166), "하늘", "caption")], caption(((165, 95, 280, 405, KO),), src="ko"), dict(OPTS, src="ko", rtl=False))
+check(len(new["blocks"]) == 2, "rule e: only where text runs in columns")
+
+# ---- rule f: the finder cut a caption's box into its columns, edge to edge (33, 58 and 37 px wide: too unlike for the reader's
+# columns rule): one line over them, the columns blocks of their own
+CUT = [((245, 100, 278, 392), SAID[:9], "caption"), ((187, 100, 245, 392), SAID[9:18], "caption"), ((150, 100, 187, 250), SAID[18:], "caption")]
+
+
+def lines_of(finds, page_of, opts=OPTS):
+    new, tm, bare = merged(finds, page_of, opts)
+    return [u["src"] for u in new["units"]], new, tm, bare
+
+
+got, new, tm, bare = lines_of(CUT, caption(last=4))
+check(got == [SAID] and new["units"][0]["columns"] == 3 and len(new["blocks"]) == 3 and bare == [0, 0, 0], f"rule f: three columns, one line ({got})")
+check([b["bbox"][1] for b in new["blocks"]] == [95] * 3, "rule f: they begin where the caption begins (a bracket above the finder's boxes goes too)")
+got, new, tm, bare = lines_of([CUT[0], ((187, 100, 245, 640), SAID[9:18], "caption"), CUT[2]], caption())
+check(got == [SAID] and new["units"][0]["bbox"][3] <= 415 and not (tm[420:] > 0).any(),
+      f"rule f: a box of them that reaches far below its column ends with the caption ({[b['bbox'] for b in new['blocks']]})")
+got = lines_of([CUT[0], CUT[1], ((150, 100, 187, 170), "あさ", "caption")], caption(((165, 95, 280, 405, SAID[:18] + "あさ"),), last=2))[0]
+check(got == [SAID[:18] + "あさ"], f"rule f: said from right to left, also where the last one says what the first begins with ({got})")
+got = lines_of([CUT[0], CUT[1], ((150, 100, 187, 137), "る", "caption")], caption(((165, 95, 280, 405, SAID[:18] + "る"),), last=1))[0]
+check(got == [SAID[:18] + "る"], f"rule f: a last column of one letter, its box no taller than wide ({got})")
+for (x0, x1), top, why in (((165, 235), 100, "a gap between them"), ((165, 245), 118, "not level at the top")):   # (they cover all its columns)
+    got = lines_of([CUT[0], ((x0, top, x1, 392), SAID[9:], "caption")], caption())[0]
+    check(len(got) == 2, f"rule f: {why}: they stay two ({got})")
+OTHER = "つぎのひはあめがふっていたので"
+got = lines_of([CUT[0], ((187, 100, 245, 392), OTHER, "caption")], caption(((245, 95, 280, 405, SAID[:9]), (187, 95, 245, 405, OTHER))))[0]
+check(len(got) == 2, f"rule f: two the reader has as two stay two ({got})")
+got = lines_of([CUT[0], ((165, 100, 245, 392), OTHER, "caption")], caption())[0]
+check(len(got) == 2, f"rule f: words the reader's caption does not hold stay their own ({got})")
+got = lines_of([((165, 100, 200, 392), SAID, "caption"), ((200, 100, 278, 392), SAID, "caption")], caption())[0]
+check(len(got) == 2, f"rule f: twice the whole caption is not its columns ({len(got)})")
+
+# ---- rule g: the finder's box of a caption runs on into the panel under it (or over it): it ends with the caption, the drawing stays
+for box, what in (((165, 100, 278, 640), "end"), ((165, 0, 278, 392), "top")):
+    got, new, tm, bare = lines_of([(box, SAID, "caption")], caption())
+    b = new["blocks"][0]["bbox"]
+    check(got == [SAID] and 85 <= b[1] <= 100 and 392 <= b[3] <= 415 and not (tm[416:] > 0).any() and not (tm[:84] > 0).any() and bare == [0],
+          f"rule g: a box that runs on past its caption's {what} is cut there ({b})")
+for what, box, text, kind in (("a letter further", (165, 100, 278, 430), SAID, "caption"), ("more words than the reader has", (165, 100, 278, 640), SAID + "つぎのひはあめがふっていた", "caption"),
+                              ("other words", (165, 100, 278, 640), "つぎのひはあめがふっていたのでいえにかえりました", "caption"), ("a sound effect", (165, 100, 278, 640), SAID, "sfx")):
+    new = lines_of([(box, text, kind)], caption())[1]
+    check([b["bbox"][3] for b in new["blocks"] if b.get("found")] == [box[3]], f"rule g: {what}: the box stays ({[b['bbox'] for b in new['blocks']]})")
+new = lines_of([((165, 100, 278, 640), KO, "caption")], caption(((165, 95, 280, 405, KO),), src="ko"), dict(OPTS, src="ko", rtl=False))[1]
+check([b["bbox"][3] for b in new["blocks"]] == [640], "rule g: only where text runs in columns")
+
+# ---- ... but no letter is lost to a cut (rules f and g): the reader's block can end before the caption does (a long dash, dots, a last row),
+# and what lies past the cut is neither read nor erased
+
+
+def longer(rows, signs="", ground=None, fat=False, below=0):
+    """The caption with `rows` rows of letters where the reader's block holds eight, or `signs` under its last column; `ground`: colour
+    of what lies under the page's row 430; `fat`: letters that fill more of the block than the paper does; `below`: rows of a drawing there"""
+    lay, im, tl = caption()
+    if ground is not None:
+        im[430:] = ground
+    for k, cx in enumerate(COLS):
+        for n in range(8, rows + (len(signs) if k == 2 else 0)):
+            im[100 + n * 38:125 + n * 38, cx + 9 * (n >= rows):cx + 25 - 9 * (n >= rows)] = 0
+    if fat:
+        for k, cx in enumerate(COLS):
+            for n in range(rows):
+                im[100 + n * 38:137 + n * 38, max(165, cx - 6):cx + 32] = 0
+    for y in range(440, 440 + 12 * below, 12):
+        im[y:y + 3, 170:270] = (90, 60, 50)
+    return lay, im, tl
+
+
+def left(im, tm, y0=410):
+    """Ink past the reader's block that no mask holds, px"""
+    return int(((im.sum(axis=2) < 150) & (tm == 0))[y0:].sum())
+
+
+BESIDE = "よるのまちはしずか"
+ROWS = [((245, 100, 278, 392), SAID[:9], "caption"), ((187, 100, 245, 392), SAID[9:18], "caption"), ((165, 100, 187, 392), SAID[18:], "caption")]
+for rows in (9, 10, 11):   # rule f: columns longer than the reader's block, its reading as short
+    pg = longer(rows)
+    cols = [((x0, 100, x1, 100 + 38 * rows), text, kind) for (x0, _, x1, _), text, kind in ROWS]
+    got, new, tm, bare = lines_of(cols, pg)
+    check(got == [SAID] and left(pg[1], tm) == 0, f"rule f: columns {rows - 8} letters longer than the reader's block lose none ({left(pg[1], tm)} px)")
+for signs in ("――", "―――", "……――", "……―――"):   # rule g: what the find reads more
+    pg = longer(8, signs)
+    got, new, tm, bare = lines_of([((165, 100, 278, 400 + 38 * len(signs)), SAID + signs, "caption")], pg)
+    check(got == [SAID + signs] and left(pg[1], tm) == 0, f"rule g: {len(signs)} signs under the reader's block stay in the box ({left(pg[1], tm)} px)")
+for signs, fat in (("―――", False), ("――――", False), ("――――", True)):   # ... and what neither of the two reads
+    pg = longer(8, signs, fat=fat)
+    got, new, tm, bare = lines_of([((165, 100, 278, 760), SAID, "caption")], pg)
+    b = new["blocks"][0]["bbox"]
+    check(left(pg[1], tm) == 0 and b[3] <= 430 + 38 * len(signs), f"rule g: {len(signs)} signs nobody read{', the letters fat' * fat}: on the caption's paper the box goes as far as they do ({left(pg[1], tm)} px, {b})")
+pg = longer(8, "――", ground=(90, 130, 80), below=20)
+got, new, tm, bare = lines_of([((165, 100, 278, 760), SAID + "――", "caption")], pg)
+b = new["blocks"][0]["bbox"]
+check(left(pg[1], tm) == 0 and b[3] < 600, f"rule g: signs that stand past the paper keep their room, the drawing under them stays ({b})")
+pg = longer(8)
+for words, end, why in ((SAID + "―", 500, "with a sign more: past the block, but not past the room of that sign"), (SAID + BESIDE[:4], 760, "with four letters more: the reader missed some")):
+    got, new, tm, bare = lines_of([((165, 100, 278, end), words, "caption")], pg)
+    check(new["blocks"][0]["bbox"][3] == end, f"rule g: {why}: the box stays ({new['blocks'][0]['bbox']})")
+pg = longer(8, ground=(90, 130, 80), below=20)
+got, new, tm, bare = lines_of([((165, 100, 278, 760), SAID, "caption")], pg)
+b = new["blocks"][0]["bbox"]
+check(395 <= b[3] <= 430 and not (tm[430:] > 0).any(), f"rule g: a box that runs on into a drawing ends on the caption's paper ({b})")
+got, new, tm, bare = lines_of([((245, 100, 278, 760), SAID[:9], "caption")] + ROWS[1:], pg)
+check(got == [SAID] and not (tm[430:] > 0).any(), f"rule f: and so does one of its columns ({[b['bbox'] for b in new['blocks']]})")
+pg = longer(11)
+pg[1][100 + 38 * 11:, :] = 255
+cols = [((x0, 100, x1, 760), text, kind) for (x0, _, x1, _), text, kind in ROWS]
+got, new, tm, bare = lines_of(cols, pg)
+check(got == [SAID] and left(pg[1], tm) == 0 and not (tm[540:] > 0).any() and len({b["bbox"][3] for b in new["blocks"]}) == 1,
+      f"rule f: cut once, where the letters end, not once more by rule g ({[b['bbox'] for b in new['blocks']]}, {left(pg[1], tm)} px)")
+
+# ---- a caption cut into its columns takes in nothing beside it that a gap parts from it, and two captions of several columns are not one
+# caption cut in two: a gap of one letter is a small part of their width
+WIDE = [((243, 100, 280, 392), SAID[:9], "caption"), ((204, 100, 243, 392), SAID[9:18], "caption"), ((165, 100, 204, 392), SAID[18:], "caption")]
+for gap in (10, 20, 30):
+    x1 = 165 - gap
+    got = lines_of(WIDE + [((x1 - 36, 100, x1, 392), BESIDE, "caption")], caption(((165, 95, 280, 405, SAID), (x1 - 38, 95, x1, 405, BESIDE))))[0]
+    check(sorted(got) == sorted([SAID, BESIDE]), f"rule f: a caption {gap} px beside one cut into its columns stays its own ({got})")
+for gap in (10, 20, 30):   # ... and on its other side, read before it
+    x0 = 280 + gap
+    got = lines_of(WIDE + [((x0, 100, x0 + 36, 392), BESIDE, "caption")], caption(((165, 95, 280, 405, SAID), (x0, 95, x0 + 38, 405, BESIDE))))[0]
+    check(sorted(got) == sorted([SAID, BESIDE]), f"rule f: a caption {gap} px before one cut into its columns stays its own ({got})")
+check(M.cut([[245, 100, 278, 392], [187, 100, 245, 392]], 25) and M.cut([[430, 100, 580, 392], [280, 100, 430, 392]], 25), "rule f: edge to edge is cut in two")
+check(not M.cut([[430, 100, 580, 392], [268, 100, 418, 392]], 25), "rule f: a gap of half a letter is one, however wide the boxes are")
+# ... and the finder pushed both boxes of a caption to one side, so that one lies half over the other
+OVER = [((218, 100, 290, 392), SAID[:9], "caption"), ((185, 100, 255, 392), SAID[9:], "caption")]
+got, new, tm, bare = lines_of(OVER, caption())
+check(got == [SAID] and len(new["blocks"]) == 2 and left(caption()[1], tm, 0) == 0, f"rule f: two boxes half over one another that read the caption once are its columns ({got})")
+got = lines_of([OVER[0], ((185, 118, 255, 392), SAID[9:], "caption")], caption())[0]
+check(len(got) == 2, f"rule f: ... not level at the top: they stay two ({got})")
+got = lines_of([OVER[0], (OVER[1][0], SAID, "caption")], caption())[0]
+check(len(got) == 2, f"rule f: ... the second reads the whole caption: they stay two ({got})")
+got = lines_of([OVER[0], (OVER[1][0], SAID[5:], "caption")], caption())[0]
+check(len(got) == 2, f"rule f: ... or the end of the first once more: they stay two ({got})")
+got = lines_of([OVER[0], (OVER[1][0], SAID[9:].replace("へや", "へか"), "caption")], caption())[0]
+check(len(got) == 1, f"rule f: ... a letter misread in one of them: they are its columns all the same ({got})")
+# ... but a box over the caption's that reads something else is another caption's, pushed there: together the two still hold most of the caption
+SHORT, AT = "みずたまり", {"after": ((165, 100, 278, 392), (125, 98, 185, 290), (117, 95, 155, 303)), "before": ((168, 100, 280, 392), (260, 98, 320, 290), (290, 95, 328, 303))}
+for side, (box, pushed, block) in AT.items():
+    finds, both = [(box, SAID, "caption"), (pushed, SHORT, "caption")], ((165, 95, 280, 405, SAID), (*block, SHORT))
+    got = lines_of(finds, caption(both))[0]
+    check(sorted(got) == sorted([SAID, SHORT]), f"rule f: a short caption {side} it, its box over the caption's, stays its own ({got})")
+    got = lines_of(finds, caption(both[:1]))[0]
+    check(sorted(got) == sorted([SAID, SHORT]), f"rule f: ... also where the reader has only the long one ({got})")
+got = lines_of([(AT["after"][0], SAID[:20], "caption"), (AT["after"][1], "みちでくまと", "caption")], caption())[0]
+check("みちでくまと" in got, f"rule f: ... also with two letters that stand in the caption by chance, where the long box missed them ({got})")
+TWICE = ("はるのかぜがふくまちに", "はるのあめがふるまちで")
+got = lines_of([((245, 100, 278, 392), TWICE[0], "caption"), ((165, 100, 245, 392), TWICE[1], "caption")], caption(((165, 95, 280, 405, "".join(TWICE)),)))[0]
+check(got == ["".join(TWICE)], f"rule f: edge to edge, the same words may stand in both columns ({got})")
+check(M.cut([[218, 100, 290, 392], [185, 100, 260, 392]], 25) and not M.cut([[218, 100, 290, 392], [185, 100, 265, 392]], 25), "rule f: ... over one another by more than that is one place read twice")
+
 # ---- two captions of three columns beside each other, the gap under a caption's width: never one line (detect._merge_columns takes the gap
 # by the block's width: a caption that got all of its columns looked like one wide column beside another)
 NEXT = "よるになるとまちのあかりがひとつずつきえていきました"   # 26 letters
@@ -268,5 +444,35 @@ check(len(got) == 2, f"…and beside a caption the finder has whole ({len(got)})
 got = neighbours((SAID[:13], SAID[:-3] + "いった"), [((345, 100, 450, 391), SAID)], gap=110)   # (too wide a gap for the reader's columns rule)
 check(len(got) == 2 and {g[1] for g in got} == {SAID, SAID[:-3] + "いった"},
       f"a caption the reader had read by half, beside one with nearly the same words that the finder missed: both stay ({len(got)})")
+
+# ---- rule g on ground that is no one colour: letters neither the reader nor the finder read are not left standing by the cut
+
+
+def on_ground(pg, make):
+    """The page `pg` with its white paper replaced by `make(rows, columns)` (h x w x 3)"""
+    lay, im, tl = pg
+    h, w = im.shape[:2]
+    white = im.min(axis=2) == 255
+    im[white] = np.clip(make(np.arange(h)[:, None, None], np.arange(w)[None, :, None]) * np.ones((h, w, 3)), 0, 255).astype(np.uint8)[white]
+    return lay, im, tl
+
+
+for down in (0.12, 0.2, -0.2):
+    for rows, signs, what in ((11, "", "three rows of letters"), (8, "――――", "four signs")):
+        pg = on_ground(longer(rows, signs), lambda y, x: 255 - down * y if down > 0 else 90 - down * y)
+        got, new, tm, bare = lines_of([((165, 100, 278, 700), SAID, "caption")], pg)
+        b = new["blocks"][0]["bbox"]
+        check(left(pg[1], tm) == 0 and b[3] <= 600, f"rule g: {what} nobody read, on paper that grows {'darker' if down > 0 else 'lighter'} downwards ({abs(down)} a row): "
+              f"the box goes as far as they do ({left(pg[1], tm)} px, {b})")
+pg = on_ground(longer(8, "――――"), lambda y, x: np.concatenate([150 + 70 * np.sin(y / 9 + x / 13), 170 + 60 * np.sin(y / 14 - x / 8), 160 + 70 * np.sin(x / 6 + y / 30)], axis=2))
+got, new, tm, bare = lines_of([((165, 100, 278, 760), SAID, "caption")], pg)
+b = new["blocks"][0]["bbox"]
+check(b[3] == 760 and left(pg[1], tm) == 0, f"rule g: a caption written on a picture: no paper tells where it ends, the box stays ({b})")
+pg = longer(8, ground=(90, 130, 80))
+for y in range(434, 760, 9):   # (as many black lines as the caption has ink)
+    pg[1][y:y + 2, 120:320] = 0
+got, new, tm, bare = lines_of([((165, 100, 278, 760), SAID, "caption")], pg)
+b = new["blocks"][0]["bbox"]
+check(395 <= b[3] <= 430 and not (tm[430:] > 0).any(), f"rule g: black lines in the drawing under a caption on plain paper are not its letters ({b})")
 
 check.done()

@@ -18,6 +18,13 @@ unchanged):
      columns; without it the caption stood on the page twice, or in two halves (caption_groups).
   d  a find the finder put beside its letters goes back to its caption: a caption's short last column came with a box round
      the panel's number next to it, so the number was erased and the column's words lettered over it (strays).
+  e  a find that lies on a caption is a column of it: the finder gave a caption's box whole, but its short last column (one
+     or two letters) as a piece of its own on it, so two lines stood on one another (columns_on).
+  f  finds on one caption whose boxes share their edges are its columns: the finder cut the caption's box, each column as wide
+     as its share of the gaps, too unlike for the reader's own columns rule, so every column was a line of its own. They stay
+     blocks, one line takes them all (cut_groups, detect._merge_columns).
+  g  a find with no more words than the reader's one caption under it ends where that caption ends: the finder's box can run
+     on into the next panel, and the drawing there was erased as the caption's ground (too_long, run_on).
   net  no text is erased that no line covers: a piece's box grows over the letters it took over from a dropped app block
      (the finder's box is often one column of a caption wide, its text the whole caption: all columns were erased, and
      the second reading, which looks at the box, read the one column) (grown).
@@ -36,16 +43,32 @@ QF = 0.3
 A_MIN_SHARE = 0.3    # rule a: the least share of the find's box inside the balloon it takes from the app blocks it replaces
 B_XOV = 0.7          # rule b: x overlap of two stacked pieces, of the narrower width
 B_GAP = (-0.2, 0.5)  # rule b: the vertical gap between them, in narrower widths
+B_WIDE = 2.0         # rule b: the wider one is at most this many times as wide as the narrower one
 C_HELD = 0.5         # rule c: two readings are of one text when the longer one holds this share of the shorter one, in runs
                      # of two or more letters (measured: one caption 0.54 to 1.0, two texts side by side 0 to 0.33)
 C_LETTERS = 6        # rule c: ... and the shorter one has at least this many letters (for a find beside the caption)
 C_FULL = 0.7         # rule c: finds with fewer letters than this share of the caption's reading have not read all of it
+E_ON = 0.7           # rule e: this share of the find's box lies on the caption's ...
+E_NARROW = 0.7       # rule e: ... and it is at most this part of the caption's width: a column of several
+E_SIZE = 1.6         # rule e: ... with letters of the caption's size (detect._merge_columns' own ratio; reading aids are half as large)
+F_EDGE = 0.15        # rule f: boxes cut out of one: edge to edge and level at the top to this part of the narrower one's width
+                     # (of two letters at most: beside a caption of many columns a gap of one letter is under this part of its width)
+F_OVER = 0.6         # rule f: ... or one lies over the next by up to this part of the narrower one's width (the finder pushed
+                     # both to a side), when they read nothing twice
+G_PAST = 2.0         # rule g: a box runs on past its caption by more than so many letters (measured on 112 captions: 0.8 at
+                     # most, and 4.8 and 6.8 where it ran on into a drawing), and by one more for each sign it reads more ...
+G_MORE = 1.1         # rule g: ... and has at most this many times the caption's letters (more: the reader missed the rest)
 OPEN = 0.15          # rule c, net: this share of a caption's glyph pixels outside the finds' boxes = columns no box covers
 WIDER = 1.4          # rule c, net: a piece this much wider than the finder's widest box of it holds several columns: a whole
                      # caption, never one column of the caption beside it (detect._merge_columns' own ratio of two columns)
 BOXY = 0.6           # net: a glyph mask that fills this share of its own extent is a box round the letters, not the letters
 NEAR = 10            # net: a glyph pixel at most this far (px) outside a box is covered by it: the second reading's close-up
                      # shows as much round the box (translate.PIECE_CROP_MARGIN), and an outlined letter's mask is that wide
+G_PAPER = 0.25       # run_on: a caption goes on while a window one letter high shows this share of its paper and ink (measured on 191
+                     # captions: 0.36 of paper at least where letters stand on some, 0.0 in the drawing two boxes ran on into)
+G_TURN = 24          # run_on: the paper's colour in the caption's first and last row of letters lies this far apart (sum over R, G, B): a gradient,
+                     # its colour goes on in a straight line past the caption
+G_PLAIN = 0.6        # run_on: paper and ink hold less of the caption than this: it stands on a picture, nothing tells its end: the box stays
 
 
 def area(b):
@@ -74,8 +97,15 @@ def balloon_of_replaced(bx, blocks, bubbles):
     return bi
 
 
-def stacked_groups(added, blocks):
-    """Rule b -> lists of added-block dicts (top to bottom), each of 2+ pieces."""
+def panel_of(box, panels):
+    """The panel that holds the middle of a box (its number), or None."""
+    x, y = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2
+    return next((i for i, p in enumerate(panels) if p[0] <= x <= p[2] and p[1] <= y <= p[3]), None)
+
+
+def stacked_groups(added, blocks, panels=()):
+    """Rule b -> lists of added-block dicts (top to bottom), each of 2+ pieces. Pieces of one panel only: a caption that ends
+    right above the next panel is not one with the words in that panel (a balloon the reader had not found)."""
     app_out = [b for b in blocks if b.get("bubble") is None]
     cand = sorted([a for a in added if a["bubble"] is None and a["vertical"] and a["kind"] != "sfx"], key=lambda a: a["bbox"][1])
     used, groups = set(), []
@@ -90,7 +120,8 @@ def stacked_groups(added, blocks):
             w = min(last[2] - last[0], nb[2] - nb[0])
             xo = max(0.0, min(last[2], nb[2]) - max(last[0], nb[0]))
             gap = nb[1] - last[3]
-            if w > 0 and xo >= B_XOV * w and B_GAP[0] * w <= gap <= B_GAP[1] * w:
+            if w > 0 and xo >= B_XOV * w and B_GAP[0] * w <= gap <= B_GAP[1] * w \
+                    and max(last[2] - last[0], nb[2] - nb[0]) <= B_WIDE * w and panel_of(last, panels) == panel_of(nb, panels):
                 g.append(c)
         if len(g) > 1 and any(overlaps(x["bbox"], b["bbox"]) for x in g for b in app_out):
             used |= {x["id"] for x in g}
@@ -159,6 +190,138 @@ def strays(added, blocks, tlab):
                     and not any(q is p and e == last for _, q, e in out):   # (given twice: once is enough)
                 out.append((f, p, last))
                 break
+    return out
+
+
+def columns_on(added, src):
+    """Rule e -> [(the caption, the finds on it, the readings in order)], for vertical text off balloons. A find that lies on
+    a caption of several columns, narrower than it and with less than half its letters, of the same size, is a column of it: the
+    left one comes last. The caption's own reading lacks it as a rule; where it has these letters already, at that end or (three
+    or more) anywhere, they are not said twice."""
+    from . import detect
+    off = [a for a in added if a["bubble"] is None and a["kind"] != "sfx" and letters_of(a["src"])]
+    on = {}
+    for f in sorted(off, key=lambda a: -(a["bbox"][0] + a["bbox"][2])):   # right to left
+        x, n = f["bbox"], len(letters_of(f["src"]))
+        size = detect._letter_px(x, f["src"], src)
+        best = None
+        for p in off:
+            y = p["bbox"]
+            if p is f or not p["vertical"] or inter(x, y) < E_ON * area(x) or x[2] - x[0] > E_NARROW * (y[2] - y[0]) \
+                    or 2 * n > len(letters_of(p["src"])):
+                continue
+            big = detect._letter_px(y, p["src"], src)
+            if max(size, big) < E_SIZE * min(size, big) and (best is None or area(y) < area(best["bbox"])):
+                best = p
+        if best is not None:
+            on.setdefault(best["id"], (best, []))[1].append(f)
+    gone = {f["id"] for _, fs in on.values() for f in fs}
+    out = []
+    for p, fs in on.values():
+        if p["id"] in gone:
+            continue   # (a piece on a piece on a caption: never seen; left as they are)
+        said, mid = letters_of(p["src"]), p["bbox"][0] + p["bbox"][2]
+        first, last = [], []
+        for f in fs:
+            t, left = letters_of(f["src"]), f["bbox"][0] + f["bbox"][2] < mid
+            if not (said.endswith(t) if left else said.startswith(t)) and not (len(t) > 2 and t in said):
+                (last if left else first).append(f["src"])
+        out.append((p, fs, first + [p["src"]] + last))
+    return out
+
+
+def cut(boxes, size, over=F_OVER):
+    """Whether boxes, right to left, are one box cut into columns: each starts where the one before ends, or a little under it,
+    all level at the top. (Two captions beside each other have a gap between them.) `size`: their letters' height;
+    `over` 0: edge to edge only."""
+    def follows(a, b):
+        w = min(a[2] - a[0], b[2] - b[0])
+        near = F_EDGE * min(w, 2 * size)
+        return abs(a[1] - b[1]) <= near and -max(near, over * w) <= a[0] - b[2] <= near
+    return len(boxes) > 1 and all(follows(a, b) for a, b in zip(boxes, boxes[1:]))
+
+
+def run_on(im, box, b, words, src):
+    """Rules f, g: where a find's `box` begins and ends that runs on past the reader's caption `b` by more than G_PAST letters and one
+    for each sign it reads more (`words`: letters, a long dash, dots). The reader's block can end before the caption does, and what
+    lies past the cut is neither read nor erased: the box keeps the room of those signs, and on the caption's own paper everything
+    drawn there. Empty paper and what lies past the paper (the next panel) go. A caption written on a picture has no paper: its box
+    stays. -> (top, end)"""
+    from . import detect
+    size = detect._letter_px(b["bbox"], b["src"], src)
+    more = max(0, len("".join(words.split())) - len("".join(b["src"].split())))
+    (x0, y0, x1, y1), (left, top, right, end) = box, b["bbox"]
+    if max(top - y0, y1 - end) <= (G_PAST + more) * size:
+        return y0, y1
+
+    def part(x, y, u, v):
+        return im[max(0, int(y)):max(0, int(v)), max(0, int(x)):max(0, int(u))].astype(np.int32)
+    own, k = part(left, top, right, end), max(1, int(size))
+    first, last = (np.median(a, axis=(0, 1)) for a in (own[:k], own[-k:]))   # (the paper's colour there: letters hold less than half)
+    if np.abs(last - first).sum() < G_TURN:
+        last = first
+
+    def level(a, start):
+        """Rows of the picture from `start` (0 = the caption's first) without the gradient of the caption's paper"""
+        y = (start + np.arange(len(a)) - k / 2)[:, None, None] / max(1, len(own) - k)
+        return (a - np.clip(first + y * (last - first), 0, 255) + (first + last) / 2).round().astype(np.int32) if last is not first else a
+    own, over, under = level(own, 0), level(part(x0, y0, x1, top), -len(part(x0, y0, x1, top)))[::-1], level(part(x0, end, x1, y1), len(own))
+    tint, n = np.unique((own.clip(0, 255) >> 4) @ (256, 16, 1), return_counts=True)   # (one number a pixel: rows of three took 5 times as long)
+    tint = np.stack([tint >> 8, tint >> 4 & 15, tint & 15], axis=1) * 16 + 8
+    two, out = [tint[n.argmax()]], []   # the caption's paper and its ink (fat letters can hold more of the block than the paper does)
+    other = np.abs(tint - two[0]).sum(axis=1) > 120
+    if other.any():
+        two.append(tint[other][n[other].argmax()])
+
+    def from_two(a):
+        return np.stack([np.abs(a - c).sum(axis=2) for c in two])
+    if (from_two(own).min(axis=0) <= 60).mean() < G_PLAIN:
+        return y0, y1
+    for far, strip in ((top - y0, over), (y1 - end, under)):
+        if far > (G_PAST + more) * size:
+            off, rows = from_two(strip), len(strip)
+            on = np.concatenate([[0], np.cumsum((off.min(axis=0) <= 60).mean(axis=1))])
+            gone = [y for y in range(rows) if on[min(rows, y + k)] - on[y] < G_PAPER * (min(rows, y + k) - y)]
+            drawn = np.flatnonzero((off[:, :gone[0] if gone else rows] > 90).sum(axis=2).min(axis=0) >= 2)   # (a row of one colour is empty)
+            far = min(far, NEAR + max(1.25 * more * size, drawn[-1] + 1 if len(drawn) else 0))
+        out.append(far)
+    return round(float(top - out[0]), 1), round(float(end + out[1]), 1)
+
+
+def cut_groups(added, blocks, src):
+    """Rule f -> [(the finds, right to left, the app's caption they are the columns of)], for vertical text off balloons:
+    together they read the caption once."""
+    from . import detect
+    out, used = [], set()
+    for b in blocks:
+        if b.get("bubble") is not None or b.get("kind") == "sfx" or not letters_of(b.get("src")):
+            continue
+        fs = sorted((f for f in added if f["bubble"] is None and f["kind"] != "sfx" and f["id"] not in used
+                     and overlaps(f["bbox"], b["bbox"])), key=lambda f: -(f["bbox"][0] + f["bbox"][2]))
+        words, at, size = "".join(f["src"] for f in fs), [f["bbox"] for f in fs], detect._letter_px(b["bbox"], b["src"], src)
+        if len(letters_of(words)) * C_FULL <= len(letters_of(b["src"])) and held(words, b["src"]) >= C_HELD and cut(at, size) \
+                and (cut(at, size, 0) or all(held(f["src"], b["src"]) >= C_HELD for f in fs)   # (over one another: no other caption's box)
+                     and not any(held(f["src"], g["src"]) for f, g in zip(fs, fs[1:]))):   # (what lies under both is read once)
+            used |= {f["id"] for f in fs}
+            out.append((fs, b))
+    return out
+
+
+def too_long(added, blocks, src, im):
+    """Rule g -> [(find, top, end)]: the finds off balloons that read what ONE upright caption of the reader reads and run on
+    past its top or its end, with where they begin and end then."""
+    out = []
+    for f in added:
+        on = [b for b in blocks if overlaps(f["bbox"], b["bbox"])]
+        if f["bubble"] is not None or f["kind"] == "sfx" or len(on) != 1:
+            continue
+        b, n = on[0], len(letters_of(on[0].get("src")))
+        if b.get("bubble") is not None or b.get("kind") == "sfx" or not b.get("vertical") or n < C_LETTERS \
+                or len(letters_of(f["src"])) > G_MORE * n or held(f["src"], b["src"]) < C_HELD:
+            continue
+        top, end = run_on(im, f["bbox"], b, f["src"], src)
+        if (top, end) != (f["bbox"][1], f["bbox"][3]):
+            out.append((f, top, end))
     return out
 
 
@@ -257,9 +420,9 @@ def grown(box, ys, xs, short, sfx, others):
     return around([box, [xs[take].min(), ys[take].min(), xs[take].max() + 1, ys[take].max() + 1]])
 
 
-def rebuild(lay, blocks, im_np, blab, opts, whole=()):
+def rebuild(lay, blocks, im_np, blab, opts, whole=(), cuts=()):
     """The units of a page from its blocks, by the reader's own rules (letter sizes from block_size). `whole` = the blocks that
-    are a caption of several columns."""
+    are a caption of several columns; `cuts` = lists of blocks that are the columns of one caption."""
     from . import detect
     src = lay["src"]
     W, H = lay["w"], lay["h"]
@@ -267,7 +430,7 @@ def rebuild(lay, blocks, im_np, blab, opts, whole=()):
     rtl = opts.get("rtl") if isinstance(opts.get("rtl"), bool) else None
     units = detect.build_units(blocks, bubbles, lay["panels"], W, H, src, rtl,
                                sure_reader=str(lay.get("ocr") or "").startswith("paddle-"), strip=opts.get("strip") is True,
-                               whole=whole)
+                               whole=whole, cuts=cuts)
     sizes = {b["id"]: detect.block_size(b, None, src) for b in blocks}
     detect.mark_units(im_np, units, blocks, blab, sizes, sizes, lay["panels"], src)
     return units
@@ -312,7 +475,13 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
         p["src"] = joiner.join([p["src"], f["src"]] if last else [f["src"], p["src"]])
         added[:] = [a for a in added if a is not f]
         pieces[:] = [(bx, pid) for bx, pid in pieces if pid != f["id"]]
-    for g in stacked_groups(added, blocks):   # rule b
+    for p, fs, words in (columns_on(added, src) if tall else ()):   # rule e
+        gone = {f["id"] for f in fs}
+        p["bbox"] = around([p["bbox"]] + [f["bbox"] for f in fs])
+        p["src"], p["joined"] = joiner.join(words), 1 + len(fs)
+        added[:] = [a for a in added if a["id"] not in gone]
+        pieces[:] = [(bx, p["id"] if pid in gone else pid) for bx, pid in pieces]
+    for g in stacked_groups(added, blocks, lay["panels"]):   # rule b
         j = g[0]
         reps = [b for b in blocks if b.get("bubble") is None and any(overlaps(x["bbox"], b["bbox"]) for x in g)]
         boxes_in = [b["bbox"] for b in reps] + [x["bbox"] for x in g if any(overlaps(x["bbox"], b["bbox"]) for b in reps)]
@@ -341,6 +510,20 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
         added[:] = [a for a in added if a["id"] not in gone]
         pieces[:] = [(bx, j["id"] if pid in gone else pid) for bx, pid in pieces]
         taken.update({b["id"]: j["id"] for b in bs})
+    cuts = []
+    for fs, b in (cut_groups(added, blocks, src) if tall else ()):   # rule f
+        cuts.append([f["id"] for f in fs])
+        top, words = b["bbox"][1], "".join(f["src"] for f in fs)
+        for f in fs:   # (one of the boxes can reach far below its column, into the next panel; all can start under a bracket)
+            y0, y1 = run_on(im_np, f["bbox"], b, words, src)
+            f["bbox"] = [f["bbox"][0], top if 0 < y0 - top <= NEAR else y0, f["bbox"][2], y1]
+            own[f["id"]] = [f["bbox"]]
+        pieces[:] = [(own[pid][0] if pid in cuts[-1] else bx, pid) for bx, pid in pieces]
+    for f, top, end in (too_long(added, blocks, src, im_np) if tall else ()):   # rule g
+        if own[f["id"]] == [f["bbox"]] and not any(f["id"] in g for g in cuts):   # (one box, not of a caption put together above)
+            f["bbox"] = [f["bbox"][0], top, f["bbox"][2], end]
+            own[f["id"]] = [f["bbox"]]
+            pieces[:] = [(f["bbox"] if pid == f["id"] else bx, pid) for bx, pid in pieces]
     for b in list(blocks):
         ab = area(b["bbox"])
         ov = [taken[b["id"]]] if b["id"] in taken else []
@@ -374,6 +557,9 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
         if box is not a["bbox"]:
             a["bbox"] = box
             a["vertical"] = detect.block_vertical(box, src)
+    for a in added:
+        if any(a["id"] in c for c in cuts):
+            a["vertical"] = True   # (a last column of one letter too)
     ren = {b["id"]: i + 1 for i, b in enumerate(blocks)} if split_of else {b["id"]: b["id"] for b in blocks}
     whole = {ren[a["id"]] for a in added if a["bbox"][2] - a["bbox"][0] > WIDER * max(bx[2] - bx[0] for bx in own[a["id"]])}
     pre_box = [(b["id"], bx) for b in added for bx in own[b["id"]]]
@@ -383,7 +569,7 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
             b["inside"] = ren.get(b["inside"])
             if b["inside"] is None:
                 b.pop("inside")
-    units = rebuild(lay, blocks, im_np, blab, opts, whole)
+    units = rebuild(lay, blocks, im_np, blab, opts, whole, [[ren[i] for i in c] for c in cuts])
     idmap = {b["id"]: ren.get(b["id"]) for b in lay["blocks"]}
     olds = {}
     for u in lay["units"]:

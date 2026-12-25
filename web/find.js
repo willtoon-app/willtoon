@@ -322,7 +322,7 @@ function fdBuild() {
   $("#fd-names-sw").onclick = () => { fdMenu(false); fdTab(FD.tab === "names" ? "find" : "names", true); };
   $("#fd-name-add").onclick = () => {
     fdMenu(false); Object.assign(FD.nm, { edit: null, add: true, addSrc: "", addTr: "", at: "list" });
-    fdTab("names", false); $("#nm-add-src")?.focus();
+    fdTab("names", false); $("#nm-add-src")?.focus(); nmSee();
   };
   $("#fd-q").onkeydown = (e) => {
     if (e.key === "Enter" && !e.isComposing) { e.preventDefault(); if (FD.timer) fdRun().then(() => fdStep(e.shiftKey ? -1 : 1)); else fdStep(e.shiftKey ? -1 : 1); }
@@ -901,7 +901,10 @@ function nmEditStart(src) {
   Object.assign(FD.nm, { edit: src, tr: row.reading, also: "", add: false, at: FD.tab === "names" ? "list" : "card" });
   nmRedraw();
   const f = nmBox()?.querySelector(".nm-in-tr"); if (f) { f.focus(); f.select(); }
+  nmSee();
 }
+/** A form just opened, its buttons too, into sight: the list or the card scrolls as far as that needs, no further. */
+function nmSee() { nmBox()?.querySelector(".nm-form:not([hidden]) .nm-form-btns")?.scrollIntoView({ block: "nearest" }); }
 function nmEditEnd(focus) {
   const src = FD.nm.edit, add = FD.nm.add;
   Object.assign(FD.nm, { edit: null, tr: "", also: "", add: false, addSrc: "", addTr: "" });
@@ -962,7 +965,7 @@ async function nmSave() {
 async function nmSet(src, value, key) {   // null = not a name; "" = may be a name again
   if (FD.busy || !nmCanChange()) return;
   await nmSend({ set: { [src]: value } }, [], () => ({ text: () => fdW(key, { src }) }));
-  if (value === "" && FD.open && FD.tab === "names") { Object.assign(FD.nm, { add: true, addSrc: src, addTr: "" }); fdNames(); $("#nm-add-tr")?.focus(); }
+  if (value === "" && FD.open && FD.tab === "names") { Object.assign(FD.nm, { add: true, addSrc: src, addTr: "" }); fdNames(); $("#nm-add-tr")?.focus(); nmSee(); }
 }
 async function nmLaterDo() {
   const items = nmLater(); if (!items.length || FD.busy || fdActive() || !nmCanChange()) return;
@@ -1136,7 +1139,7 @@ function fdNamesWire() {
       else if (on(".nm-restore")) nmSet(srcOf(e.target), "", "names.restored");
       else if (on(".nm-cancel")) nmEditEnd(true);
       else if (on(".nm-save")) nmSave();
-      else if (on("#nm-add-sw")) { const open = !FD.nm.add; Object.assign(FD.nm, { edit: null, add: open, addSrc: "", addTr: "" }); fdNames(); (open ? $("#nm-add-src") : $("#nm-add-sw"))?.focus(); }
+      else if (on("#nm-add-sw")) { const open = !FD.nm.add; Object.assign(FD.nm, { edit: null, add: open, addSrc: "", addTr: "" }); fdNames(); (open ? $("#nm-add-src") : $("#nm-add-sw"))?.focus(); if (open) nmSee(); }
       else if (on("#nm-later-do")) nmLaterDo();
       else if (on("#nm-again")) nmAgain();
       else if (on("#nm-show")) lines(FD.nm.msg?.src);

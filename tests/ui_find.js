@@ -11,14 +11,14 @@
 //      project at work); a phone (the bar
 //      in two rows, Replace in ⋯); light and dark screenshots (UI_FIND_SHOTS=<folder>).
 // Also used as a module by tests/ui_names.js (the same made-up project).
-// Usage: node tests/ui_find.js   (Playwright from ~/node_modules; TRANSAPP_PYTHON = the Python that runs the app;
+// Usage: node tests/ui_find.js [chromium | firefox | webkit]   (Playwright from ~/node_modules; TRANSAPP_PYTHON = the Python that runs the app;
 // UI_FIND_LOCAL=1 leaves the hosted part out)
 const fs = require("fs");
 const os = require("os");
 const net = require("net");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
-const { chromium } = require(path.join(process.env.HOME, "node_modules", "playwright"));
+const { [process.argv[2] || "chromium"]: chromium } = require(path.join(process.env.HOME, "node_modules", "playwright"));
 const REPO = path.join(__dirname, "..");
 const scratch = [];
 function scratchDir(prefix) {
@@ -164,6 +164,11 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
       check(s.total === 5 && await ev(() => FD.re && document.querySelector("#fd-re").classList.contains("on")), "Alt + R = Pattern: found in the search worker");
       s = await find("(");
       check(s.total === null && s.status.startsWith("This pattern cannot be used:") && await ev(() => document.querySelector("#fd-q").getAttribute("aria-invalid") === "true") && s.groups === 0, "a broken pattern: the field marked, the engine's message, no results");
+      // (one line is 40 letters for a moment: WebKit gives the pattern up there after about 1 s, before the bar's 3 s)
+      const was = await ev(() => { const u = MG.job.pages[2].units[1], tr = u.tr; u.tr = "a".repeat(40) + "!"; return tr; });
+      s = await find("(a+)+$");
+      await ev((tr) => { MG.job.pages[2].units[1].tr = tr; }, was);
+      check(s.total === null && s.status === "This pattern takes too long. Make it simpler." && s.groups === 0, `a pattern that runs away: said so, also where the browser's engine gives it up by itself, never "no hit" (${s.total}, ${s.status})`);
       await page.keyboard.press("Alt+r");
       // ---- going to a hit
       s = await find("taro");
