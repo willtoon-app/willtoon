@@ -259,7 +259,7 @@ const READER = () => {
         return j.state === "done" && !(j.redo || []).length && !(j.looks?.skipped || []).includes(p2) && !!j.pages?.[1]?.done;
       }, [id, P2], 60000);
       const after = await ev(async (jid) => {
-        await mgOpen(jid, true); if (MGR.open) mgrSync();
+        await mgOpen(jid, MG.job?.id === jid); if (MGR.open) mgrSync();
         const q = (s) => document.querySelector(s);
         return { skipped: MG.job.looks?.skipped || null, lettered: !!MG.job.pages[1]?.done, mark: !!q("#mg-left") && !q("#mg-left").hidden,
           note: !!q("#mg-looks") && !q("#mg-looks").hidden, pill: !!q("#mgr-left") && !q("#mgr-left").hidden };
@@ -284,7 +284,7 @@ const READER = () => {
       });
       const as = async (looks, state = null) => {
         FAKE.looks = looks; FAKE.state = state;
-        await ev(async (jid) => { MG.page = 0; await mgOpen(jid, true); }, id);
+        await ev(async (jid) => { MG.page = 0; mgpSave(mgpUser(), (m) => { delete m[jid]; }); await mgOpen(jid, MG.job?.id === jid); }, id);
         await sleep(150);
         return ev(() => window.__view());
       };
@@ -346,7 +346,7 @@ const READER = () => {
       await page.evaluate(["__measure = " + MEASURE, "__box = " + BOX, "__hit = " + HIT].map((x) => "window." + x).join("; "));
       const ev2 = (f, a) => page.evaluate(f, a);
       const got = await ev2(async (jid) => {
-        await mgOpen(jid, true);
+        await mgOpen(jid, MG.job?.id === jid);
         MG.page = 1; mgRender();
         await new Promise((r) => setTimeout(r, 250));   // let any refresh from the route land first
         MG.page = 1; mgRender(); mgLooksRender();        // then draw the looks on that page
@@ -382,7 +382,7 @@ const READER = () => {
                      left_out: names.map((p) => ({ page: p, kind: "blank" })), pages: Object.fromEntries(names.map((p, i) => [i + 1, "blank"])) };
       // the record on the job the page holds, 22 pages in all, then re-render (no server round-trip needed: the list is
       // pure rendering of job.looks + MG.page)
-      await ev(async (jid) => { await mgOpen(jid, true); }, LAST_ID);   // the page needs a project to draw a list from
+      await ev(async (jid) => { await mgOpen(jid, MG.job?.id === jid); }, LAST_ID);   // the page needs a project to draw a list from
       const listAt = async (i) => ev(async ([pg, lk]) => {
         MG.job.looks = lk; MG.job.pages = Array.from({ length: 22 }, (_, k) => ({ name: String(k + 1).padStart(3, "0") }));
         MG.page = pg; mgLooksRender();
@@ -411,12 +411,12 @@ const READER = () => {
         j.looks = LOOKS4;
         return route.fulfill({ response: r, json: j });
       });
-      await ev(async (jid) => { await mgOpen(jid, true); MG.page = 1; mgRender(); mgLooksRender(); }, LAST_ID);
+      await ev(async (jid) => { await mgOpen(jid, MG.job?.id === jid); MG.page = 1; mgRender(); mgLooksRender(); }, LAST_ID);
       const before = await ev(() => ({ mark: !document.querySelector("#mg-left").hidden, items: [...document.querySelectorAll("#mg-looks-left button")].length }));
       await page.reload();
       await page.waitForFunction(() => typeof MG !== "undefined" && MG.ready, null, { timeout: 20000 });
       await page.evaluate(["__view = " + VIEW].map((x) => "window." + x).join("; "));
-      await page.evaluate(async (jid) => { await mgOpen(jid, true); }, LAST_ID);
+      await page.evaluate(async (jid) => { await mgOpen(jid, MG.job?.id === jid); }, LAST_ID);
       await page.waitForFunction(() => MG.job && MG.job.pages && MG.job.pages.length > 1, null, { timeout: 15000 });
       // after the reload, the record is what the server holds: the marks come back with it, no page state was remembered
       const after = await page.evaluate(() => { MG.page = 1; mgRender(); mgLooksRender(); const v = window.__view(); return { mark: v.mark, markText: v.markText, items: v.items.length, btn: v.btn }; });

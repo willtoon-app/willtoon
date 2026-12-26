@@ -721,7 +721,7 @@ async function fdSend(what, pages, names) {
   // without the multi-page edit: one page, through its own edit (the lines' new text only)
   if (pages.length !== 1 || names) { const k = "find.cloudOpen", e = new Error(fdW(k)); e.say = () => fdW(k); throw e; }
   const body = { page: pages[0].page, units: pages[0].units.map((u) => ({ id: u.id, tr: u.tr })) };
-  if (inCloud()) { const p = MG.job.pages.find((x) => x.name === body.page); await cloudTask(id, "edit", body); if (p) mgSentAdd(MG.job, p, body); }
+  if (inCloud()) { const j = MG.job, p = j.pages.find((x) => x.name === body.page); await cloudTask(id, "edit", body); if (p) mgSentAdd(j, p, body); }
   else await postJSON(path + "/edit", body);
   return { sent: inCloud(), pages: [{ page: body.page, lines: body.units.length, step: null }], lines: body.units.length, skipped: [], lettering: inCloud() ? "queued" : "done" };
 }

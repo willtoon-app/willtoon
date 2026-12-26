@@ -100,7 +100,7 @@ async function run(name) {
     const lettered = (n) => ev(async (k) => {   // (the page is lettered again, by another tab or an agent)
       const id = MG.job.id, p = mgCur(), v = p.v;
       await postJSON(`/api/projects/${encodeURIComponent(id)}/edit`, { page: p.name, units: [{ id: p.units[0].id, tr: "Lettered again " + k }] });
-      await mgOpen(id, true); return mgCur().v !== v;
+      await mgOpen(id, MG.job?.id === id); return mgCur().v !== v;
     }, n);
     const now = () => ev(() => ({ page: MG.page, ask: OV.open === "ed-ask", steps: DR.ed ? DR.ed.undo.length : -1, dirty: drDirty(), flag: MG.dirty.has(MG.page), same: DR.ed?.v === mgCur().v }));
     // (the engine is held, so the stroke is surely still at work when the page is turned)

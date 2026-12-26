@@ -308,8 +308,8 @@ window.mgAddFiles = mgAddFiles;
 // API) at most every 1.5 s and a 5 s fallback while busy; the elapsed time ticks every second.
 const mgPageName = (p) => (/^\d+$/.test(p) ? t("now.page", { n: +p }) : t("now.pageNamed", { name: p }));
 // its bar: the number of prOf; without one, or before the first percent, it only moves. One page or one sign can take a
-// minute, the number stands still that long: a light passes through the filled part, so it never looks stuck. (⏳ Now is drawn
-// anew every second: prTurn lets a movement go on where it was)
+// minute, the number stands still that long: a light passes through the filled part, so it never looks stuck. (prTurn lets the
+// movement of a bar that is drawn anew go on where it was)
 const prTurn = (ms, more = "") => ` data-css="${more}animation-delay:-${Date.now() % ms}ms"`;
 const prBar = (j) => { const n = prOf(j).pct;
   return `<div class="progress thin"><div class="mg-now-bar ${n ? `run"${prTurn(2600, `width:${n}%;`)}` : `ind"${prTurn(1400)}`}></div></div>`; };
@@ -361,7 +361,7 @@ function mgNowRender() {
   const fold = $("#mg-now-fold");
   if (fold) {
     fold.hidden = !busy;
-    fold.textContent = t(MGN.open ? "now.less" : "now.more");
+    btnText(fold, t(MGN.open ? "now.less" : "now.more"));
     fold.setAttribute("aria-expanded", MGN.open ? "true" : "false");
   }
   const item = (j, how, i) => {
@@ -380,13 +380,13 @@ function mgNowRender() {
     return `<div class="mg-now-it st-${esc(j.state)} is-${how}" data-now-open="${esc(j.id)}" tabindex="0"><div class="mg-now-t" title="${esc(mgName(j))}">${esc(mgName(j))}</div>${btn}
       ${what ? `<div class="mg-now-what">${esc(what)}</div>` : ""}${mid}<div class="mg-now-s">${esc(s)}</div>${j.error && how === "fin" ? `<div class="mg-j-err">${esc(mgErrText(j))}</div>` : ""}</div>`;
   };
-  $("#mg-now-body").innerHTML = (busy ? "" : `<div class="mg-now-idle">${esc(t("now.idle"))}</div>`)
+  drawKeep($("#mg-now-body"), (busy ? "" : `<div class="mg-now-idle">${esc(t("now.idle"))}</div>`)
     + (run ? item(run, "run") : "")
     + (wait.length ? `<div class="mg-now-wait"><div class="mg-now-sec">${esc(t("now.waitSec"))}</div>` + wait.map((j, i) => item(j, "wait", i)).join("") + "</div>" : "")
-    + (fin.length ? `<div class="mg-now-fin"><div class="mg-now-sec">${esc(t("now.finSec"))}</div>` + fin.map((j) => item(j, "fin")).join("") + "</div>" : "");
+    + (fin.length ? `<div class="mg-now-fin"><div class="mg-now-sec">${esc(t("now.finSec"))}</div>` + fin.map((j) => item(j, "fin")).join("") + "</div>" : ""));
   $$("#mg-now-body [data-now-open]").forEach((el) => {
-    el.onclick = (e) => { if (!e.target.closest("button")) mgOpen(el.dataset.nowOpen, MG.job?.id === el.dataset.nowOpen); };
-    el.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); mgOpen(el.dataset.nowOpen, MG.job?.id === el.dataset.nowOpen); } };
+    el.onclick = (e) => { if (!e.target.closest("button")) mgOpen(el.dataset.nowOpen, MG.job?.id === el.dataset.nowOpen && "press"); };
+    el.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); mgOpen(el.dataset.nowOpen, MG.job?.id === el.dataset.nowOpen && "press"); } };
   });
   $$("#mg-now-body [data-now-stop]").forEach((b) => b.onclick = async (e) => {
     e.stopPropagation();
@@ -405,12 +405,15 @@ function mgNowRender() {
 }
 function mgNowTick() {
   if ($("#manga").hidden) { clearInterval(MGN.tick); MGN.tick = null; return; }
-  if (++MGN.ticks % 5 === 0) { if (!(inCloud() && document.hidden)) mgNowSyncSoon(0); } else mgNowRender();
+  if (++MGN.ticks % 5 === 0) { if (!(inCloud() && document.hidden)) mgNowSyncSoon(0); } else afterPress(mgNowRender);
 }
 async function mgNowSync() {
   const t0 = MGN.lastSync = Date.now();
   let info; try { info = await api("/api/projects"); if (inCloud()) await cloudRows(info.jobs); } catch (e) { return; }
+  const list = MG.jobs;
+  await pressEnd();   // (web/app.js)
   if (!MG.info) return;
+  if (MG.jobs !== list) { mgNowSyncSoon(0); return; }   // (a newer list came while this one waited, a project deleted or added: asked again)
   MG.info = { ...MG.info, ...info };
   // an event that came while this list was on its way is newer than the list: keep its numbers
   MG.jobs = info.jobs.map((j) => { const e = MGN.ev[j.id]; return e && e.at > t0 ? { ...j, ...e.d } : j; }).map(mgRowKeep);
@@ -463,6 +466,11 @@ function ncPopShow(on) {
   NC.pop.hidden = !on; NC.pill.setAttribute("aria-expanded", on ? "true" : "false"); popHear();
   if (on) { ncPopPlace(); mgNowRender(); NC.pop.querySelector("button")?.focus(); }
 }
+window.ncWipe = () => {
+  if (!NC.pop) return;
+  if (!NC.pop.hidden) ncPopShow(false);
+  NC.pop.replaceChildren(); ncPillRender(null, [], []);
+};
 // the list opens under its button (kept inside the window); narrow screens place it with CSS alone
 function ncPopPlace() {
   const r = NC.pill.getBoundingClientRect(), w = Math.min(360, window.innerWidth - 20);
@@ -511,9 +519,11 @@ function ncPillRender(run, wait, fin) {
   ncLive(run);
   b.classList.toggle("busy", !!run || wait.length > 0);
   b.querySelector(".now-ring").style.setProperty("--p", String(pct || 0));
-  b.querySelector(".now-lbl").textContent = ncT("pill");
+  // (written only when they change: Safari sends no click when the words under the finger were replaced)
+  const say = (sel, x) => { const e = b.querySelector(sel); if (e.textContent !== x) e.textContent = x; };
+  say(".now-lbl", ncT("pill"));
   const num = run ? [pct === null ? "" : prPct(pct), wait.length ? `+${wait.length}` : ""].filter(Boolean).join(" ") : wait.length ? `${wait.length}` : "";
-  b.querySelector(".now-num").textContent = num;
+  say(".now-num", num);
   // the spoken name starts with the visible word and holds the visible count (WCAG 2.5.3); the long text is the tooltip
   b.title = ncT("pillTitle"); b.setAttribute("aria-label", `${ncT("pill")} ${num}`.trim());
   NC.pop.setAttribute("aria-label", ncT("panel"));
@@ -521,7 +531,7 @@ function ncPillRender(run, wait, fin) {
   const pair = (j) => (j.src && j.dst ? ` · ${langNative(j.src)} → ${langNative(j.dst)}` : "");
   let h = `<div class="now-pop-head"><b>${esc(ncT("panel"))}</b><button class="ghost sm" type="button" data-nc-close>${esc(ncT("close"))}</button></div>`;
   if (run) {
-    h += `<div class="now-pop-run"><div class="now-pop-lab">${esc(ncT("running"))}</div>`
+    h += `<div class="now-pop-run" data-nc-run="${esc(run.id)}"><div class="now-pop-lab">${esc(ncT("running"))}</div>`
       + `<div class="now-pop-t">${esc(mgName(run))}<span class="hint">${esc(pair(run))}</span></div>`
       + `<div class="now-pop-s">${esc(mgStatusLine(run))}</div>`
       + prBar(run)
@@ -531,10 +541,9 @@ function ncPillRender(run, wait, fin) {
   const list = (title, js) => (js.length ? `<div class="now-pop-lab">${esc(title)}</div><ul class="now-pop-list">`
     + js.map((j) => `<li><button class="link" type="button" data-nc-open="${esc(j.id)}">${esc(mgName(j))}</button><span class="hint">${esc(prWord(j))}</span></li>`).join("") + "</ul>" : "");
   h += list(ncT("waiting", { n: wait.length }), wait) + list(ncT("ended"), fin);
-  NC.pop.innerHTML = h;
-  if (typeof cssApply === "function") cssApply(NC.pop);
+  drawKeep(NC.pop, h);
   NC.pop.querySelector("[data-nc-close]").onclick = () => { ncPopShow(false); NC.pill.focus(); };
-  NC.pop.querySelectorAll("[data-nc-open]").forEach((x) => x.onclick = () => { ncPopShow(false); mgOpen(x.dataset.ncOpen, MG.job?.id === x.dataset.ncOpen).then(() => window.mgToViewer?.()); });
+  NC.pop.querySelectorAll("[data-nc-open]").forEach((x) => x.onclick = () => { ncPopShow(false); mgOpen(x.dataset.ncOpen, MG.job?.id === x.dataset.ncOpen && "press").then(() => window.mgToViewer?.()); });
   NC.pop.querySelectorAll("[data-nc-stop]").forEach((x) => x.onclick = async () => {
     const j = MG.jobs.find((y) => y.id === x.dataset.ncStop); if (!j) return;
     if (!confirm(t("confirm.stop", { title: mgName(j) }))) return;

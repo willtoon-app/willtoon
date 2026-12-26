@@ -49,7 +49,7 @@ async function nowList({ page, ev }, kind) {
   for (const [w, h] of [[320, 458], [390, 734], [1280, 800]]) {
     await page.setViewportSize({ width: w, height: h }); const bad = []; let rows = 0;
     for (const l of await ev(() => [...document.querySelector("#ui-lang").options].map((o) => o.value).filter((c) => i18nHas(c)))) {
-      await ev(async (c) => { await setUiLang(c); }, l); await page.waitForFunction((c) => document.documentElement.lang === c, l, { timeout: 15000 }); await sleep(120);
+      await ev(async (c) => { await setUiLang(c); }, l); await page.waitForFunction((c) => document.documentElement.lang === c && !I18N_WAS, l, { timeout: 15000 }); await sleep(120);
       const r = await ev(() => {
         ncPopShow(true);
         ncPillRender(null, [], ["done", "failed", "stopped", "queued", "waiting", "translating", "awaiting"].map((state, i) => ({ id: "x" + i, title: "A project with quite a long name, volume twelve, the second half", state, pages: [], n_pages: 3 })));
@@ -81,7 +81,7 @@ async function viewButtons({ page, ev }, kind) {
     for (const [w, h] of [[900, 700], [960, 700], [844, 330]]) {
       await page.setViewportSize({ width: w, height: h }); const bad = []; let n = 0;
       for (const l of await ev(() => [...document.querySelector("#ui-lang").options].map((o) => o.value).filter((c) => i18nHas(c)))) {
-        await ev(async (c) => { await setUiLang(c); }, l); await page.waitForFunction((c) => document.documentElement.lang === c, l, { timeout: 15000 }); await sleep(120);
+        await ev(async (c) => { await setUiLang(c); }, l); await page.waitForFunction((c) => document.documentElement.lang === c && !I18N_WAS, l, { timeout: 15000 }); await sleep(120);
         const r = await ev(() => { const bad = []; let n = 0;
           for (const b of document.querySelectorAll("#mg-view button")) { if (!b.getClientRects().length || getComputedStyle(b).fontSize === "0px") continue; n++;
             const g = document.createRange(); g.selectNodeContents(b); const B = b.getBoundingClientRect(), R = g.getBoundingClientRect();

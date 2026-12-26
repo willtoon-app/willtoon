@@ -2332,7 +2332,7 @@ function i18nPackTable(name, code) {
 /** The language of a stand-alone table: the page's (uiLang), else <html lang> (zh-hans / zh-hant whole), else English. */
 function i18nTableLang(name, table) {
   let l = "";
-  try { if (typeof uiLang === "function") l = uiLang(); } catch (e) { l = ""; }
+  try { if (typeof uiLang === "function") l = I18N_WAS || uiLang(); } catch (e) { l = ""; }
   if (!i18nTableHas(name, table, l, null)) {
     const h = String(document.documentElement.lang || "").toLowerCase();
     if (i18nTableHas(name, table, h, null)) l = h;
@@ -2432,6 +2432,7 @@ function i18nBrowser() {
   return "en";
 }
 let UI_LANG = i18nDetect();
+let I18N_WAS = "";   // the language still shown while the chosen one's words are on their way (setUiLangPacked), else ""
 const uiLang = () => UI_LANG;
 const tHas = (key) => key in I18N.en;
 // A language's name inside a sentence is written in lower case in Spanish and Portuguese (inglés, japonés, coreano),
@@ -2485,8 +2486,9 @@ function i18nLangCase(text, vars, lang) {
 }
 // t("now.lettered", { done: 3, n: 9 }): the current language, else English, else the key itself
 function t(key, vars) {
-  let s = I18N[UI_LANG]?.[key] ?? I18N.en[key] ?? key;
-  if (vars) s = i18nLangCase(s, vars, UI_LANG).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
+  const lang = I18N_WAS || UI_LANG;
+  let s = I18N[lang]?.[key] ?? I18N.en[key] ?? key;
+  if (vars) s = i18nLangCase(s, vars, lang).replace(/\{(\w+)\}/g, (m, k) => (k in vars ? String(vars[k]) : m));
   return s;
 }
 // the key for n things: "key.one" when the language counts n as one (English: 1) and the words have it, else "key"
@@ -2497,7 +2499,7 @@ function pluralKey(key, n, lang, has) {
   return one && has(key + ".one") ? key + ".one" : key;
 }
 // tn("list.pages", 1, { done: 0 }) = "0/1 page": t() with the form for n; {n} is n unless vars name it
-function tn(key, n, vars) { return t(pluralKey(key, n, UI_LANG, tHas), n == null ? vars : { n, ...vars }); }
+function tn(key, n, vars) { return t(pluralKey(key, n, I18N_WAS || UI_LANG, tHas), n == null ? vars : { n, ...vars }); }
 
 // ---------------------------------------------------------------- texts from the server (notes, errors): the fixed ones are
 // translated, everything else is shown as it came. English: the server's own words, except the few the page words better
@@ -2665,7 +2667,7 @@ function i18nResay() {
 function setUiLang(code, keep = true) {
   if (!i18nHas(code)) return;
   if (i18nPackNeeded(code)) { setUiLangPacked(code, keep); return; }
-  UI_LANG = code;
+  UI_LANG = code; I18N_WAS = "";
   if (keep) { try { localStorage.setItem(I18N_KEY, code); } catch (e) { /* storage blocked: this visit only */ } }
   document.documentElement.lang = code;
   const sel = document.getElementById("ui-lang"); if (sel) sel.value = code;
@@ -2676,19 +2678,20 @@ function setUiLang(code, keep = true) {
 // fails to load (no network; a tab opened before a release, whose sum for the file is the old one) leaves the page in the language
 // it had and says to reload: the choice is saved, so the page comes back in it
 function setUiLangPacked(code, keep = true) {
-  const was = i18nPackNeeded(UI_LANG) ? "en" : UI_LANG;
-  UI_LANG = code;
+  const was = i18nPackNeeded(UI_LANG) ? I18N_WAS || "en" : UI_LANG;
+  UI_LANG = code; I18N_WAS = was;
   if (keep) { try { localStorage.setItem(I18N_KEY, code); } catch (e) { /* storage blocked: this visit only */ } }
   document.documentElement.lang = code;
   const sel = document.getElementById("ui-lang"); if (sel) sel.value = code;
   i18nLoadPack(code).then(() => {
     if (UI_LANG !== code) return;   // another language was chosen meanwhile
+    I18N_WAS = "";
     applyI18n(document);
     window.uiRelang?.();
   }, (e) => {
     console.warn(e.message + ": the page stays in " + was);
     if (UI_LANG !== code) return;
-    UI_LANG = was;
+    UI_LANG = was; I18N_WAS = "";
     document.documentElement.lang = was;
     if (sel) sel.value = was;
     applyI18n(document);

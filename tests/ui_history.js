@@ -332,7 +332,7 @@ const RENAMED = {
       const r = await fetch(`/api/projects/${encodeURIComponent(id)}/edit`, { method: "POST", headers: { "Content-Type": "application/json", "X-Willtoon-Who": "agent" },
         body: JSON.stringify({ page: "001", units: [{ id: u, tr: "ZZ agent line" }] }) });
       if (!r.ok) throw new Error("agent edit " + r.status);
-      await mgOpen(id, true);
+      await mgOpen(id, MG.job?.id === id);
     }, [jid, uid]);
     await page.click("#hi-list-btn");
     await page.waitForFunction(() => document.querySelectorAll("#hi-pop .hi-step").length >= 3, null, { timeout: 10000 });

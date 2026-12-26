@@ -261,7 +261,7 @@ function mgRenderJobs() {
     ${mgErrText(j) ? `<div class="mg-j-err">${esc(mgErrText(j))}</div>` : ""}${inCloud() ? cloudKeepCard(j) : ""}</div></li>`, esc(t("list.all")), "li");
   $$("#mg-jobs li[data-id]").forEach((li) => {
     const id = li.dataset.id;
-    li.onclick = () => mgOpen(id, MG.job?.id === id).then(() => { if (MG.job?.id === id) mgToViewer(); });   // (the title button's Enter / Space click lands here too)
+    li.onclick = () => mgOpen(id, MG.job?.id === id && "press").then(() => { if (MG.job?.id === id) mgToViewer(); });   // (the title button's Enter / Space click lands here too)
   });
   // redrawn: keep the keyboard's place, without moving the window (a redraw comes with every refresh and view switch)
   if (focusId) ORD_HOOKS.projects.focus(focusId, focusStar, { preventScroll: true });
@@ -280,6 +280,7 @@ function mgToViewer() {
 window.mgToViewer = mgToViewer;
 
 // ---------------------------------------------------------------- viewer
+let mgComing = null;   // the project on its way to the screen: {id, again: the open one was to be read again meanwhile}
 let mgOpenGen = 0;   // the newest mgOpen owns the screen: an older answer that lands late must not take it
 /** The open project was read again, and its pages may have moved: hidden, shown, deleted or added, here, in another tab or by
  * a run. A page's number says nothing then: the open page and the pages with changes are found again by their names, right
@@ -308,6 +309,8 @@ function mgFollow(fresh) {
 }
 // around (💾 Apply's, web/lines.js mgLateEdits): called right before the page is drawn, what it returns right after
 async function mgOpen(id, keepPage = false, around = null) {
+  // (read again after an answer to something pressed on it, and another one is on the screen by now: that one stays)
+  if (keepPage === true && MG.job && MG.job.id !== id) return;
   if (MG.job?.id !== id && kpLost() && !confirm(kpLeaveWords())) return;
   if (MG.renaming && MG.job?.id !== id) mgRenameEnd();
   // Two opens can be in flight at once (the automatic one on load, a caller's own), and answers come back in the order
@@ -317,10 +320,24 @@ async function mgOpen(id, keepPage = false, around = null) {
   // `was` = the project in force before the fetch: re-opening THAT project keeps the reader's page (the automatic open on
   // load can land after a page was turned). A page turned during a fetch for ANOTHER project says nothing about that
   // project, so it never carries a page number across: that one opens at its own page last looked at (mgpAt).
-  const was = MG.job?.id, gen = ++mgOpenGen;
+  const was = MG.job?.id;
+  // (the open one read again, after an answer to something pressed on it, not by a press: the one that was chosen since
+  // keeps its turn, and only where that one does not come is the open one read)
+  if (keepPage === true && was === id && mgComing && mgComing.id !== id) { mgComing.again = true; return; }
+  const gen = ++mgOpenGen, come = mgComing = { id, again: id !== was && !!mgComing && (mgComing.again || mgComing.id === was) }, here = () => { if (mgComing === come) mgComing = null; };
   let fresh;
-  try { fresh = await mgFetch(id); } catch (e) { if (!e.stale) toast(e.message, true); return; }
-  if (gen !== mgOpenGen) return;   // a newer open owns the screen now
+  try { fresh = await mgFetch(id); } catch (e) {
+    here(); if (!e.stale) toast(e.message, true);
+    if (come.again && gen === mgOpenGen) { if (MG.job) mgRefresh(); else mgRender(); }
+    return;
+  }
+  if (gen !== mgOpenGen) { here(); return; }   // a newer open owns the screen now
+  // a press that began on the project on the screen counts for that one, not for this one under the same finger (web/app.js)
+  await pressEnd();
+  here();
+  if (gen !== mgOpenGen) {
+    return;
+  }
   mgFollow(fresh);
   MG.job = fresh;
   if (inCloud()) mgRowSync();
@@ -360,6 +377,7 @@ async function mgRefresh(away = false) {
   const id = MG.job.id, gen = mgOpenGen, no = ++mgAsked, spoke = MG.job.options?.src, was = MG.job, heard = MGN.ev[id];
   let fresh;
   try { fresh = await mgFetch(id, true); } catch (e) { return false; }
+  await pressEnd();   // (web/app.js)
   // an answer that comes late is dropped: another project is open by now (or none), this one was opened anew since, or a
   // newer refresh is drawn already. It would bring the old project, or the page as it was, back on the screen
   if (MG.job?.id !== id || gen !== mgOpenGen || no < mgSeen) return;
@@ -780,7 +798,8 @@ function mgRender() {
   $("#mg-viewer .mg-bar").hidden = $("#mg-viewer .mg-edit").hidden = $("#mg-read-row").hidden = !p;
   if (!p) {
     const why = mgJobActive(j) ? (inCloud() ? "view.noPagesPrep" : "view.noPagesDl") : "view.noPages";   // (a cut-off upload: its head says why)
-    stage.innerHTML = `<div class="mg-empty">${esc(t(why))}</div>`; $("#mg-units").innerHTML = ""; window.histRender?.(); window.rdRender?.(); return;
+    stage.innerHTML = j.lock ? "" : `<div class="mg-empty">${esc(t(why))}</div>`;   // (one that does not open here has pages: its head says what to do)
+    $("#mg-units").innerHTML = ""; window.histRender?.(); window.rdRender?.(); return;
   }
   const orig = `<figure class="mg-fig mg-orig"><div class="mg-imgwrap"><img src="${mgUrl("src", p)}" alt="${esc(t("view.altSrc"))}">${mgBoxes(p)}</div><figcaption>${esc(t("view.capOrig", { lang: langName(mgSrc()) }))}</figcaption></figure>`;
   // (relettering: the page's lines were changed by a find and replace or a name change and it is not lettered again yet)
@@ -832,23 +851,32 @@ async function mgAction(action, body = {}, confirmMsg = "", clear = null) {
   const id = MG.job.id, same = JSON.stringify([id, action, body]);   // (another project can be open by the time the answer comes: its changes are not touched)
   if (MG.acts?.has(same) || (confirmMsg && !confirm(confirmMsg))) return;   // (pressed again before the answer: one task)
   (MG.acts ||= new Set()).add(same);
+  const page = action === "redo" && body.page ? mgPageName(body.page) : "";
   try {
     // the cloud: ▶ Continue and a page redo are tasks, sealed to the GPU job (what they ask is inside the envelope)
     if (inCloud() && (action === "resume" || action === "redo")) await cloudTask(MG.job.id, action, action === "redo" ? body : {}, null, clear);
     else await postJSON(`/api/projects/${encodeURIComponent(MG.job.id)}/${action}`, body);
-    if (action === "delete") { kpDrop(id); MG.job = null; MG.dirty.clear(); await mgLoad(); if (MG.jobs.length) await mgOpen(mgOrdered()[0].id); else mgRender(); return; }
+    if (action === "delete") {
+      kpDrop(id);
+      // (another one was chosen meanwhile: it is on the screen, or on its way there, and stays or comes)
+      if (mgComing?.id === id) { mgOpenGen++; mgComing = null; }   // (it was being read again: it does not come back)
+      if (MG.job?.id === id) { MG.job = null; MG.dirty.clear(); if (mgComing) mgComing.again = true; }
+      await mgLoad();
+      if (!MG.job && !mgComing) { if (MG.jobs.length) await mgOpen(mgOrdered()[0].id); else mgRender(); }
+      return;
+    }
     // (its question said the page's changed lines are replaced: they are not kept over the page as it comes back)
     if (action === "redo") (body.pages || [body.page]).forEach((n) => kpDrop(id, n));
     if (action === "redo" && MG.job?.id === id && (body.pages || [body.page]).includes(mgCur()?.name)) {
       MG.drawn = null;
       if (!window.frAny?.() && !(typeof drDirty === "function" && drDirty())) MG.dirty.delete(MG.page);
     }
-    await mgLoad(); await mgOpen(MG.job.id, true);
+    await mgLoad(); if (MG.job?.id === id) await mgOpen(id, true);
     if (action === "resume") toast(tLater(t, "toast.resumed"), false, 5000);
     if (action === "redo" && body.page) {   // where the page stands in the line (⏳ Now shows it live, several pages too)
-      const q = MG.info?.queue || [], pos = q.indexOf(MG.job.id), run = MG.info?.current;
-      const say = { page: mgPageName(body.page), n: pos + (run ? 1 : 0) };
-      toast(tLater(t, run === MG.job.id ? "redo.now" : pos > 0 || (pos === 0 && run) ? "redo.ahead" : "redo.starts", say), false, 7000);
+      const q = MG.info?.queue || [], pos = q.indexOf(id), run = MG.info?.current;
+      const say = { page, n: pos + (run ? 1 : 0) };
+      toast(tLater(t, run === id ? "redo.now" : pos > 0 || (pos === 0 && run) ? "redo.ahead" : "redo.starts", say), false, 7000);
     }
   } catch (e) { if (!e.stale && !e.cancelled) toast(() => (inCloud() ? cryptText(e) : e.message), true); }
   finally { MG.acts.delete(same); }
@@ -951,10 +979,11 @@ function mgWipe() {
   clearInterval(MG.poll); MG.poll = null;
   clearInterval(MGN.tick); clearTimeout(MGN.syncT);
   Object.assign(MGN, { syncT: null, syncAt: 0, lastSync: 0, tick: null, ticks: 0, ev: {}, open: false });
-  MG.job = null; MG.jobs = []; MG.info = null; MG.begun = false; MG.page = 0; MG.dirty.clear(); MG.files = []; MG.uploading = null;
+  MG.job = mgComing = null; MG.jobs = []; MG.info = null; MG.begun = false; MG.page = 0; MG.dirty.clear(); MG.files = []; MG.uploading = null;
   MG.knownState = null; MG.knownLater = false; MG.doneToast = null; MG.sourceFor = null; MG.sourceOpen = false; MG.applying = false; MG.applyRun = MG.drawn = null;
   MG_SENT.clear(); MG_BACK.clear();
   PR.top.clear(); PR.new.clear(); PR.ran.clear(); prTitle();
+  window.ncWipe?.();   // (the top bar's Now and its box: web/newproject.js)
   window.frWipe?.();
   window.drWipe?.();
   window.histWipe?.();
@@ -966,6 +995,7 @@ function mgWipe() {
   ["#mg-jobs", "#mg-now-body", "#mg-stage", "#mg-units", "#mg-state", "#mg-source", "#mgr-stage", "#mg-looks-left"].forEach((s) => { $(s).innerHTML = ""; });
   ["#mg-now-count", "#mg-title-view", "#mg-pair", "#mgr-title", "#mgr-pageno", "#mgr-status", "#mg-looks-text", "#mg-left-text", "#mgr-left-text", "#mg-src-times"].forEach((s) => { $(s).textContent = ""; });
   ["#mg-looks", "#mg-left", "#mgr-left", "#mg-src-times"].forEach((s) => { $(s).hidden = true; });
+  delete $("#mg-units").dataset.pg;   // (which project's page the lines were of: web/lines.js)
   $("#mg-now").classList.remove("busy", "folded"); $("#mg-now-fold").hidden = true;
   $("#mg-viewer").hidden = true; $("#mg-noview").hidden = false;
   MG.dirty.clear();
@@ -1040,15 +1070,15 @@ window.mgOnEvent = (type, d) => {
   const live = Object.fromEntries(["state", "progress", "note", "error", "awaiting", "other_lang", "work"].filter((k) => k in d).map((k) => [k, d[k]]));
   live.signs = d.signs;   // (left out of the event = nothing of it is left)
   MGN.ev[d.id] = { at: Date.now(), d: live };
-  if (j) { Object.assign(j, live); mgRenderJobs(); }   // the list row and ⏳ Now (mgRenderJobs draws both)
-  if (MG.applying && MG.job) mgApplyWord();   // another project ended or began meanwhile
+  if (j) Object.assign(j, live);
+  if (MG.job && d.id === MG.job.id) Object.assign(MG.job, live);
   mgNowSyncSoon();
-  // the open project's head follows the event at once (it lagged the list by up to 4 s); the full read follows
-  if (MG.job && d.id === MG.job.id) {
-    Object.assign(MG.job, live);
-    mgRenderHead();
-    if (!MG.poll) mgRefresh();
-  }
+  afterPress(() => {   // (web/app.js: not while something is pressed)
+    if (j) mgRenderJobs();   // the list row and ⏳ Now (mgRenderJobs draws both)
+    if (MG.applying && MG.job) mgApplyWord();   // another project ended or began meanwhile
+    // the open project's head follows the event at once (it lagged the list by up to 4 s); the full read follows
+    if (MG.job && d.id === MG.job.id) { mgRenderHead(); if (!MG.poll) mgRefresh(); }
+  });
 };
 
 const MGN = { syncT: null, syncAt: 0, lastSync: 0, tick: null, ticks: 0, ev: {}, open: false };

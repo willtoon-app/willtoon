@@ -91,7 +91,7 @@ process.on("exit", (code) => { if (code === 0 && process.env.TRANSAPP_KEEP_TMP !
       return { seen: q.width > 0 && q.top >= 0 && q.bottom <= innerHeight && q.left >= 0 && q.right <= innerWidth + 0.5, is: d.textContent, on: t("pf.drop"), off: t("form.drop"), cut: d.scrollWidth > d.clientWidth + 1 || d.scrollHeight > d.clientHeight + 1 }; });
     for (const l of ["ko", "de", "ja", "en"]) {
       await ev((c) => setUiLang(c), l);
-      await until((c) => uiLang() === c && document.querySelector("#mg-drop").textContent === t("pf.drop") && (c === "en" || t("pf.drop") !== I18N.en["pf.drop"]), l, 8000);
+      await until((c) => uiLang() === c && !I18N_WAS && document.querySelector("#mg-drop").textContent === t("pf.drop") && (c === "en" || t("pf.drop") !== I18N.en["pf.drop"]), l, 8000);
       for (const [w, h] of [[320, 568], [1400, 950]]) {
         await page.setViewportSize({ width: w, height: h }); await sleep(120);
         if (!(await page.isVisible("#mg-drop"))) { await page.click('a[href="#manga"]:visible'); await sleep(200); }
@@ -111,8 +111,8 @@ process.on("exit", (code) => { if (code === 0 && process.env.TRANSAPP_KEEP_TMP !
     check(!run.hidden && run.off && run.title === await say("running"), `while the project runs the item is there, off, and says why (${J(run)})`);
     await until(() => MG.job.state === "done");
     const id = await ev(() => MG.job.id);
-    await ev(async (i) => { await postJSON(`/api/projects/${i}/rename`, { title: "가나다 / 話 🐈: a <b> name" }); await mgLoad(); await mgOpen(i, true); }, id);
-    await ev(async (i) => { const p = MG.job.pages[0], u = p.units[0]; await postJSON(`/api/projects/${i}/edit`, { page: p.name, units: [{ id: u.id, tr: "made-up line" }] }); await mgOpen(i, true); }, id);
+    await ev(async (i) => { await postJSON(`/api/projects/${i}/rename`, { title: "가나다 / 話 🐈: a <b> name" }); await mgLoad(); await mgOpen(i, MG.job?.id === i); }, id);
+    await ev(async (i) => { const p = MG.job.pages[0], u = p.units[0]; await postJSON(`/api/projects/${i}/edit`, { page: p.name, units: [{ id: u.id, tr: "made-up line" }] }); await mgOpen(i, MG.job?.id === i); }, id);
     await until(() => MG.job.state === "done" && MG.job.pages[0].units[0].tr === "made-up line");
 
     // ---- saved, dropped, saved again
@@ -180,7 +180,7 @@ process.on("exit", (code) => { if (code === 0 && process.env.TRANSAPP_KEEP_TMP !
     await ev(() => { MG.files = []; mgRenderFiles(); });
 
     // ---- the server away while saving
-    await ev((i) => mgOpen(i, true), id); await wipe();
+    await ev((i) => mgOpen(i, MG.job?.id === i), id); await wipe();
     await ctx.route("**/download?*", (r) => r.abort());
     await page.click("#rd-more"); await page.click("#mg-save-file"); await until(() => !PF.saving);
     const own = async (what) => { const s = await toasts(); check(s.includes("The project was not saved") && s.includes(await ev(() => t("toast.netFail"))) && !/fetch|network/i.test(s), `${what}: said so in the page's words (${s})`); };

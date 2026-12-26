@@ -18,7 +18,7 @@ const path = require("path");
 const { chromium } = require(path.join(process.env.HOME, "node_modules", "playwright"));
 const { localProject, sleep, log } = require("./ui_find.js");
 
-let pass = 0; const fails = [];
+let pass = 0; const fails = [], docs = [];   // docs: the page starts of the window in use
 const J = (x) => JSON.stringify(x);
 const check = (ok, msg, more) => { if (ok) { pass++; log("ok:", msg); } else { fails.push(msg); log("FAIL:", msg, more === undefined ? "" : J(more).slice(0, 600)); } return ok; };
 const SHOTS = process.env.UI_BOX_CARD_SHOTS || "", ONLY = process.env.UI_BOX_CARD_ONLY || "";
@@ -50,6 +50,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
       await ctx.addInitScript(([v, f, l]) => { try { localStorage.setItem("transapp_edit_view_v1", JSON.stringify({ view: v, fit: f })); localStorage.setItem("transapp_ui_lang", l); } catch (e) { /* */ } }, [o.view || "tr", o.fit || "page", o.lang || "en"]);
       const page = await ctx.newPage(), ev = (f, a) => page.evaluate(f, a);
       page.on("pageerror", (e) => errors.push(e.message));
+      docs.length = 0; page.on("request", (r) => { if (r.isNavigationRequest()) docs.push(new Date().toISOString().slice(11, 23)); });
       page.says = []; page.on("dialog", (d) => { page.says.push(d.message()); d.accept(); });
       // the reading takes its time, as a real one does
       page.slow = 900; page.asked = [];
@@ -508,7 +509,9 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
       }
     }
     check(!errors.length, "no page error", errors);
-  } catch (e) { fails.push("stopped: " + e.message); log("FAIL: stopped:", (e.stack || e.message).slice(0, 900)); } finally {
+  } catch (e) { fails.push("stopped: " + e.message); log("FAIL: stopped:", (e.stack || e.message).slice(0, 900));
+    // (Playwright says "because of a navigation" of any trouble of the browser's own, as a promise it threw away)
+    log(`the page of this window was asked for ${docs.length} time(s): ${docs.join(", ")}${docs.length > 1 ? "" : " (not loaded again: the browser's own trouble)"}`); } finally {
     await browser.close().catch(() => {}); if (L?.proc) L.proc.kill();
     log(`RESULT: ${pass} passed, ${fails.length} failed`); fails.forEach((f) => log("  failed:", f));
     process.exit(fails.length ? 1 : 0);

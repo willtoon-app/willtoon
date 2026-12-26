@@ -84,6 +84,8 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     const places = () => ev((id) => {
       const say = (e) => (e ? e.textContent.replace(/[\s\u00a0\u202f]+/g, " ").trim() : null), $1 = (s) => document.querySelector(s);
       const run = $1("#mg-now-body .is-run") || $1("#mg-now-body"), bar = $1("#mg-now-body .mg-now-bar"), pop = $1("#now-pop .mg-now-bar");
+      // (a bar glides to its new length: measured where it comes to rest)
+      for (const b of [bar, pop]) b?.getAnimations().forEach((a) => { if (a.transitionProperty) a.finish(); });
       const wide = (b) => (!b ? null : b.classList.contains("ind") ? "moves" : Math.round((100 * b.getBoundingClientRect().width) / b.parentElement.getBoundingClientRect().width));
       const w = { tab: document.title.replace(/[\s\u00a0\u202f]+/g, " "), head: $1("#mg-state").childNodes[0]?.textContent.replace(/[\s\u00a0\u202f]+/g, " ").trim() || "", cover: say($1(`#mg-jobs li[data-id="${id}"] .mg-j-s`)),
         now: say(run.querySelector(".mg-now-s")), pill: say($1("#now-pill .now-num")), box: say($1("#now-pop .now-pop-s")), reader: say($1("#mgr-status")) };
@@ -233,9 +235,19 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     await page.click("#now-pill"); await until(() => !document.querySelector("#now-pop").hidden);
     await ev(() => mgrOpen());
     const bad = [];
+    // a language whose words come late: until they are there the page goes on in the language before, none of it in English
+    await ev(() => setUiLang("pl")); await until(() => uiLang() === "pl" && !i18nPackNeeded("pl"), null, 10000);
+    await show({ state: "translating", pagesDone: 2, run_started: T0 + 950, progress: { step: 2, of: 3 }, work: { pct: 40, readable: false } });
+    const src = await ev(() => i18nPackTag("pt").getAttribute("src")), file = src.split("/").pop(); let late; const wait = new Promise((ok) => { late = ok; });
+    await page.route((u) => u.pathname.endsWith("/" + file.split("?")[0]), async (r) => { await wait; await r.continue().catch(() => {}); });
+    const words = () => ev(() => [t("prog.read"), nowT("panel"), document.querySelector("#mg-now-body .mg-now-s")?.textContent.replace(/[\d.,%\s·]+.*$/, "") || ""]);
+    const pl = await words(); await ev(() => setUiLang("pt")); await sleep(200); await ev(() => mgNowRender()); const between = await words();
+    late(); await until(() => !i18nPackNeeded("pt"), null, 10000); await sleep(150); const pt = await words(), en = await ev(() => [I18N.en["prog.read"], NOW_I18N.en.panel]);
+    check(J(between) === J(pl) && pl[0] !== en[0] && pt[0] !== en[0] && pt[0] !== pl[0] && pt[2] !== pl[2], "a language whose words come late: the page stays in the one before until they are there, then all of it changes", { pl, between, pt });
     for (const lang of await ev(() => LANG_ORDER.slice())) {
       await show({ state: "translating", pagesDone: 2, run_started: T0 + 1000, progress: { step: 2, of: 3 }, work: { pct: 57, readable: false } });
-      await ev((x) => setUiLang(x), lang); await until((x) => uiLang() === x && document.documentElement.lang === x, lang, 10000); await sleep(150);
+      await ev((x) => setUiLang(x), lang); await until((x) => uiLang() === x && document.documentElement.lang === x && !i18nPackNeeded(x), lang, 10000); await sleep(150);   // (its words are there)
+     
       const a = await places(), counts = await ev(() => [0, 1, 2, 3].flatMap((d) => [tn("now.lettered", 3, { done: d }), t("list.pages", { done: d, n: 3 })]).map((x) => x.replace(/[\s\u00a0\u202f]+/g, " ").trim()));
       const title = await ev(() => t("doc.title"));
       await show({ state: "lettering", pagesDone: 3, run_started: T0 + 1000, progress: { step: 3, of: 3 }, work: { pct: 83, readable: true } }); const b = await places(), word = await ev(() => t("prog.read"));
@@ -271,7 +283,7 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
     });
     const badDots = []; let cuts = 0, shown = 0;
     for (const lang of await ev(() => LANG_ORDER.slice())) {
-      await ev((x) => setUiLang(x), lang); await until((x) => uiLang() === x && document.documentElement.lang === x, lang, 10000); await sleep(100);
+      await ev((x) => setUiLang(x), lang); await until((x) => uiLang() === x && !I18N_WAS && document.documentElement.lang === x, lang, 10000); await sleep(100);
       for (const [k, s] of [["at work", { state: "lettering", pagesDone: 3, run_started: T0 + 4000, progress: { step: 3, of: 3 }, work: { pct: 82, readable: true } }], ["done", { state: "done", pagesDone: 3, finished: fin + 4000, timings: { total: 111 } }]]) {
         await show(s);
         for (const w of [320, 360, 414, 768, 1400]) { await page.setViewportSize({ width: w, height: 800 }); await sleep(40); const d = await dots(); cuts += d.cut; shown += d.shown; if (d.bad.length) badDots.push([lang, k, w, d.bad, d.text]);

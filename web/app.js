@@ -212,6 +212,91 @@ function cssApply(root = document) {
 new MutationObserver((list) => { if (list.some((m) => m.addedNodes.length)) cssApply(); })
   .observe(document.documentElement, { childList: true, subtree: true });
 
+// ---------------------------------------------------------------- what draws itself (the clock, the readings) and a press
+// A press counts only when what was pressed is still there at the release. So while a finger, the mouse button or the space
+// bar is down, whatever draws by itself waits: `await pressEnd()` after its answer came, or afterPress(draw). It goes on right
+// after the click, or after 2 s of holding (the clock must not stand); presses one after another without a click (a finger
+// that draws) hold it back 5 s, then it goes on between two of them.
+// of: each press that is on, with the project that was open when it began: a finger or the mouse by its number, a key by its
+// name. So a key pressed while the mouse is held (or a second finger) changes nothing about the first press. What acts on the
+// open project asks for it at the release; when another one is there by then (held for longer than the drawing waits), the
+// click does nothing. hand, key: the press a click comes from, the last one of its kind (a key's click has detail 0). The same
+// for the second click of a double click (first: the project at its first one) and for Enter held down, which clicks again
+// and again: the other project comes right after the first click.
+const PRESS = { on: false, p: null, go: null, t: 0, at: 0, of: new Map(), hand: null, key: null, first: "" };
+const pressOpen = () => (typeof MG !== "undefined" && MG.job?.id) || "";
+const PRESS_FREE = "header, footer, .mg-side, #now-pop, #nc-screen, #toast, #agent-live, .overlay:not(#box-quote, #rp, #ex, #ed-ask, #dr-ed)";
+// (a press that became no click, a drag or a scroll, is forgotten: a later click without one, a screen reader's, is its own)
+const pressGone = (by) => { const x = PRESS.of.get(by); setTimeout(() => { if (PRESS.of.get(by) === x) PRESS.of.delete(by); }, 1000); };
+const pressEnd = () => (PRESS.on ? PRESS.p : null);
+const afterPress = (draw) => { if (PRESS.on) PRESS.p.then(() => draw()); else draw(); };
+function pressOver(ms) {
+  clearTimeout(PRESS.t);
+  PRESS.t = setTimeout(() => { const go = PRESS.go; PRESS.on = false; PRESS.p = PRESS.go = null; go?.(); }, ms);
+}
+function pressBegin(by) {
+  PRESS.on = true; PRESS.of.set(by, { id: pressOpen() }); PRESS.p ||= new Promise((ok) => { PRESS.go = ok; PRESS.at = Date.now(); });
+  pressOver(2000);
+}
+const pressKey = (e) => e.isTrusted && e.key === " " && !!e.target.closest?.("button, summary, [role=button], input[type=checkbox], input[type=radio]");
+window.addEventListener("pointerdown", (e) => { if (e.isTrusted && !(e.button > 0)) { PRESS.hand = e.pointerId; if (e.isPrimary) pressBegin(e.pointerId); else PRESS.of.set(e.pointerId, { id: pressOpen() }); } }, true);
+window.addEventListener("keydown", (e) => {
+  if (!e.repeat && pressKey(e)) pressBegin(" ");
+  else if (e.isTrusted && e.key === "Enter") { PRESS.key = "Enter"; if (!e.repeat || !PRESS.of.has("Enter")) PRESS.of.set("Enter", { id: pressOpen() }); }
+}, true);
+// (the click follows its release at once, on a touch screen a moment later, up to 350 ms on a page made larger with two
+// fingers; the page's own answer to it comes first)
+window.addEventListener("pointerup", (e) => { PRESS.hand = e.pointerId; pressGone(e.pointerId); if (PRESS.on) pressOver(Date.now() - PRESS.at > 5000 ? 0 : 500); }, true);
+window.addEventListener("keyup", (e) => { if (e.key === " ") { PRESS.key = " "; pressGone(" "); } else if (e.key === "Enter") PRESS.of.delete("Enter"); if (PRESS.on && e.key === " ") pressOver(350); }, true);
+window.addEventListener("click", (e) => {
+  if (!e.isTrusted) return;
+  const kind = e.detail > 0 ? "hand" : "key", by = PRESS[kind], now = pressOpen(), of = PRESS.of.get(by)?.id ?? now;
+  PRESS.hand = PRESS.key = null;   // (a press on keeps its project until its release, which names it again: a click in between may be another's)
+  if (!(e.detail > 1)) PRESS.first = of;
+  if (PRESS.on) { PRESS.on = false; pressOver(0); }
+  if ((of !== now || (e.detail > 1 && PRESS.first !== now)) && !e.target.closest?.(PRESS_FREE)) { e.preventDefault(); e.stopImmediatePropagation(); }
+}, true);
+for (const n of ["pointercancel", "dragstart", "blur"]) window.addEventListener(n, (e) => {
+  // (no click follows: the finger's, or of a drag the mouse's; a key that is held stays)
+  if (n !== "blur") for (const by of [...PRESS.of.keys()]) if (n === "dragstart" ? typeof by === "number" : by === e.pointerId) PRESS.of.delete(by);
+  if (PRESS.on && (n !== "blur" || e.target === window)) pressOver(0);
+}, true);
+
+/** `html` into `box`, which the clock draws again and again: what is there already stays the same node, and only its words
+ * and attributes change. So the keyboard's place stays, and a bar's light goes on. Another project's row or button (its
+ * data-…) is a new node; the keyboard then follows the project it was on. */
+function drawKeep(box, html) {
+  const next = document.createElement("template"); next.innerHTML = html;
+  const who = (e) => Object.keys(e.dataset).filter((k) => k !== "css").map((k) => k + "=" + e.dataset[k]).join("&");
+  const css = (e) => e.hasAttribute("data-css") || e.hasAttribute("style");
+  const same = (a, b) => a.nodeType === b.nodeType && (a.nodeType !== 1 || (a.tagName === b.tagName && who(a) === who(b)
+    && css(a) === css(b) && (!css(b) || a.getAttribute("class") === b.getAttribute("class"))));
+  const put = (at, to) => {
+    const old = [...at.childNodes], now = [...to.childNodes];
+    now.forEach((n, i) => {
+      const o = old[i];
+      if (!o) { at.append(n); return; }
+      if (!same(o, n)) { o.replaceWith(n); return; }
+      if (n.nodeType !== 1) { if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue; return; }
+      for (const a of [...o.attributes]) if (a.name !== "style" && !n.hasAttribute(a.name)) o.removeAttribute(a.name);
+      for (const a of n.attributes) if (a.name !== "data-css" && o.getAttribute(a.name) !== a.value) o.setAttribute(a.name, a.value);
+      if (n.dataset.css) {   // (its length, not its movement: that one is on its way)
+        const s = document.createElement("i").style; s.cssText = n.dataset.css;
+        for (const k of [...s]) if (!k.startsWith("animation")) o.style.setProperty(k, s.getPropertyValue(k));
+      }
+      put(o, n);
+    });
+    old.slice(now.length).forEach((o) => o.remove());
+  };
+  const its = (e) => (e && e !== box && box.contains(e) ? who(e) : ""), now = (id) => [...box.querySelectorAll("*")].find((e) => who(e) === id);
+  const f = document.activeElement, id = its(f);
+  // (a box is open over it: closed, it gives the keyboard back to the button or row it was on)
+  const back = [OV, ...OV.below].map((o) => [o, its(o.opener)]).filter((x) => x[1]);
+  put(box, next.content); cssApply(box);
+  if (id && !box.contains(f)) now(id)?.focus({ preventScroll: true });
+  for (const [o, was] of back) if (!box.contains(o.opener)) o.opener = now(was) || o.opener;
+}
+
 // a button's word: into its <span> when it also holds an icon, else the whole button
 // (the same word again is not written: Safari drops the press on a button whose text is put in anew before the release)
 function btnText(el, s) { const e = el && (el.querySelector("span") || el); if (e && e.textContent !== String(s)) e.textContent = s; }

@@ -167,7 +167,7 @@ const BETWEEN = 0.95;   // a stored size between the steps (as another page or d
     const head = [];
     for (const code of codes) {
       await page.selectOption("#set-ui-lang", code);
-      await page.waitForFunction((c) => document.documentElement.lang === c && document.querySelector("#set-h2").textContent === t("top.settings"), code, { timeout: 8000 }).catch(() => {});
+      await page.waitForFunction((c) => document.documentElement.lang === c && !I18N_WAS && document.querySelector("#set-h2").textContent === t("top.settings"), code, { timeout: 8000 }).catch(() => {});
       await sleep(150);
       head.push(await ev((c) => {
         const h = document.querySelector("#set-h2"), R = (e) => e.getBoundingClientRect(), hr = R(h);

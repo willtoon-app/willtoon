@@ -147,7 +147,7 @@ const STALE = (lang) => {
     // the top-left logo (an SVG) loads: the server says image/svg+xml (a wrong type is refused: nosniff)
     const logo = await ev(async () => { const i = document.querySelector(".brand img"); if (!i) return null; if (!i.complete) await new Promise((r) => { i.onload = i.onerror = r; }); return { w: i.naturalWidth, src: i.getAttribute("src") }; });
     check(!!logo && logo.w > 0, "the top-left logo loads " + J(logo));
-    const lang = async (l) => { await ev((x) => setUiLang(x), l); await page.waitForFunction((x) => uiLang() === x && document.documentElement.lang === x, l); await sleep(500); };
+    const lang = async (l) => { await ev((x) => setUiLang(x), l); await page.waitForFunction((x) => uiLang() === x && !I18N_WAS && document.documentElement.lang === x, l); await sleep(500); };
     const closeAll = async () => {
       await ev(() => { if (typeof FD !== "undefined" && FD.open && typeof fdClose === "function") fdClose(false); if (typeof MGR !== "undefined" && MGR.open) mgrClose();
         if (typeof ED !== "undefined" && ED.open) edClose({ force: true });

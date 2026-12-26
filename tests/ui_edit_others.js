@@ -35,7 +35,7 @@ const check = (ok, msg, more) => { if (ok) { pass++; log("ok:", msg); } else { f
     // another writer: an agent (or another tab) through the server's own route
     const other = (units, who = "agent") => ev(async ([j, u, w]) => (await fetch("/api/projects/" + j + "/edit", { method: "POST", headers: { "Content-Type": "application/json", "X-Willtoon-Who": w },
       body: JSON.stringify({ page: MG.job.pages[0].name, units: u }) })).status, [jid, units, who]);
-    const open = async () => { await ev(async (j) => { MG.dirty.clear(); MG.page = 0; await mgOpen(j, true); if (!edOn()) edOpen(); }, jid); await sleep(400); };
+    const open = async () => { await ev(async (j) => { MG.dirty.clear(); MG.page = 0; await mgOpen(j, MG.job?.id === j); if (!edOn()) edOpen(); }, jid); await sleep(400); };
     const [a, b] = await ev(() => MG.job.pages[0].units.map((u) => u.id));
 
     // ---- another writer's change of another line, then of another field of the same line

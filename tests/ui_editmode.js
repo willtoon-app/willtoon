@@ -219,7 +219,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     }
     for (const lang of ["en", "de", "ru", "ja"]) {
       await ev((x) => setUiLang(x), lang);
-      await page.waitForFunction((x) => uiLang() === x && document.documentElement.lang === x, lang); await settle(500);
+      await page.waitForFunction((x) => uiLang() === x && !I18N_WAS && document.documentElement.lang === x, lang); await settle(500);
       for (const [w, h] of [[1440, 900], [1280, 800], [1024, 768], [800, 600]]) {
         await size(w, h); await edit("tr");
         const r = await ev(() => {
@@ -236,7 +236,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     await size(1440, 900); await edit("tr"); const torn = [];
     for (const lang of ["en", "de", "es", "fr", "id", "it", "ja", "ko", "pl", "pt", "ru", "uk", "vi", "zh-hans", "zh-hant"]) {
       await ev((x) => setUiLang(x), lang);
-      await page.waitForFunction((x) => uiLang() === x && document.documentElement.lang === x, lang); await settle(350);
+      await page.waitForFunction((x) => uiLang() === x && !I18N_WAS && document.documentElement.lang === x, lang); await settle(350);
       torn.push(...await ev((x) => ["#ms-add", "#dr-open", "#fd-open", ".ed-lines-btn"].flatMap((s) => {
         const b = document.querySelector(".ed-tools " + s), w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT), out = []; let n, words = 0;
         while ((n = w.nextNode())) for (const m of n.data.matchAll(/\S+/g)) {
@@ -375,7 +375,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     await ev(() => { MG.dirty.clear(); MG.dirty.add(MG.page); });
     for (const lang of ["en", "de", "es", "fr", "id", "it", "ja", "ko", "pl", "pt", "ru", "uk", "vi", "zh-hans", "zh-hant"]) {
       await ev((x) => setUiLang(x), lang);
-      await page.waitForFunction((x) => uiLang() === x && document.documentElement.lang === x, lang); await settle(350);
+      await page.waitForFunction((x) => uiLang() === x && !I18N_WAS && document.documentElement.lang === x, lang); await settle(350);
       for (const w of [1280, 1440, 1920]) {
         await size(w, 900);
         for (const k of [0, 3]) heads.push(await ev(([l, ww, kk]) => {
@@ -636,7 +636,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
       // an Apply on its way that waits for the graphics card (another project is at work): its words leave Close its place
       const wait = [];
       for (const lang of await ev(() => LANG_ORDER.slice())) {
-        await ev((x) => setUiLang(x), lang); await page.waitForFunction((x) => uiLang() === x, lang, { timeout: 8000 }).catch(() => {});
+        await ev((x) => setUiLang(x), lang); await page.waitForFunction((x) => uiLang() === x && !I18N_WAS, lang, { timeout: 8000 }).catch(() => {});
         for (const [w, hh] of [[320, 568], [390, 844], [800, 600], [1440, 900]]) {
           await size(w, hh); let n, late = 0;
           for (;; late++) {   // (the row follows the window with the browser's next frame: a busy PC draws it late)
@@ -656,7 +656,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
       await type(id, "made-up again"); await state({ state: "translating", progress: { step: 1, of: 3 }, work: { pct: 35, readable: false } });
       for (const lang of await ev(() => LANG_ORDER.slice())) {
         await ev((x) => setUiLang(x), lang);
-        const had = await page.waitForFunction((x) => uiLang() === x, lang, { timeout: 8000 }).then(() => true, () => false), bad = [];
+        const had = await page.waitForFunction((x) => uiLang() === x && !I18N_WAS, lang, { timeout: 8000 }).then(() => true, () => false), bad = [];
         for (const [w, hh] of [[320, 568], [390, 844], [800, 600], [1024, 768], [1440, 900]]) {
           await size(w, hh); await settle(200); const n = await look();
           if (!(had && n.ok && n.why && !n.on)) bad.push([w, n]);
@@ -782,7 +782,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     await ev(() => { const ta = document.querySelector("#mg-units textarea[data-tr]"); ta.value += " ZZ"; ta.dispatchEvent(new Event("input", { bubbles: true })); });
     for (const lang of await ev(() => LANG_ORDER.slice())) {
       await ev((x) => setUiLang(x), lang);
-      const had = await page.waitForFunction((x) => uiLang() === x, lang, { timeout: 8000 }).then(() => true, () => false);
+      const had = await page.waitForFunction((x) => uiLang() === x && !I18N_WAS, lang, { timeout: 8000 }).then(() => true, () => false);
       const bad = [];
       for (const w of [320, 360, 375, 390, 412, 430]) {
         await size(w, w === 320 ? 568 : 740); await settle(200);
@@ -826,7 +826,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
       check(J(said) === J({ closed: "false", sheet: "true", shut: "false", desk: "true" }), `the Lines button: on only while the lines are open ${J(said)}`);
       const rows = [];
       for (const lang of await ev(() => LANG_ORDER.slice())) {
-        await ev((x) => setUiLang(x), lang); await page.waitForFunction((x) => uiLang() === x, lang, { timeout: 8000 }).catch(() => {});
+        await ev((x) => setUiLang(x), lang); await page.waitForFunction((x) => uiLang() === x && !I18N_WAS, lang, { timeout: 8000 }).catch(() => {});
         for (const [w, h] of [[844, 390], [1024, 768], [1280, 800], [1440, 900]]) {
           await size(w, h); await edit("tr"); await ev(() => { if (document.querySelector("#ed").classList.contains("ed-folded")) document.querySelector("#ed-lines-btn").click(); }); await settle(200);
           for (const n of [0, 12]) {   // (lines to check: none, twelve)
@@ -926,7 +926,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
     const broken = [];
     for (const lang of await ev(() => LANG_ORDER.slice())) {
       await ev((x) => setUiLang(x), lang);
-      await page.waitForFunction((x) => uiLang() === x, lang, { timeout: 8000 }).catch(() => {}); await settle(250);
+      await page.waitForFunction((x) => uiLang() === x && !I18N_WAS, lang, { timeout: 8000 }).catch(() => {}); await settle(250);
       broken.push(...await ev((l) => [...document.querySelectorAll("#ed-tools :is(#ms-add, #dr-open, #fd-open, .ed-lines-btn)")].flatMap((b) => {
         const out = [], box = b.getBoundingClientRect(), w = document.createTreeWalker(b, NodeFilter.SHOW_TEXT);
         for (let n = w.nextNode(); n; n = w.nextNode()) {
@@ -1015,7 +1015,7 @@ const near = (a, b, d = 2) => Math.abs(a - b) <= d;
       // the view switch at the end of the tool row: over nothing, whole, 40 px high, in every language
       const sw = [], langs = await p.evaluate(() => LANG_ORDER.slice());
       for (const lang of langs) {
-        await p.evaluate((l) => setUiLang(l), lang); await settle(200);
+        await p.evaluate((l) => setUiLang(l), lang); await p.waitForFunction(() => !I18N_WAS, null, { timeout: 8000 }).catch(() => {}); await settle(200);
         sw.push(...await p.evaluate((l) => {
           const R = (e) => e.getBoundingClientRect(), s = R(document.querySelector("#ed-tr")), bs = [...document.querySelectorAll("#ed-tools :is(#ms-add, #dr-open, #fd-open, .ed-lines-btn)")].filter((b) => b.getClientRects().length), o = [];
           if (!(s.width > 60 && s.right <= innerWidth && s.top >= 52 && s.bottom <= 110.5)) o.push([l, "the switch", [s.left, s.top, s.right, s.bottom].map(Math.round)]);

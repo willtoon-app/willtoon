@@ -54,7 +54,7 @@ const check = (ok, msg, more) => { if (ok) { pass++; log("ok:", msg); } else { f
       if (await ev(() => MG.page) !== i) throw new Error(`page ${i + 1} did not open (box ${await ev(() => OV.open)})`); };
     const calm = async (ms = 60000) => { const ok = await until(() => !MG.applyRun && !HI.busy && MG.job.state === "done", null, ms); await sleep(400); return ok; };
     const apply = async () => { await page.click("#mg-apply"); return calm(); };
-    const open = async (id = jid) => { await ev(async (j) => { if (edOn()) { edThrow(); await edClose({ force: true }); } MG.page = 0; await mgOpen(j, true); if (!edOn()) edOpen(); }, id); await until(() => edOn()); await at(0); await sleep(300); };
+    const open = async (id = jid) => { await ev(async (j) => { if (edOn()) { edThrow(); await edClose({ force: true }); } MG.page = 0; mgpSave(mgpUser(), (m) => { delete m[j]; }); await mgOpen(j, MG.job?.id === j); if (!edOn()) edOpen(); }, id); await until(() => edOn()); await at(0); await sleep(300); };
     const toasts = () => ev(() => document.querySelector("#toast").textContent), quiet = () => ev(() => { document.querySelector("#toast").innerHTML = ""; });
     const sent = []; page.on("request", (r) => { if (r.method() === "POST" && /\/api\/projects\/[^/]+\/edits?$/.test(r.url())) { let b = null; try { b = JSON.parse(r.postData()); } catch (e) { b = null; } sent.push({ many: /edits$/.test(r.url()), body: b }); } });
     // another writer (an agent, another tab) through the server's own route
@@ -468,7 +468,7 @@ const check = (ok, msg, more) => { if (ok) { pass++; log("ok:", msg); } else { f
       const j0 = structuredClone(MG.job), n = j0.pages[1].name, u0 = j0.pages[1].units.find((x) => x.id === i), k = kpKey(j0.id, n), a = u0.area, box = [a[0] - 20, a[1] + 15, a[2] - 20, a[3] + 15];
       const miss = (j, u) => { const r = kpMissed(j, k, { job: j.id, page: n, body: { page: n, units: [{ id: i, ...u }] }, on: { [i]: kpWas(u0) } }); kpSync(); const b = MG_BACK.get(k)?.body.units[0]; MG_BACK.delete(k); return [r, b ? Object.keys(b).join() : ""]; };
       const r = [miss(j0, { scale: 1.5 }), miss(j0, { scale: 1.5, font }), miss(j0, { box })];
-      await postJSON(`/api/projects/${encodeURIComponent(j0.id)}/edit`, { page: n, units: [{ id: i, box }] }); await mgOpen(j0.id, true);
+      await postJSON(`/api/projects/${encodeURIComponent(j0.id)}/edit`, { page: n, units: [{ id: i, box }] }); await mgOpen(j0.id, MG.job?.id === j0.id);
       const u1 = MG.job.pages[1].units.find((x) => x.id === i); r.push(miss(MG.job, { box }), u1.lettering, u1.box ?? null, u1.look.off); kpFlags(); return r; }, [c, fontB]);
     check(J(came) === J([[false, ""], [true, "id,font"], [true, "id,box"], [false, ""], "agent", null, [-20, 15]]),
       "a size without room does not come back, a font that did not arrive does, without that size; a lettering that was moved does not", came);

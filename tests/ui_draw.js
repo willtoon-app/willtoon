@@ -667,7 +667,7 @@ function makePage(core) {
       if (u[1]) { u[1].kind = '"><b id="pwn2">x</b>'; u[1].bbox = ['1"><b id="pwn3">', 0, 10, 10]; }
       await route.fulfill({ response: r, body: JSON.stringify(j), headers: { ...r.headers(), "content-type": "application/json" } });
     });
-    await ev(async (id) => { MG.dirty.clear(); MG.boxes = true; await mgOpen(id, true); MG.view = "side"; mgRender(); }, jid);
+    await ev(async (id) => { MG.dirty.clear(); MG.boxes = true; await mgOpen(id, MG.job?.id === id); MG.view = "side"; mgRender(); }, jid);
     await sleep(300);
     check(await ev(() => !document.querySelector("#pwn1, #pwn2, #pwn3") && document.querySelectorAll("#mg-units .mg-unit").length >= 1
       && [...document.querySelectorAll("#mg-units .mg-unit")].every((el) => /^\d+$/.test(el.dataset.u))),

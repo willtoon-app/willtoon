@@ -196,7 +196,7 @@ async function partMarks(browser) {
         body: body === undefined ? undefined : J(body) });
       return { status: r.status, body: await r.json().catch(() => null) };
     };
-    const open = async () => { await ev(async (id) => { await mgOpen(id, true); MG.page = 0; MG.view = "tr"; mgRender(); window.topFit?.(); }, jid); await sleep(400); };
+    const open = async () => { await ev(async (id) => { await mgOpen(id, MG.job?.id === id); MG.page = 0; MG.view = "tr"; mgRender(); window.topFit?.(); }, jid); await sleep(400); };
     // ✎ Edit mode with its Lines sheet (a phone): the ticks, the comment boxes and the two marks buttons are there
     const edit = async () => {
       await ev(() => window.edOn?.() || edOpen()); await sleep(300);
