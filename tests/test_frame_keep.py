@@ -122,10 +122,10 @@ check(keep3 is None, "letters on dark art are not treated as a framed paper capt
 # ---------------------------------------------------------------- 5. a sound effect has no frame (the s062 regression)
 # An sfx block over a light panel once had 440 px "protected" as frame and its letters came out worse; the caller's guard
 # is what skips non-text blocks, so assert the guard is in the code that runs.
-check('kind") != "text"' in inspect.getsource(ip.erase_picture), "the caller skips non-text blocks (a sound effect has no frame)")
+check('kind") != "text"' in inspect.getsource(ip.paint_over), "the caller skips non-text blocks (a sound effect has no frame)")
 
 # ---------------------------------------------------------------- 6. the fills are told about the frame
-caller = inspect.getsource(ip.erase_picture)
+caller = inspect.getsource(ip.paint_over)
 check("frame_keep" in caller and "& ~frame_keep" in caller,
       "every fill on the way is masked against the frame (the balloon fill re-adds ink inside the box)")
 

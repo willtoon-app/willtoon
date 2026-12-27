@@ -177,5 +177,4 @@ if NODE and NPM and os.name == "posix":
 else:
     print("SKIP: npm is not installed (packing and installing were not tried)")
 
-shutil.rmtree(root, ignore_errors=True)
 check.done()
