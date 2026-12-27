@@ -9,13 +9,14 @@ import os
 import shutil
 import sys
 import threading
+import time
 import zipfile
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 from PIL import Image  # noqa: E402
 
 from tests.fake_llm import Check, free_port, tmp_root, zip_of  # noqa: E402
-from transapp import download  # noqa: E402
+from transapp import download, pageimport  # noqa: E402
 
 check = Check()
 root = tmp_root("download_")
@@ -231,5 +232,45 @@ for url in ("https://example.com/x", "http://8.8.8.8/x", "https://[2001:4860:486
         check(True, f"no lookup: {ascii(url)} may be tried (a name or a public address)")
     except ValueError as e:
         check(False, f"no lookup: {ascii(url)} may be tried ({e})")
+
+# ---- ⏹ while a linked file is fetched: the fetch ends, nothing of it is kept
+asked = []
+
+
+class Slow(http.server.BaseHTTPRequestHandler):
+    def do_GET(self):
+        """a zip of 6 MB that comes slowly: about 12 s in all"""
+        asked.append(time.time())
+        self.send_response(200)
+        self.send_header("Content-Length", str(6 << 20))
+        self.end_headers()
+        try:
+            for _ in range(96):
+                self.wfile.write(b"x" * 65536)
+                time.sleep(0.125)
+        except OSError:   # its reader is gone
+            pass
+
+    def log_message(self, *a):
+        pass
+
+
+slow = http.server.ThreadingHTTPServer(("127.0.0.1", free_port()), Slow)
+threading.Thread(target=slow.serve_forever, daemon=True).start()
+was_public, download._public = download._public, lambda ip: ip == "127.0.0.1"
+d = fresh("stop_fetch")
+try:
+    download.download(f"http://127.0.0.1:{slow.server_port}/big.zip", d, os.path.join(root, "stop_tmp"), 0, 5, log=lambda *a: None,
+                      decode={"stop": lambda: bool(asked) and time.time() > asked[0] + 1})
+    how = "read to its end"
+except pageimport.Stopped:
+    how = "stopped"
+except ValueError as e:
+    how = f"{e}"
+finally:
+    download._public = was_public
+    slow.shutdown()
+took = time.time() - asked[0] if asked else -1
+check(how == "stopped" and 0 < took < 4 and os.listdir(d) == [], f"Stop while a linked file is fetched: ended at once, nothing kept ({how}, {took:.1f} s)")
 
 check.done()

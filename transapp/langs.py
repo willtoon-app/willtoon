@@ -414,7 +414,7 @@ class Target:
     fonts: tuple                # font keys offered for this language (worker/fonts.py FONTS), the first = the default
     size_factor: float          # letter size relative to the project's normal size (the source lettering's size)
     caps: bool                  # letter everything in capitals by default (English comic style)
-    sfx_style: str              # how a sound effect is written (for the translator)
+    sfx_style: str              # how a sound effect is written (for the translator); its examples are the language's own, never English ones
     rules: str                  # the translator's rules for writing this language (translate.py)
     labels: tuple = field(default=())   # piece-kind words the model may copy into a line in this language (stripped)
     small_factor: float = 0.7   # how far below the project's normal size a long line may shrink to stay inside its balloon
@@ -467,7 +467,7 @@ TARGETS = {
         "es", direction="horizontal", directions=("horizontal",), wrap="words",
         fonts=("en_comic", "en_comic_italic", "en_comic_light", "en_comic_light_italic", "en_shout", "en_round", "en_sans",
                "en_condensed", "en_heavy", "en_serif"), size_factor=0.9, caps=True,
-        sfx_style="a short Spanish sound word (¡PUM!, ¡ZAS!, ¡CRASH!)",
+        sfx_style="a short sound word as Spanish comics write it, not the English one (¡PUM!, ¡ZAS!, ¡CRAC!, ¡PLAF!; a cat: MIAU, PRRR, FSSS)",
         rules="- Spanish: neutral Latin-American Spanish. tú between friends, family and children; usted for strangers, "
               "elders, bosses and customers; keep each pair's choice from page to page and never mix tú and usted in one "
               "line. Spoken lines use natural Spanish word order, not an English one.\n"
@@ -637,7 +637,7 @@ TARGETS = {
         "it", direction="horizontal", directions=("horizontal",), wrap="words",
         fonts=("en_comic", "en_comic_italic", "en_comic_light", "en_comic_light_italic", "en_shout", "en_round", "en_sans",
                "en_condensed", "en_heavy", "en_serif"), size_factor=0.9, caps=True,
-        sfx_style="a short Italian sound word (BAM!, CRASH!, STAMP!)",
+        sfx_style="a short sound word as Italian comics write it, not the English one (BUM!, SBAM!, CRAC!, CIAF!; a cat: MIAO, RON RON, FSSS)",
         rules="- Italian: neutral, spoken Italian. tu between friends, family and children; Lei for strangers, elders, "
               "bosses and customers; keep each pair's choice from page to page and never mix tu and Lei in one line. "
               "Spoken lines use natural Italian word order.\n"

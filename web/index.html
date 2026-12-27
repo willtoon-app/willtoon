@@ -8,7 +8,7 @@
 <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-<title>Willtoon · Manga translator: quality translation, private pages</title>
+<title>Willtoon · The comic and manga translation app</title>
 <!-- the API server when this page is served from another host (a static site): content="https://api.example.com"; empty = this host -->
 <meta name="transapp-api" content="">
 <link rel="stylesheet" href="/static/uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
@@ -23,24 +23,24 @@
 <!-- Export: the script and its way back, the cleaned pages, the layered PSDs (web/exports.js, its words web/exports_i18n.js,
      its looks web/exports.css; the box #ex below) -->
 <link rel="stylesheet" href="/static/exports.css" integrity="sha384-T06imWicQprls+ZWpgJWu1TSPfagKS2pIS/5JPnBO1Pzxz22E/1jvNN8gGWd2NW9" crossorigin="anonymous">
-<script src="/static/exports_i18n.js" integrity="sha384-4kbOp5nOGNRTceuOPpobdfY/VAw/36h08HyM0iFUpSKUSLFAaEnwPHp19U/jXxf4" crossorigin="anonymous"></script>
+<script src="/static/exports_i18n.js" integrity="sha384-SBq7nF9q+Z3rlVyGHxHdhOOBKhGJBOzDOVHcQ/lCx5O7gmkFDDIydC5gv3dky3TK" crossorigin="anonymous"></script>
 <script src="/static/exports.js" integrity="sha384-0jwuHQtX6g+nhPbZ5eTMDmlf60zeCXAXY/0GJSGnW4SxXl/jGIuajxdFibJKxSwg" crossorigin="anonymous"></script>
 <!-- /Export -->
 <!-- the language packs (de, es, fr, id, it, pl, pt, ru, uk, vi, zh-hans, zh-hant; web/i18n.js i18nLoadPack): type="text/plain" means a browser never
      fetches or runs them; tools/update_sri.py still writes each integrity below, and i18nLoadPack copies it onto the real
      <script> it adds when the visitor chooses that language, so a visitor never downloads a language they do not use. -->
 <script type="text/plain" data-lang-pack="de" src="/static/i18n/de.js" integrity="sha384-4Hj1nMOT5713EQI9OdDFp8N25hHHSkI32pKgfKx7ATVX3OVwR77TT89InrZz/kRC" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="es" src="/static/i18n/es.js" integrity="sha384-kROWef2YE596BAmRI+27A3OkZosSumPbLsFdmzxpfrh8tIzMXCWRyX0Pj6aVm09n" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="fr" src="/static/i18n/fr.js" integrity="sha384-eHdtHVfWnD0xRYvth6bWq9KFz+5JvLTeR+ddY/IHosaBr4TGQvy6T1mkhg5vM0Im" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="id" src="/static/i18n/id.js" integrity="sha384-fSq5SsRPxm8Qqvn9qT/O7lKTGuOlfdaRsoyrhPYwOMBMO0M6e1BDpqms78SRqqHD" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="it" src="/static/i18n/it.js" integrity="sha384-cmIhutdtthqDDIcB7jil0ss78ElxwTUdcRR6uCBzAjVsqMdTubF76rMG6DinwWZq" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="pl" src="/static/i18n/pl.js" integrity="sha384-5hHq9JoIurNUpzB4AvZDDM9LbOKDYenUpUanDrOX08PEqdt1ge6A1slHPW4ulHwX" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="pt" src="/static/i18n/pt.js" integrity="sha384-tiB90AqpSFxNHENwioxiR36Sv8jMV3dUlE7RB0dDFyzuPnJqU+9dbIQlOdkNodqX" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="ru" src="/static/i18n/ru.js" integrity="sha384-cqSvi/UOgNtyuLyDtY5RMdCziYQaDbMEijFLDUn3faolQrPGKfJCBaVl48Vc2p+n" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="uk" src="/static/i18n/uk.js" integrity="sha384-ezdTZh3TaFk7eDsS+Jcvpdq/u7VblkEdZdFiAoNF9yox1dDlIcMMmprY0jGqBag1" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="vi" src="/static/i18n/vi.js" integrity="sha384-SL7Or99f0QlNVKpt5FWPqbL2EVUfzYVpDRSt01QT/qjnTP1PH16jWaHO0ddRnjLW" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="zh-hans" src="/static/i18n/zh-hans.js" integrity="sha384-Yv+0C8dnKN3OGwlB/gRX0NBkaxRRQvguR7pBLke05Y/29NCeU+Vf8Q9MwXHlFhgk" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="zh-hant" src="/static/i18n/zh-hant.js" integrity="sha384-iFmubXYNE0Kg3MeFurPh02rqwbJ3FuFrAiSOhawK7fg6mePq/L3BQPflye1qRD8Q" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="es" src="/static/i18n/es.js" integrity="sha384-zNDKEsVhZ3F77RO8TiiQU+c2I41yiF3TFbDr9py9cIDDNNiH+xbtdXdmJTKz8cvd" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="fr" src="/static/i18n/fr.js" integrity="sha384-djrKzH2MvTY3h4KywszpbevJmr7PkcX2MFsfBsISQ8iPyUj2fcHKgqIrfDLAww8G" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="id" src="/static/i18n/id.js" integrity="sha384-C5NkbP9fWW1FiLaEe9tasOqg2ei5OmFE8pz+lwA1nbgHY2uBXQ7sWiAxyAdh19Qs" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="it" src="/static/i18n/it.js" integrity="sha384-pnFKTuQNEGmYM/DIJmgSsod9S5g/+7hRmH0dQoyhMajfsCGX5pSW6m3i7D3F3CDb" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pl" src="/static/i18n/pl.js" integrity="sha384-n4zN06ixsL0NAptTFLBAN/Hj1rcGu3yTOlgD8CKxz71OC/H+6Yzl4OpKMS3vhX1w" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pt" src="/static/i18n/pt.js" integrity="sha384-B/k8e9O/kii78Kve5cpOaummFYtQp122Ni332P8LtA/Pi5emNdwFpJKTHdA0ot0E" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="ru" src="/static/i18n/ru.js" integrity="sha384-jXhuUQwzA8vPi2RNxvaI4iK4SyUikvOwuEjpL/G9IAYgcRB9WnC/F2+N59zRGoE2" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="uk" src="/static/i18n/uk.js" integrity="sha384-JBTlw/kYm6a7QLF/TH7ERADUVl4Q9U6BxQM6gushxT0bqtR1mUhPF/apGC9AmVwr" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="vi" src="/static/i18n/vi.js" integrity="sha384-C8eKBbijEZGsLRgFt9BsuNmB3GFyS5hpZ85tyuKmeUiM0V/umsVq8T0brey7lwYl" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hans" src="/static/i18n/zh-hans.js" integrity="sha384-PE8yUxtrixYjHBZ7mYIjDILt8O0Eh6gWKPnUp0A7H8U5pUKt6Ld3cyJijMEvZCd6" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hant" src="/static/i18n/zh-hant.js" integrity="sha384-rWAOaZkzIfPO3ddmj+8/k5gjhM8i/aE2Px9Q/BWZjopeY7xdbPUg4nZEUJD6G0qy" crossorigin="anonymous"></script>
 <!-- /language packs -->
 <!-- page language before the first paint (web/lang_boot.js) -->
 <script src="/static/lang_boot.js" integrity="sha384-Nk/S74fku+TZIH6+OS2gHZgQTLbd3dU3Pi2RLUnJ+NV8b9++Lv8O66JmpoUjtAbp" crossorigin="anonymous"></script>
@@ -152,7 +152,7 @@
           <input type="file" id="mg-file" multiple accept="image/*,.zip,.cbz,.rar,.cbr,.7z,.cb7,.epub,.pdf,.tif,.tiff,.psd,.psb" hidden>
             <button class="ghost nc-pick" id="nc-pick" type="button">Choose files</button>
           <!-- the tools hint (web/about.js): opens the "Useful external tools" box only; nothing is fetched or started from here -->
-          <p class="ab-hint" id="ab-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span data-ab="hint.have">Have a link?</span> <button type="button" class="link" id="ab-hint-btn" data-about="tools" aria-haspopup="dialog" data-ab="hint.see">See useful tools</button></p>
+          <p class="ab-hint" id="ab-hint"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M10 14a4 4 0 0 0 5.7 0l3-3a4 4 0 0 0-5.7-5.7l-1 1"/><path d="M14 10a4 4 0 0 0-5.7 0l-3 3a4 4 0 0 0 5.7 5.7l1-1"/></svg><span data-ab="hint.have">Have a link?</span> <button type="button" class="link" id="ab-hint-btn" data-about="tools" data-about-at="ab-others" aria-haspopup="dialog" data-ab="hint.see">See useful tools</button></p>
           <div class="mg-files"><span id="mg-files"></span> <button class="ghost sm" id="mg-clear-files" hidden data-i18n="form.clear">Clear</button></div>
           <div id="mg-links-part">
             <label for="mg-urls" data-i18n-html="form.linksLabel">…or a link to the project <small class="hint">(one per line)</small></label>
@@ -597,11 +597,11 @@
 </footer>
 <!-- the page's short messages: news in a polite live region, failures in an alert region (web/app.js toast) -->
 <div id="toast"><section id="toast-say" role="status" aria-live="polite"></section><section id="toast-alert" role="alert"></section></div>
-<script src="/static/i18n.js" integrity="sha384-hcj0RNUm/w4iPYf1tPrQR3bIPG6L6MO10V2V6Z6mKueP4UDrDJAD7nRgsRlEVZYB" crossorigin="anonymous"></script>
+<script src="/static/i18n.js" integrity="sha384-2EZwMPdRAomUtuxWrfmCYCETE6lwLm/e9D6mN6uEMKZNpclx0MNXCjsPZtguNTSY" crossorigin="anonymous"></script>
 <!-- a project name's cap (the same rule as the server's transapp/namecap.py) -->
 <script src="/static/namecap.js" integrity="sha384-SpykAVYhEpGI/bma4NpMJ3ct9qeLjpO8llEs/KNKzsTjvjx0HEBGyTY4BxC88BB9" crossorigin="anonymous"></script>
-<script src="/static/app.js" integrity="sha384-wZyW36wPg3vJHEuKELCVboeaf8DgdArIPEF0E+hVh06gGNGflfI253Ee7OOSf18c" crossorigin="anonymous"></script>
-<script src="/static/projects.js" integrity="sha384-2+G/IqVEMLtCXqt5p/5ay2zFJ4qlHrDiibkNoZQLGb+Vy7B/gbqSbkaU4Iu6ZenH" crossorigin="anonymous"></script>
+<script src="/static/app.js" integrity="sha384-6/z1usKTx3tndVdEpOUdzHIxX49QWXfS/ksNjxOJkjJYh2CyfYrAKBC4WT67q+gl" crossorigin="anonymous"></script>
+<script src="/static/projects.js" integrity="sha384-jIqoIJnM7R/9G6f3sE1ifVncT8jLt6zM3Cp1maUZCkBRMIK762KaHSTIFLYl6wH/" crossorigin="anonymous"></script>
 <script src="/static/redo_pages.js" integrity="sha384-NVpzWf2kHemHXXaVGJHV9dHFLSnBYiW0Ui/kxBppzFnAuluz9CZeswDlNwqyi42B" crossorigin="anonymous"></script>
 <script src="/static/lang_ask.js" integrity="sha384-TGoz5OPeEnbZyyeDWOS+e6Jy5GzISYafOS43TTnq74s/usVVQIdnrZxOMR/otxdA" crossorigin="anonymous"></script>
 <script src="/static/signs_later.js" integrity="sha384-+0ul/gxtNCA0O5aNMU5E/wkTgt0uTW0Gh78lK1R152DriKHpR85OePSA+E1t1z52" crossorigin="anonymous"></script>
@@ -650,7 +650,7 @@
 <script src="/static/missed.js" integrity="sha384-1dT5EUSuhprD1xS45Pwpk77KWX3I7FnZlFQ9zEahm1R3qevo8/SmTxdxNKiqtCRy" crossorigin="anonymous"></script>
 <!-- 🤖 / ✍ who translates a project's pages (web/who.js, who_i18n.js, who.css): the page works without them -->
 <link rel="stylesheet" href="/static/who.css" integrity="sha384-b7sn6q6KTCKm5UNPXEVVXExHgsc/hFKDWH83LsM/y68sdIu5VIVLURvJTbceNxyd" crossorigin="anonymous">
-<script src="/static/who_i18n.js" integrity="sha384-hlMn8sdX16X9V8hkvh3wbO2j4RRHvJrPGdF1aqiTef5zOS2z6slVqmCm2TctMVhG" crossorigin="anonymous"></script>
+<script src="/static/who_i18n.js" integrity="sha384-7njCqppr++xz1z0Qw7QwkE9VS6sMLDIWQphQiEuVP3+EhDHJrVnNibwMo8m5lRkd" crossorigin="anonymous"></script>
 <script src="/static/who.js" integrity="sha384-NnnStigNsuNu97SSzJbKjdoIXNGgt4ynSsrifmFss5wRcGdMkYcnf5Ow+aK5n309" crossorigin="anonymous"></script>
 <!-- 🎨 the drawing editor and the drawing over the translated pages (web/draw.js, draw_i18n.js, draw.css; its engine
      web/draw_worker.mjs runs the shared core web/mcp/draw_core.mjs): the page works without them -->
@@ -660,17 +660,17 @@
 <!-- 🔍 Find and replace over the project and 📛 the proper nouns (web/find.js, find_i18n.js, find.css; the engine
      web/mcp/find_core.mjs is loaded by find.js, a pattern runs in web/find_worker.mjs): the page works without them -->
 <link rel="stylesheet" href="/static/find.css" integrity="sha384-dOkwHaN1X4gdfVKrzCb5+z0Ypif3TaZQlcVeBdgJ+0ppfv5sGcCKiWErRQH51lRm" crossorigin="anonymous">
-<script src="/static/find_i18n.js" integrity="sha384-mdqC9tJ+KoHr6iKw7DlBOSSP+kKmyFRY+GQxXX1CnQUR3qDRBKn2ux+TbinCFKFf" crossorigin="anonymous"></script>
+<script src="/static/find_i18n.js" integrity="sha384-hr8KfUXzL3uqsJW0AuaHrT92d/uKJGeiOVOlbsONeyMMhthlnRCk6GUed1D3xWKa" crossorigin="anonymous"></script>
 <script src="/static/find.js" integrity="sha384-Nul0aGCkbHxGqmuooU3I1hSrF3zYta6cmdqIHOLbDvY6fxvzO1je4/IvB84LgTOa" crossorigin="anonymous"></script>
 <script src="/static/agent_local.js" integrity="sha384-fwz+asNedEl6dXdaST0Xm7bwSExk/zbQH1PJupJ6eSM/vFHEzul7RW8nC9p6jYFV" crossorigin="anonymous"></script>
 <!-- the bottom bar, its Useful external tools box and the import box's tools hint (web/about.js, about_i18n.js, about.css) -->
-<link rel="stylesheet" href="/static/about.css" integrity="sha384-wbfqbZWMDM62Oxzr2UX1mPfdgy7dr+djnS9FJH96IrpqD4ipTKmDV8vmE+zgn3ti" crossorigin="anonymous">
-<script src="/static/about_i18n.js" integrity="sha384-HbqYQaKOQTEo4Tz5Uus3gxzDjPxSrhgG6NnTXiAakLvqatUERjVoDnIDe1v+4s/U" crossorigin="anonymous"></script>
-<script src="/static/about.js" integrity="sha384-JGmqP5aNtVh/+rUU2nCXR/qx9baRtApmL5x2xPnSL6Y35fb04+X3Mcnz4jm10W+d" crossorigin="anonymous"></script>
+<link rel="stylesheet" href="/static/about.css" integrity="sha384-Xp8t/mkR3OsPt4J6beTpt+pB8vVHB89qQFkPSXNLYQT5Q5h++IHXXCHIHZHjxPHd" crossorigin="anonymous">
+<script src="/static/about_i18n.js" integrity="sha384-SQzuqeniihK5Xq9QziTKMjnNxeydtWaE7FNc6Gnl3031oueQwVtoAucDS1Ld3Ays" crossorigin="anonymous"></script>
+<script src="/static/about.js" integrity="sha384-VepMt15GWEUVTOLHqgPMaqyEAMptSQGgFA6wHrypagPXebNDr1sIa0bHjnTlEl+w" crossorigin="anonymous"></script>
 <!-- the "Why Willtoon?" window: inert tags (type="text/plain", as the language packs'); web/about.js whyLoad starts them when
      the window first opens, so the page's start does not wait for them -->
-<script type="text/plain" data-why src="/static/why.css" integrity="sha384-Q3vdclmP5WU8pCiXOl1BwlaqLpYkIIPFRqHAtdfKkKU3tmeVMXSwyZOpyjAE/AIe" crossorigin="anonymous"></script>
-<script type="text/plain" data-why src="/static/why_i18n.js" integrity="sha384-ks7He0pjKh/D4w74VL136MorFCy0B8xfF/ECpvuc7e/WW2/FbouZ3nvGVDIW2lzu" crossorigin="anonymous"></script>
-<script type="text/plain" data-why src="/static/why.js" integrity="sha384-HM2S6cZQykxj/MCD/q0E/B7RAcJFyfEZPs/qgxnewkTX2hg08ZIsLtWHJfCS/Z6m" crossorigin="anonymous"></script>
+<script type="text/plain" data-why src="/static/why.css" integrity="sha384-Hk7jXGdpn6WetorfSVoJNvmaXhPWo0WdU4tzWzTCw5ks0b2Blmpmhhmn5evi0W6q" crossorigin="anonymous"></script>
+<script type="text/plain" data-why src="/static/why_i18n.js" integrity="sha384-A/X9rwwbaPftWMCXO/d8fmgnXyAfqtuTElQyWFepTuIpolWRIzCinLxliSL4ndaQ" crossorigin="anonymous"></script>
+<script type="text/plain" data-why src="/static/why.js" integrity="sha384-c8sinA+Rt8X09XXw5PzqreGizZsySVxn64Z82issn83fgLYpMSPujk4nbfBkqaqP" crossorigin="anonymous"></script>
 </body>
 </html>

@@ -27,6 +27,10 @@ the lines below, replace `<folder>` with that folder (⚙ Settings → Agent con
 in; a folder with a space goes in quotes) and `8190` with the app's port if you changed it (`[server] port` in
 `<folder>/config.toml`).
 
+**Without the folder:** the same program is on npm as `willtoon-mcp`. In every line below, `npx` with the arguments
+`-y willtoon-mcp` can stand in the place of `node` and `<folder>/mcp/willtoon_mcp.mjs`, for example
+`claude mcp add --scope user --transport stdio willtoon -- npx -y willtoon-mcp --server http://127.0.0.1:8190`.
+
 **Desktop apps**
 - **Claude Desktop:** Settings → Developer → Edit Config opens its settings file `claude_desktop_config.json` (macOS
   `~/Library/Application Support/Claude/`, Windows `%APPDATA%\Claude\`, Linux `~/.config/Claude/`): add this block, then

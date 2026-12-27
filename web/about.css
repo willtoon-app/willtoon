@@ -60,6 +60,13 @@
   margin: 20px 0 10px; }
 .ab-tools { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
 .ab-tool { background: var(--card); border: 1px solid var(--line); border-radius: var(--r); padding: 14px 16px; }
+.ab-free { margin-bottom: 26px; }
+.ab-free .ab-tool { display: flex; align-items: center; gap: 14px; color: var(--ink); text-decoration: none; }
+.ab-free .ab-tool:hover, .ab-free .ab-tool:focus-visible { border-color: var(--accent); }
+.ab-free img { flex: none; }
+.ab-free b { display: block; font-family: var(--head); font-size: 17px; }
+.ab-free span span { color: var(--ink2); }
+#ab-others { scroll-margin-top: 14px; outline: 0; }
 .ab-t-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; }
 .ab-t-name { font-family: var(--head); font-weight: 700; font-size: 17px; }
 .ab-t-kind { font-size: 12.5px; color: var(--ink3); text-transform: uppercase; letter-spacing: .05em; }

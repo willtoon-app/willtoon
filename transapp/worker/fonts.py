@@ -99,7 +99,9 @@ FONTS = {
     # ---- Vietnamese: only the faces whose cmap holds every stacked mark (measured 52/52) may letter it: Bangers,
     # Dela Gothic One, LXGW Marker Gothic, Resource Han Rounded. Never a per-glyph mix of faces inside one word, so the
     # italic / light / serif keys of the Latin set are NOT offered (Comic Neue holds 5/52: it would mix faces mid-word).
-    "vi_comic": (("DelaGothicOne-Regular.ttf",), 0, "Dela Gothic One (round, every Vietnamese mark)", "Dela Gothic One", 400),
+    # Speech is in Resource Han Rounded: Dela is a fat headline face. Its CN and TW files draw the Vietnamese letters
+    # alike; TW is the smaller one for the page to load.
+    "vi_comic": (("ResourceHanRoundedTW-Bold.ttf",), 0, "Resource Han Rounded (round, every Vietnamese mark)", "Resource Han Rounded TW", 700),
     "vi_comic_light": (("LXGWMarkerGothic-Regular.ttf",), 0, "LXGW Marker Gothic (thin: whispers, every mark)", "LXGW Marker Gothic", 400),
     "vi_shout": (("Bangers-Regular.ttf",), 0, "Bangers (loud: shouts, sound effects; every mark)", "Bangers", 400),
     # ---- Ukrainian: the Cyrillic faces of the family (Balsamiq Sans, Dela, LXGW, Russo One hold Ґ ґ Є є І і Ї ї and ’)
@@ -123,7 +125,7 @@ FALLBACK = {"ko": "round", "ja": "ja_gothic", "en": "en_sans", "es": "en_sans", 
 SHIPPED = {"ko": "gothic_shipped", "ja": "ja_antique", "en": "en_comic", "es": "en_comic", "pt": "en_comic",
            "de": "en_comic", "ru": "ru_comic", "zh-hans": "zhs_round", "zh-hant": "zht_round",
            # fr / id / it / pl: Comic Neue holds every one of their letters. uk: Russo One (Cyrillic, always shipped).
-           # vi: Bangers — the only shipped face with every stacked mark (Dela and LXGW are shipped too but heavier).
+           # vi: Bangers, with every stacked mark: tried after vi_comic (FALLBACK), which is shipped as well.
            "fr": "en_comic", "id": "en_comic", "it": "en_comic", "pl": "en_comic", "uk": "ru_shout", "vi": "vi_shout"}
 # The Latin targets' comic face (Comic Neue) lacks Ā Ğ ğ İ, which a name from another language may print. On a machine
 # with no Lato (the cloud container) such a line is lettered whole in this shipped face instead, before the last step; a

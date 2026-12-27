@@ -655,7 +655,7 @@ class Piece:
             reach = [int(round((x0 + xs.min() - cx1) * s)), int(round((y0 + ys.min() - cy1) * s)),
                      int(round((x0 + xs.max() + 1 - cx1) * s)), int(round((y0 + ys.max() + 1 - cy1) * s))]
         vertical = spec.get("writing") == "vertical"
-        size = line_looks.layer_size(layer, vertical, self.stacked and vertical)
+        size = line_looks.drawn_size(layer, spec, log, vertical, self.stacked and vertical)
         chk = {"edge": (sides or ["outer"]) if lost > LOST_BAD else [], "lost_share": round(lost, 4),
                "near": self.near_edges(ib, size, log) if ib else {},
                "visible": int(seen.sum()) >= 12, "bbox": reach,

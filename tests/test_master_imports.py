@@ -392,7 +392,7 @@ def no_network(*_a, **_k):
     raise ValueError("this test plays no network")
 
 
-download._fetch_link = lambda url, limit=None, too_big="": (served[url], "application/octet-stream")
+download._fetch_link = lambda url, limit=None, too_big="", stop=None: (served[url], "application/octet-stream")
 download.socket.getaddrinfo = lambda host, port, *a, **kw: [(socket.AF_INET, socket.SOCK_STREAM, 6, "", ("8.8.8.8", 443))]
 download._open = no_network
 try:

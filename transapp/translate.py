@@ -36,14 +36,26 @@ def tr_of(entry):
 
 
 # ---------------------------------------------------------------- the page request
+# Where a reply line copies the first letters of its piece ("start"), which `misplaced` reads to see a line that slid onto
+# another piece: "after" the translation, "before" it, or "none" (no copy, and a slide is not seen). Written before the
+# translation, a copy that ended with the piece's first sentence or first half made a small model end the translation there
+# too: 10 of 90 texts of two halves lost the second half (Korean to Japanese). Written after it: none of 54 (18 Korean to
+# Japanese, 36 Korean to Simplified Chinese), and `misplaced` saw each of six slides forced on made-up pages.
+START = "after"
+_COPY = "(as printed, in {src}, untranslated: a few letters or one or two words)"
+_ALONE = ("the whole translation of that piece alone: never a neighbour's words, even when the story would read "
+          "better in another order")
+_ENTRY = {
+    "before": "Each entry first copies the first letters of that id's own text under \"start\" " + _COPY
+              + ", then gives under \"text\" " + _ALONE + ".",
+    "after": "Each entry first gives under \"text\" " + _ALONE + "; then it copies under \"start\" the first letters of the "
+             "text it has just translated " + _COPY + ".",
+    "none": "Each entry gives under \"text\" " + _ALONE + "."}
 SHARED = (
     "You translate {src} comic pages into natural {dst}. You get {given} in reading order, numbered. Each piece is one "
     "speech bubble, caption or sound effect, read by OCR: it can contain OCR mistakes, so fix them from the context{and_pic}.\n"
     "Rules\n"
-    "- Translate every piece: one entry per id, with the same ids. Each entry first copies the first letters of that id's "
-    "own text under \"start\" (as printed, in {src}, untranslated: a few letters or one or two words), then gives under "
-    "\"text\" the whole translation of that piece alone: never a neighbour's words, even when the story would read "
-    "better in another order.\n"
+    "- Translate every piece: one entry per id, with the same ids. {entry}\n"
     "- Natural spoken {dst} that fits a comic bubble: keep each character's voice, tone, politeness level, emotion and "
     "punctuation (! ? …); keep it about as short as the original. Do not add explanations, brackets or translator notes.\n"
     "- Names and special terms (people, places, organisations, ranks and titles, things that have a name): use the "
@@ -66,7 +78,7 @@ def system_prompt(src, dst, opts=None, picture=True):
     opts = opts or {}
     s, t = langs.source(src), langs.target(dst)
     sn, dn = langs.NAMES.get(src, src), langs.NAMES.get(dst, dst)
-    text = SHARED.format(src=sn, dst=dn, sfx=t.sfx_style,
+    text = SHARED.format(src=sn, dst=dn, sfx=t.sfx_style, entry=_ENTRY[START].format(src=sn),
                          given="the page picture and its text pieces" if picture else "the text pieces of a page",
                          and_pic=" and the picture" if picture else "",
                          columns=COLUMNS_RULE if s.merge_columns else "")
@@ -80,14 +92,14 @@ def system_prompt(src, dst, opts=None, picture=True):
         rules = "\n".join(ln for ln in rules.split("\n") if "{honorifics}" not in ln)
     text += rules.replace("{honorifics}", hon) + "\n"
     text += "- About the source text: " + s.hint + "\n"
-    text += presets.prompt_part(src, dst, opts.get("honorifics") or "drop")   # this direction's rules and examples
+    text += presets.prompt_part(src, dst, opts.get("honorifics") or "drop", START)   # this direction's rules and examples
     text += "Now the page. Reply with JSON only."
     return text
 
 
-# "start" (the first letters of the piece, copied) comes before "text": the model writes it first, which ties each
-# translation to its own piece. A small model otherwise reorders lines it finds more natural in another order (a page
-# without punctuation, three bubbles in a row: each line one bubble over). `misplaced` reads it back.
+# "start" (the first letters of the piece, copied) shows which piece a line translates: a small model now and then reorders
+# lines it finds more natural in another order (a page without punctuation, three bubbles in a row: each line one bubble
+# over). `misplaced` reads it back. `schema_for` puts it where START says: the model writes the keys in the form's order.
 SCHEMA = {"type": "object", "properties": {
     "lines": {"type": "array", "items": {"type": "object", "properties": {"id": {"type": "integer"},
                                                                           "start": {"type": "string", "maxLength": 40},
@@ -103,6 +115,9 @@ def schema_for(n):
     the model answered a whole page with "lines": [] three times over (every line of the page empty); the decoding
     grammar now allows no fewer lines than pieces, nor more."""
     s = json.loads(json.dumps(SCHEMA))
+    line = s["properties"]["lines"]["items"]
+    line["required"] = {"before": ["id", "start", "text"], "after": ["id", "text", "start"], "none": ["id", "text"]}[START]
+    line["properties"] = {k: line["properties"][k] for k in line["required"]}
     if n > 0:
         s["properties"]["lines"]["minItems"] = s["properties"]["lines"]["maxItems"] = int(n)
     return s
@@ -402,6 +417,48 @@ def halves(units, ask):
     return list(units[:i]), list(units[i:])
 
 
+def by_sentence(units, short, src):
+    """The pieces of the line retry, a piece whose line lost a part of it (its id in `short`) as one piece per sentence: a
+    small model that stops after a balloon's first sentence can stop there again when it is asked the same way, and a piece
+    of one sentence has no such place. -> (pieces, {id asked: id of the unit}); the pieces are numbered 1, 2, 3 … in
+    reading order. Nothing to cut: (units, {}). A piece with a reader's comment stays whole: the comment and the line so
+    far (`wishes`) are about all of it, and would go along with every sentence."""
+    cut = {}
+    for u in units:
+        s = [x.strip() for x in checks.sentences(u.get("src") or "", src)] if u["id"] in short and not wishes([u], "", "") else []
+        if len(s) > 1 and "".join("".join(s).split()) == "".join(u["src"].split()):   # (every letter of the piece is asked)
+            cut[u["id"]] = s
+    if not cut:
+        return units, {}
+    out, whose = [], {}
+    for u in units:
+        for s in cut.get(u["id"]) or [u["src"]]:
+            n = len(out) + 1
+            out.append({**u, "id": n, "src": s})
+            whose[n] = u["id"]
+    return out, whose
+
+
+def joined(got, whose, dst):
+    """The answers to `by_sentence`'s pieces -> {id of the unit: its whole line}, the sentences one after the other in the
+    source's order. A unit with a sentence that got no answer is left out: half a line is never put together."""
+    T = langs.target(dst)
+    lines = {}
+    for n in sorted(whose):
+        lines.setdefault(whose[n], []).append(tr_of((got or {}).get(str(n))).strip())
+    out = {}
+    for i, parts in lines.items():
+        if not all(parts):
+            continue
+        line = parts[0]
+        for p in parts[1:]:
+            if line[-1].isalnum():   # (its sentence ended in the source: without a mark the two would read as one)
+                line += "。" if T.fullwidth_marks else "."
+            line += (" " if T.spaces else "") + p
+        out[i] = line
+    return out
+
+
 def parse_reply(reply, key="lines"):
     """The JSON answer -> dict, or None. A reply that was cut off or is broken keeps every complete {"id": …, "text": …} entry
     it holds (marked "partial"), under `key` ("lines" for a page, "blocks" for a vlm reading)."""
@@ -421,11 +478,13 @@ def parse_reply(reply, key="lines"):
             pass
     got = []
     for mm in re.finditer(r'\{\s*"id"\s*:\s*(\d+)\s*,\s*(?:"start"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*)?'
-                          r'"text"\s*:\s*("(?:[^"\\]|\\.)*")\s*\}', reply or ""):
+                          r'"text"\s*:\s*("(?:[^"\\]|\\.)*")\s*(?:,\s*"start"\s*:\s*("(?:[^"\\]|\\.)*")\s*)?[,}]', reply or ""):
         try:
             x = {"id": int(mm.group(1)), "text": json.loads(mm.group(3))}
-            if mm.group(2):
-                x["start"] = json.loads(mm.group(2))
+            if mm.group(2) or mm.group(4):
+                x["start"] = json.loads(mm.group(2) or mm.group(4))
+            if mm.group(2):   # (written before the translation: `begun_early` reads the order of the keys)
+                x = {"id": x["id"], "start": x["start"], "text": x["text"]}
             got.append(x)
         except ValueError:
             pass
@@ -537,6 +596,16 @@ def realign(data, units):
         if i in wrong:
             x["id"] = wrong[i]
     return len(wrong)
+
+
+def own_only(data, units):
+    """Takes the text out of every line whose copied letters open another piece (`misplaced`, by the copy alone: an open
+    end, `spilled`, is no proof), in place: the line retry puts sentences together and must not take a neighbour's."""
+    lines = (data or {}).get("lines") or []
+    wrong = misplaced([{**x, "text": ""} for x in lines if isinstance(x, dict)], units)
+    for x in lines:
+        if isinstance(x, dict) and str(x.get("id")).isdigit() and int(x["id"]) in wrong:
+            x["text"] = ""
 
 
 def id_faults(data, units):
@@ -756,6 +825,13 @@ def agreeing_names(names, pairs, earlier=None):
     return out
 
 
+def begun_early(x):
+    """Whether this reply line's "start" was written before its translation: only then can the translation have begun there
+    (`translated_start`). Letters written after it are never the line's beginning."""
+    keys = list(x)
+    return "start" in keys and "text" in keys and (START == "before" or keys.index("start") < keys.index("text"))
+
+
 def translated_start(start, text, src, dst, piece=""):
     """The reply's "start" when the model wrote the first words of its translation there instead of the piece's own
     first letters, and "text" goes on from them ("Why didn't you" / "call me back?"): a start with letters of
@@ -809,7 +885,7 @@ def collect(data, units, opts, earlier=None):
                 t = str(x.get("text") or "")
                 if len(t) > checks.LINE_MOST:   # (the model went round in circles: no answer)
                     t = ""
-                head = translated_start(x.get("start"), t, src, dst, by_id.get(i, ""))
+                head = translated_start(x.get("start"), t, src, dst, by_id.get(i, "")) if begun_early(x) else ""
                 if head:   # the model began the translation under "start" and went on under "text"
                     t = head + ("" if dst == "ja" else " ") + t.lstrip()
                 t = presets.polish(strip_tag(t), dst, (opts or {}).get("honorifics") or "drop")

@@ -819,8 +819,8 @@ def _at_centre(spec, k, w, h, ss=SS):
     log["lost_sides"] = [name for name, hit in (("left", ib[0] < sx), ("top", ib[1] < sy), ("right", ib[2] > ex),
                                                 ("bottom", ib[3] > ey)) if hit] if ib else []
     log["shrunk"] = round(min(1.0, drawn / cap), 3)   # < 1 only for an absurd size (the flat picture's limit)
-    # the height ACTUALLY drawn, in picture pixels: what the font's own letter measured, times any shrink
-    log["letter_height_drawn_px"] = round(cap_drawn / k * log["shrunk"], 1)
+    # the height ACTUALLY drawn, in picture pixels: what the font's own letter measured at the size it was set
+    log["letter_height_drawn_px"] = round(cap_drawn / k, 1)
     log["letter_height_asked_px"] = round(float(spec["letter_height_px"]), 1)
     log["quad_fallback"] = False
     log["placed"] = "center"
@@ -855,14 +855,14 @@ def _with_quad(spec, k, w, h, ss=SS):
     amp = float(spec.get("bend") or 0.0) * ch * BEND_SHARE
     room_h = max(4.0, ch - 2.0 * abs(amp))
     fit = min(1.0, cw / flat.size[0], room_h / flat.size[1])
-    drawn = log["cap"]
+    drawn, less = log["cap"], 1.0                     # less: how much smaller the set picture itself was made
     if fit < 0.999:                                   # it does not fit at the height asked for: set it smaller
         flat, log = _set_flat(spec, max(3.0, log["cap"] * fit * 0.98), k)
         drawn = log["cap"]
         fit2 = min(1.0, cw / flat.size[0], room_h / flat.size[1])
         if fit2 < 0.999:
             flat = flat.resize((max(1, int(flat.size[0] * fit2)), max(1, int(flat.size[1] * fit2))), Image.LANCZOS)
-            drawn *= fit2
+            drawn, less = drawn * fit2, fit2
     cap_drawn = log.pop("cap_drawn")                  # the ink height of the script's full letter, at the size drawn
     del log["cap"]
     log["placed"] = "quad"
@@ -870,7 +870,7 @@ def _with_quad(spec, k, w, h, ss=SS):
     log["quad_size_px"] = [round(cw / k), round(ch / k)]
     log["text_size_px"] = [round(flat.size[0] / k / max(0.05, drawn / cap)), round(flat.size[1] / k / max(0.05, drawn / cap))]
     log["shrunk"] = round(min(1.0, drawn / cap), 3)   # 1.0 = drawn at the letter height the spec asked for
-    log["letter_height_drawn_px"] = round(cap_drawn / k * log["shrunk"], 1)
+    log["letter_height_drawn_px"] = round(cap_drawn / k * less, 1)   # (cap_drawn: at the size set last)
     log["letter_height_asked_px"] = round(float(spec["letter_height_px"]), 1)
     if abs(amp) >= 0.5:
         flat = _bend(flat, amp)
@@ -1698,8 +1698,8 @@ def original(src, clean, box, region=None, margin=6):
     Normally the letters are what the erasing removed (source against erased frame, inside the line's box): "erased".
     A spoiled erase is caught with the unit's erase `region` (a bool array from the app's text mask; None = no check):
     when the erasing repainted the SURFACE (a light patch over a dark band, whose light letters then no longer differ
-    from the patch), what it "removed" has the colour of the region's ground. The letters are then taken from the source
-    alone: the minority brightness class inside the region ("source").
+    from the patch), what it "removed" has the colour of the region's ground, and the letters are still there on both
+    pages. The letters are then taken from the source alone: the minority brightness class inside the region ("source").
 
     `src` / `clean`: the source page crop and the erased crop (PIL pictures, the same size); `box`: the line's box in
     crop pixels, or None for the whole crop; `region`: the erase's own mask (bool, crop size) or None."""
@@ -1729,6 +1729,12 @@ def original(src, clean, box, region=None, margin=6):
     hi, lo = rg & (li > cut), rg & (li <= cut)
     few, many = (hi, lo) if hi.sum() <= lo.sum() else (lo, hi)
     if few.sum() < 12:
+        return d, m, "erased"
+    # A spoiled erase changed the ground (at least half of it) and left the letters (they changed less than half as much).
+    # Without that the letters were erased: white letters with a dark edge have a middle colour that can lie near the
+    # ground's, and reading them from the source dropped their edge with the ground.
+    gone_few, gone_many = (m & few).sum() / few.sum(), (m & many).sum() / many.sum()
+    if gone_many < 0.5 or gone_few >= 0.5 * gone_many:
         return d, m, "erased"
     seen = np.array(d["colour"], float)
     to_few = float(np.linalg.norm(seen - np.median(a[few], axis=0)))

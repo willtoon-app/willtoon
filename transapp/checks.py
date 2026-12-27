@@ -826,7 +826,7 @@ def _uniq(text):
     return out
 
 
-# ---------------------------------------------------------------- Latin-to-Latin echo (en -> es / pt / de)
+# ---------------------------------------------------------------- Latin-to-Latin echo (every Latin-script language)
 # A short function-word list per language, the words every line of that language uses and no other one does ("the", "and",
 # "you" vs "el", "que", "y" vs "o", "que", "não" vs "der", "und"). The check is deliberately small: a line of three or more
 # words whose words are mostly one of these languages and none of the target's is the source language coming back
@@ -845,6 +845,25 @@ _STOP = {
     "de": frozenset("der die das den dem des ein eine einen einem einer und oder aber dass daß ist sind war waren "
                     "nicht mit von zu zum zur im in an auf für als auch er sie es ich du wir ihr mich dich sich "
                     "uns euch mein meine dein deine sein seine ihr ihre haben hat hatte wird werden".split()),
+    "fr": frozenset("le la les un une des du de et ou où que qui quoi ne pas plus je tu il elle on nous vous ils elles me te "
+                    "se moi toi lui leur mon ma mes ton ta tes son sa ses notre votre ce cet cette ces ça en au aux dans sur "
+                    "sous pour par avec sans mais donc si est sont suis es as ai avons avez ont était être avoir fait c'est "
+                    "j'ai n'est d'un d'une qu'il très bien tout tous toute comme quand rien ici".split()),
+    "id": frozenset("yang dan di ke dari ini itu tidak tak bukan jangan aku saya kamu kau anda dia kita kami mereka akan "
+                    "sudah belum telah sedang bisa harus mau ada apa siapa kenapa kapan mana dengan untuk pada dalam oleh "
+                    "atau tapi tetapi karena kalau jika juga saja lagi hanya sangat sekali adalah satu semua seperti "
+                    "sini sana ya nya pun lah".split()),
+    "it": frozenset("il lo la gli le un uno una di da in con su per tra fra del dello della dei degli delle al allo alla ai "
+                    "alle dal dalla nel nella sul sulla ed che chi cui non più ma se come quando dove perché anche io tu "
+                    "lui lei noi voi loro mi ti ci vi si ne mio mia tuo tua suo sua questo questa quello quella sono sei "
+                    "siamo è era ho hai ha hanno essere tutto tutti così già qui molto cosa c'è".split()),
+    "pl": frozenset("nie to się jest są był była było na do od ze za po we dla przez przy bez ale czy że żeby bo jak co kto "
+                    "gdzie kiedy ja ty on ona ono my wy oni mnie mi mię cię ci go mu jej jego ich im nas nam was wam ten ta "
+                    "te tego tej tym mój moja moje twój twoja tak już tylko jeszcze bardzo też tu tam teraz jestem jesteś "
+                    "będzie może być sobie coś nic".split()),
+    "vi": frozenset("là và của có không tôi bạn anh em cô chị ông bà mình ta nó họ này đó kia đây ấy gì nào sao ai cho với "
+                    "một các những đã đang sẽ được bị trong trên ở từ đến ra vào lên lại rồi thì mà nhưng cũng nếu khi "
+                    "như để nữa vẫn chỉ rất quá phải đi thôi chưa đừng hãy nhé người cái con".split()),
 }
 
 # A Closer pair (Spanish <-> Portuguese) shares most of its function words, so a line copied half-translated is not caught
@@ -885,9 +904,13 @@ def echo(src, tr, src_lang, dst_lang):
             or src_lang == dst_lang:
         return ""
     # the words as they are written (for the case test below) and folded for the lists
-    raw = [w.strip("'’-") for w in re.findall(r"[A-Za-zÀ-ÿ'’-]+", tr or "") if len(w.strip("'’-")) >= 2]
+    # (À-ɏ and Ḁ-ỿ: every accented Latin letter, Polish ł / ę and Vietnamese ơ / ạ among them; ’ read as ')
+    raw = [w.strip("'-") for w in re.findall(r"[A-Za-zÀ-ɏḀ-ỿ'-]+", (tr or "").replace("’", "'")) if len(w.strip("'-")) >= 2]
     words = [w.casefold() for w in raw]
     if len(words) < 3:
+        return ""
+    # (.get: a language without a list is not judged. It must never end a project: tests/test_all_directions.py)
+    if not _STOP.get(dst_lang):
         return ""
     s_hits = sum(1 for w in words if w in _STOP[src_lang])
     d_hits = sum(1 for w in words if w in _STOP[dst_lang])
@@ -926,7 +949,8 @@ def echo(src, tr, src_lang, dst_lang):
     if src_lang in _OWN and dst_lang in _OWN and src_mark >= 2 and not dst_mark \
             and src_mark * 2 >= len(words):
         return "source_lang"
-    if d_hits or s_hits < 2 or s_hits < 0.4 * len(words):
+    # (two different words at least: "Ha ha ha!", "La la la", "No, no, no!" are the same in many languages)
+    if d_hits or s_hits < 0.4 * len(words) or len(_STOP[src_lang].intersection(words)) < 2:
         return ""
     if src_lang in _OWN and dst_lang in _OWN and src_mark < 2:
         return ""      # a Spanish / Portuguese line of shared words alone (não, mas, muito): the lists cannot tell it

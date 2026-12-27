@@ -624,7 +624,7 @@
    "sha256": "b50aa73ab694dabee0a9a3d64173612ce1c31e894a724f18e09a5288080b62a7",
    "licence": "SIL Open Font License 1.1",
    "licence_read": "2026-11-24",
-   "needed_for": "Chinese (Traditional) lettering: the round dialogue face (zht_round, the shipped fallback)",
+   "needed_for": "Chinese (Traditional) lettering: the round dialogue face (zht_round, the shipped fallback); Vietnamese lettering: speech (vi_comic)",
    "source_check": "read out of the same 0.990 archive on 2026-11-28 (the same file, size and SHA-256; its cmap holds Big5 13,061 / 13,061), but that archive is a .7z this installer cannot read: shipped only"
   },
   {

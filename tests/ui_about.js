@@ -16,7 +16,7 @@ const vm = require("vm");
 const net = require("net");
 const path = require("path");
 const { spawn, spawnSync } = require("child_process");
-const { chromium } = require(path.join(process.env.HOME, "node_modules", "playwright"));
+const { chromium, webkit } = require(path.join(process.env.HOME, "node_modules", "playwright"));
 const REPO = path.join(__dirname, "..");
 const log = (...a) => console.log(new Date().toISOString().slice(11, 19), ...a);
 let pass = 0; const fails = [];
@@ -31,7 +31,7 @@ const WIDTHS = [320, 390, 430];
 const TOOL_LINKS = ["https://support.google.com/chrome/answer/7343019", "https://addons.mozilla.org/firefox/addon/image-picka/",
   "https://addons.mozilla.org/firefox/addon/save-all-images-webextension/",
   "https://chromewebstore.google.com/detail/nnffbdeachhbpfapjklmpnmjcgamcdmm", "https://www.httrack.com/",
-  "https://github.com/mikf/gallery-dl", "https://www.gnu.org/software/wget/"];
+  "https://codeberg.org/mikf/gallery-dl", "https://www.gnu.org/software/wget/"];
 // no comic-site name, no comic-site framing ("Willtoon" itself is the app's name)
 const COMIC = /manga|manhwa|manhua|webtoon|comic|\braws?\b|scanlat|naver|kakao|piccoma|lezhin|tachiyomi|mihon|mangadex|pixiv|tapas|toomics/i;
 
@@ -82,6 +82,7 @@ function appPython() {
 }
 
 // what a person sees of the bar and the box (runs in the page)
+const FREE = ["/en/tools/empty-bubbles", "/en/tools/cut-join-webtoons", "/en/tools/text-into-bubbles", "/en/tools/convert-comic-files"];   // our own free tools: first in the window "Useful tools" of the hosted site
 const BAR = () => {
   const vis = (el) => !!el && el.getClientRects().length > 0;
   const top = [...document.querySelectorAll("#legal-foot .ab-top > *")].filter(vis);
@@ -172,7 +173,7 @@ async function partOwn(browser) {
         await page.click("#ab-tools");
         const tb = await page.evaluate(BOX);
         check(tb.text.includes("these tools are not part of it") && !tb.text.includes("does not fetch anything for you") && tb.rows.length === 8
-          && tb.rows.indexOf("gallery-dl") === tb.rows.indexOf("GNU Wget") - 1 && tb.links.some((l) => l.href === "https://github.com/mikf/gallery-dl"),
+          && tb.rows.indexOf("gallery-dl") === tb.rows.indexOf("GNU Wget") - 1 && tb.links.some((l) => l.href === "https://codeberg.org/mikf/gallery-dl"),
           "own PC tools box: its own notice (this app reads links itself), all eight rows (gallery-dl with its link, before GNU Wget)");
         await page.keyboard.press("Escape");
       }

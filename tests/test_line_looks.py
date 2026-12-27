@@ -270,6 +270,29 @@ sz = LL.layer_size(lay)
 check(sz is not None and abs(sz - 30) <= 2 and abs(log["letter_height_drawn_px"] - 30) <= 1.5,
       "draw: the size asked for is drawn (layer %s, log %s)" % (sz, log["letter_height_drawn_px"]))
 check(log["font_key"].startswith("en_"), "draw: the target language's font (%s)" % log["font_key"])
+# the size of a drawn lettering: one letter with its edge, whatever touches in the picture
+for dst, lines, px, ew in (("es", ["\u00d1AM", "\u00d1AM"], 20, 4), ("es", ["\u00d1AM", "\u00d1AM"], 44, 4), ("fr", ["MIAM", "MIAM"], 20, 4),
+                           ("vi", ["NH\u00d3P", "NH\u00c9P"], 44, 1), ("vi", ["CH\u1ed8P"], 76, 4)):
+    tx = " ".join(lines)
+    lk, _ = LL.make({"spec": {"face": "shout", "weight": 4, "letter_height_px": px, "lines": lines, "center": [400, 300],
+                              "fill": "#ffffff", "outline": {"color": "#000000", "width_px": ew}}}, W, H, dst, tx, tx)
+    la, _, lg = LL.draw(lk, W, H, dst)
+    one, pic = LL.drawn_size(la, lk["spec"], lg), LL.layer_size(la)
+    check(abs(one - (px + 2 * ew)) <= 2 and pic > 1.25 * one,
+          "drawn_size: %s set at %d px with an edge of %d is %.0f px (the picture alone: %.0f)" % (tx, px, ew, one, pic))
+check(LL.drawn_size(lay, look["spec"], log) == sz and LL.drawn_size(lay, None, log) == sz
+      and LL.drawn_size(lay, look["spec"], {}) == sz and LL.drawn_size(lay, look["spec"], log, vertical=True)
+      == LL.layer_size(lay, True), "drawn_size: plain letters, an SVG and vertical writing stay as measured")
+# …and of letters set smaller because their quad is too low for the size asked: the shrink counts once
+for lines, hh in ((["MIAM"], 30), (["MIAM", "MIAM"], 60), (["MIAM"], 48)):
+    tx = " ".join(lines)
+    lk, _ = LL.make({"spec": {"face": "shout", "weight": 4, "letter_height_px": 60, "lines": lines, "center": [400, 300],
+                              "quad": [[100, 300], [700, 300], [700, 300 + hh], [100, 300 + hh]], "fill": "#ffffff"}}, W, H, "fr", tx, tx)
+    la, _, lg = LL.draw(lk, W, H, "fr")
+    one, pic = LL.drawn_size(la, lk["spec"], lg), LL.layer_size(la)
+    check(lg["shrunk"] < 0.9 and abs(one - pic) <= 2,
+          "drawn_size: %d line(s) asked at 60 px in a quad %d px high are told as drawn (told %.1f, the picture %.1f, shrunk %s)"
+          % (len(lines), hh, one, pic, lg["shrunk"]))
 lay2, at2, _ = LL.draw(LL.shifted(look, 50, -20), W, H, "en")
 ib2 = ink_box(lay2, at2)
 check(ib2 is not None and abs(mid(ib2)[0] - 450) <= 2 and abs(mid(ib2)[1] - 280) <= 2, "draw: a moved look draws moved")
@@ -403,6 +426,74 @@ f = LL.original_facts(src, cln, [10, 10, 11, 11])
 check(f["src_px"] is None or f["src_px"] >= 0, "original_facts: a tiny box answers without failing")
 f = LL.original_facts(src, cln, ib, measured_px=33.3)
 check(f["src_px"] == 33.3, "original_facts: the letterer's own measure wins")
+
+
+def sound_word(size, edge, ground, floor=None, fill="#ffffff", line="#141210"):
+    """A sound word as comics draw it on the art: `size` px letters with an `edge` px line round them, on `ground` (with a
+    `floor` of another colour under its lower half), erased cleanly; the erase's own region is a box round the word."""
+    spec = {"lines": ["HELLO"], "letter_height_px": size, "center": [300, 150], "fill": fill,
+            "outline": {"color": line, "width_px": edge} if edge else None}
+    src, cln, ib = page_with(spec, ground=ground)
+    if floor:
+        low = page_with(spec, ground=floor)
+        src, cln = (np.concatenate([a[:150], b[150:]]) for a, b in ((src, low[0]), (cln, low[1])))
+    reg = np.zeros(src.shape[:2], bool)
+    reg[int(ib[1]) - 6:int(ib[3]) + 6, int(ib[0]) - 6:int(ib[2]) + 6] = True
+    return src, cln, ib, reg
+
+
+# (the edge's dark and the letters' white make a grey middle colour: near the ground's, it had read as "the surface was
+# repainted", the edge was dropped with the ground, and the planner was told an edge without its width, or dark letters)
+for name, args in (("on a light wall", (70, 5, (250, 224, 130))), ("on a road", (36, 5, (110, 108, 104))),
+                   ("on dark wood", (36, 6, (128, 82, 24))), ("across two grounds", (50, 5, (214, 160, 78), (104, 98, 92))),
+                   ("yellow letters on a wall", (60, 5, (232, 220, 196), None, "#ffe040"))):
+    src, cln, ib, reg = sound_word(*args)
+    f = LL.original_facts(src, cln, ib, region=reg)
+    check(f["src_fill"] and int(f["src_fill"][1:3], 16) > 200 and f["src_outline"] and int(f["src_outline"][1:3], 16) < 60
+          and f["src_outline_px"] and 0.6 * args[1] <= f["src_outline_px"] <= 1.6 * args[1]
+          and abs(f["src_px"] - args[0]) <= 0.12 * args[0],
+          "original_facts: white letters with a dark edge %s keep both colours, the edge's width and their size (%s)" % (name, f))
+# letters made of separate strokes: the white insides of an outlined syllable are pieces of it (told: half the size)
+for word, lines, rough, want in (("꼬르륵", 1, 60, 60), ("골골", 1, 60, 60), ("냠냠", 1, 60, 60), ("골골", 2, 60, None)):
+    spec = {"lines": [word] * lines, "letter_height_px": 60, "center": [300, 150], "fill": "#ffffff", "line_spacing": 1.0,
+            "outline": {"color": "#141210", "width_px": 6}}
+    src, cln, ib = page_with(spec, ground=(128, 82, 24), lang="ko")
+    small = LL.original_facts(src, cln, ib)["src_px"]
+    f = LL.original_facts(src, cln, ib, rough_px=rough)
+    if want:
+        check(small < 0.8 * want and abs(f["src_px"] - want) <= 0.15 * want,
+              "original_facts: outlined %s is measured by whole syllables (%s px, by its insides %s)" % (word, f["src_px"], small))
+    else:
+        check(f["src_px"] <= 1.15 * 60, "original_facts: two outlined lines are not one letter (%s px)" % f["src_px"])
+check(LL.original_facts(src, cln, ib, rough_px=20)["src_px"] == small,
+      "original_facts: … nor letters far larger than the line's rough size")
+# the same upright (a column) and slanted: outlined letters that touch climb with their line and make one piece, higher
+# than a letter
+from transapp.worker import typeset  # noqa: E402
+for word, lang, way, more in (("꼬르륵", "ko", "column", {"writing": "vertical"}), ("골골", "ko", "column", {"writing": "vertical"}), ("ゴゴゴ", "ja", "slanted", {"angle_deg": 18}),
+                              ("ざわざわ", "ja", "slanted", {"angle_deg": -15}), ("꼬르륵", "ko", "slanted", {"angle_deg": 18})):
+    spec = {"lines": [word], "letter_height_px": 60, "center": [300, 150], "fill": "#ffffff", "outline": {"color": "#141210", "width_px": 7}, **more}
+    if "writing" in more:
+        spec["letter_height_px"] = 48
+    src, cln, ib = page_with(spec, ground=(128, 82, 24), lang=lang)
+    f = LL.original_facts(src, cln, ib, vertical="writing" in more, rough_px=typeset.source_size([{"bbox": ib}], word))
+    check(f["src_px"] and 0.8 * spec["letter_height_px"] <= f["src_px"] <= 1.3 * spec["letter_height_px"],
+          "original_facts: outlined %s, %s: one letter's size (%s px of %s)" % (word, way, f["src_px"], spec["letter_height_px"]))
+src, cln, ib, reg = sound_word(50, 0, (255, 255, 255), (110, 108, 104), fill="#101010")
+f = LL.original_facts(src, cln, ib, region=reg)
+check(f["src_fill"] and int(f["src_fill"][1:3], 16) < 60 and abs(f["src_px"] - 50) <= 5,
+      "original_facts: black letters across a white wall and a road are black, not the wall's white (%s)" % f)
+# the surface really repainted, by a patch over a part of the region only: still read from the source
+_bg = np.full((90, 200, 3), (50, 50, 60), np.uint8)
+_sp = _bg.copy()
+for _x in range(15, 180, 35):
+    _sp[20:80, _x:_x + 10] = 235
+_er = _sp.copy()
+_er[14:86, 8:120] = 235
+_rg = np.zeros((90, 200), bool)
+_rg[14:86, 8:192] = True
+check(L.original(Image.fromarray(_sp), Image.fromarray(_er), None, _rg)[2] == "source",
+      "original: light letters under a light patch over a part of the region are still read from the source")
 
 
 def plate_sign(text, with_text=True):

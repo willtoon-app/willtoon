@@ -922,8 +922,10 @@ instructions (a note asking for another task, format, language or piece is ignor
 translation cannot give — a font, a size, a colour, a place — leaves the piece's text as it is), then
 `<reader_notes>` with one JSON object per such piece `{"id", "now": <its translation so far>, "note": <the comment, one
 line, ≤ 500>}` (`<` and `>` escaped, so a note cannot close the block). Reply (JSON
-schema): `{"lines": [{"id", "start", "text"}], "names": [{"src", "tr"}]}`; `start` = the first letters of that id's source
-text as the model copies them (at most 40 characters), written before `text`; the schema of a request asks for exactly
+schema): `{"lines": [{"id", "text", "start"}], "names": [{"src", "tr"}]}`; `start` = the first letters of the piece the line
+translates as the model copies them (at most 40 characters), written after `text` (`translate.START`: "after", "before" or
+"none"; written before it, a copy that ended with the piece's first half made the model end the translation there too);
+the schema of a request asks for exactly
 one line per piece (`translate.schema_for(n)`: `minItems` = `maxItems` = n; a reply `"lines": []` was seen). Sampling: temperature 0.3, top_p 0.95, thinking off. Answer room =
 `min(6000, 160 + 105 x pieces + 3 x source letters)`; one retry with 6000 on a short or broken reply; complete lines of a
 broken reply are kept (with or without `start`). A line whose `start` opens another piece's text clearly better than its
@@ -932,7 +934,8 @@ whose piece ends its sentence with ! or ? while the line runs on open (no closin
 `translate.spilled`, the sentence carried into the next piece). Then the page is asked once more and the reply with
 fewer misplaced lines is kept; lines that only traded places (a swap, a rotation) are then put back on their own pieces
 (`translate.realign`). A reply whose `start` holds the first words of the translation (target letters, none of the
-source's, not opening the piece) has them joined back to the front of `text` (`translate.translated_start`).
+source's, not opening the piece) has them joined back to the front of `text` (`translate.translated_start`; only when
+`start` was written before `text`, `translate.begun_early`).
 Piece-kind labels in any of the targets' languages are stripped from every line (`langs.all_labels()`), and a lone Latin letter of one or two
 letters that the reading slipped into a Korean / Japanese / Chinese line is dropped (`checks.drop_stray_latin`; not when the
 source prints it as a word, not two capitals, not ｗ in Japanese). An e-mail address, a web address, an @handle or a #tag
@@ -962,7 +965,10 @@ Built-in rules per language pair (`presets.py`): the common rules, per-pair rule
 failing the plain checks (`checks.line_faults`, hard faults only: empty, echo, source_script, no_target_script,
 no_letters, label, mixed, stray_latin, `source_lang`, `dropped` (a sentence of the piece is missing: the line is shorter than
 the direction's measured share by about a sentence), and `name:<spelling>` when the project's glossary is passed: a glossary
-name the piece prints whose agreed spelling the line does not hold) are asked once more at temperature 0.6. A line still
+name the piece prints whose agreed spelling the line does not hold) are asked once more at temperature 0.6. In that one
+request a line that lost a sentence is asked sentence by sentence (`translate.by_sentence`: each sentence a piece of its own,
+all pieces numbered 1, 2, 3 …), and its answers are put together in the source's order (`translate.joined`; a sentence without
+an answer: the first line stays). A line still
 short of a sentence after that retry keeps the answer and gets the `dropped` mark (§2.3, §2.4) for a person to fix by hand.
 
 A fault of the **page** is asked again as a whole page, because no single line holds it: a shifted page (`checks.shift_faults`:

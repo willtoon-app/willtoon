@@ -2027,13 +2027,14 @@ def _keep_rule(src, dst, rule):
     return rule
 
 
-def prompt_part(src, dst, honorifics="drop"):
+def prompt_part(src, dst, honorifics="drop", start="after"):
     """The lines a direction adds to the system prompt: the common rules, the pair's rules, its length limit and its
     examples (in the request's JSON form, so the model sees the answer shape once more). A direction with no hand-tuned
     preset (138 of the 210: every direction into or out of fr / id / it / pl / uk / vi) gets the common rules alone: they are language-agnostic and true for every
     direction, and they are better than nothing. Its own target rules and its source's hint are always sent by
     translate.system_prompt, which is the bulk of the instruction; only the pair-specific rules, the measured length limit
-    and the examples are missing (plan §"The plan does not touch PAIRS")."""
+    and the examples are missing (plan §"The plan does not touch PAIRS"). start: where an example's reply copies the piece's
+    first letters (translate.START)."""
     import json
     if src not in langs.SRC_LANGS or dst not in langs.LANGS or src == dst:
         return ""                    # not a direction the app offers: add nothing
@@ -2053,8 +2054,10 @@ def prompt_part(src, dst, honorifics="drop"):
     ex = [e for e in p.examples if not (keep and _HONORIFIC_IN_SRC.search(e[1]))]
     out.append("Examples of the style wanted (from other comics; never reuse their names or words):")
     for i, (kind, a, b) in enumerate(ex, 1):
+        copy = {} if start == "none" else {"start": start_of(a, src)}
+        line = {"id": i, **copy, "text": b} if start == "before" else {"id": i, "text": b, **copy}
         out.append(json.dumps({"id": i, "kind": kind, "text": a}, ensure_ascii=False) + " -> "
-                   + json.dumps({"id": i, "start": start_of(a, src), "text": b}, ensure_ascii=False))
+                   + json.dumps(line, ensure_ascii=False))
     return "\n".join(out) + "\n"
 
 

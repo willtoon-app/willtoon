@@ -37,6 +37,25 @@ for src, dst in langs.pairs():
           and not any(o + " comic" in sp for o in others))
     check(ok, f"system prompt {src}->{dst}: names, target rules, source hint, sfx style" + ("" if tuned else " (no preset: common rules)"))
     check(("several columns" in sp) == langs.SOURCES[src].merge_columns, f"{src}->{dst}: column rule only for a column source")
+# ---- sound words: every example shown to the model is the target language's own, never an English one (a line whose example
+# was CRASH! gave "Purr" and "Hiss" on Spanish pages). SPLASH, BANG and BAM are at home in several languages: not judged.
+ENGLISH_SOUNDS = set("CRASH STAMP WHAM THUD BOOM SMASH SNAP CLICK CLACK CREAK SLAM KNOCK RUMBLE WHOOSH SWOOSH THUMP PURR HISS "
+                     "MEOW GROWL SQUEAK DRIP CRACK CRUNCH POW SLAP PUNCH RING BUZZ RATTLE SIZZLE SQUISH GULP MUNCH".split())
+
+
+def english_in(text):
+    return sorted(ENGLISH_SOUNDS & set(re.findall(r"[^\W\d_]+", text.upper())))
+
+
+for dst in langs.LANGS:
+    if dst != "en":
+        check(not english_in(langs.TARGETS[dst].sfx_style), f"{dst}: the sound words it is shown are its own {english_in(langs.TARGETS[dst].sfx_style)}")
+for src, dst in langs.pairs():
+    shown = " ".join(e[2] for e in presets.pair(src, dst).examples if e[0] == "sfx") if dst != "en" and presets.pair(src, dst) else ""
+    if shown:
+        check(not english_in(shown), f"{src}->{dst}: the example sound words are its own {english_in(shown)}")
+for dst in ("es", "it"):
+    check("not the English one" in translate.system_prompt("ko", dst, {}), f"{dst}: asked for its own sound words, not the English ones")
 en = translate.system_prompt("ja", "en", {"honorifics": "keep"})
 check(langs.honorifics_text("en", "keep") in en and "{honorifics}" not in en,
       "ja->en: honorifics 'keep' text filled in (the English wording, unchanged)")
@@ -147,9 +166,36 @@ OLD_PROMPT_SHA = {  # 6 directions x drop/keep x picture on/off: sha256 of the b
 }
 def _sha(src, dst, hon, pic):
     return hashlib.sha256(translate.system_prompt(src, dst, {"honorifics": hon}, picture=pic).encode()).hexdigest()
+# (the pins hold the prompts with the copied letters before the translation; the places it can have now differ in nothing else)
+_now, translate.START = translate.START, "before"
 _changed = [k for k, want in OLD_PROMPT_SHA.items()
             if _sha(*k.split("|")[0].split(">"), k.split("|")[1], k.split("|")[2] == "1") != want]
 check(not _changed, f"the six old directions' 24 prompts are the base's, byte for byte (changed: {_changed})")
+
+
+def _bare(text):
+    """A system prompt without the rule's sentence on the copy and without the examples' copies."""
+    out = []
+    for ln in text.split("\n"):
+        if ln.startswith("- Translate every piece"):
+            ln = ln.split(" Each entry ")[0]
+        elif " -> {" in ln:
+            p, r = ln.split(" -> ", 1)
+            ln = p + " -> " + json.dumps({k: v for k, v in json.loads(r).items() if k != "start"}, ensure_ascii=False)
+        out.append(ln)
+    return "\n".join(out)
+
+
+_other = []
+for _k in OLD_PROMPT_SHA:
+    _d, _h, _p = _k.split("|")
+    _texts = []
+    for translate.START in ("before", "after", "none"):
+        _texts.append(translate.system_prompt(*_d.split(">"), {"honorifics": _h}, picture=_p == "1"))
+    if len(set(_texts)) != 3 or len({_bare(x) for x in _texts}) != 1:
+        _other.append(_k)
+translate.START = _now
+check(not _other, f"the place of the copy changes the rule's one sentence and the examples' copies, nothing else ({_other})")
 
 # ---- pieces, glossary, context
 units = [{"id": 1, "kind": "text", "bubble": 0, "src": "やあ"},
@@ -198,8 +244,17 @@ check(translate.answer_room(units) == min(6000, 160 + 105 * 3 + 3 * (2 + 3 + 2))
 check(translate.answer_room([{"src": "x" * 5000}] * 3) == 6000, "answer room capped at 6000")
 check(set(translate.SCHEMA["properties"]["names"]["items"]["properties"]) == {"src", "tr"}, "schema names = {src, tr}")
 li = translate.SCHEMA["properties"]["lines"]["items"]
-check(list(li["properties"]) == ["id", "start", "text"] and li["required"] == ["id", "start", "text"],
-      "schema lines = id, then the copied start, then the text (written in that order)")
+_place, _forms = translate.START, {}
+for translate.START in ("after", "before", "none"):
+    _it = translate.schema_for(2)["properties"]["lines"]["items"]
+    _sys = translate.system_prompt("ko", "ja", {})
+    _ex = [json.loads(ln.split(" -> ", 1)[1]) for ln in _sys.splitlines() if " -> {" in ln]
+    _forms[translate.START] = (list(_it["properties"]), _it["required"], {tuple(x) for x in _ex}, "under \"start\"" in _sys, "{" in _sys.split("Examples")[0])
+translate.START = _place
+_want = {"after": ["id", "text", "start"], "before": ["id", "start", "text"], "none": ["id", "text"]}
+check(_place == "after", "the piece's first letters are copied after the translation: a copy before it could end the translation where the copy ended")
+check(all(_forms[k] == (v, v, {tuple(v)}, k != "none", False) for k, v in _want.items()),
+      f"translate.START: the reply form, the rule and every example put the copy in the same place ({_forms})")
 s7 = translate.schema_for(7)["properties"]["lines"]
 check(s7["minItems"] == 7 and s7["maxItems"] == 7 and "minItems" not in translate.SCHEMA["properties"]["lines"]
       and li["properties"]["start"]["maxLength"] == 40, "schema_for(n): exactly n lines; the start copy is short")
@@ -225,6 +280,10 @@ check(translate.misplaced([{"id": 1, "start": "", "text": "x"}, {"id": 2, "text"
 en_units = [{"id": 4, "src": "WE'LL TAIL HIM!"}, {"id": 5, "src": "THANKS, MISTER!"}]
 check(translate.misplaced([{"id": 4, "start": "Thanks,", "text": "x"}, {"id": 5, "start": "THANKS", "text": "y"}], en_units) == {4: 5},
       "misplaced: compared on letters only, any case")
+late = '{"lines": [{"id": 1, "text": "하나", "start": "やあ"}, {"id": 2, "text": "둘", "start": "ま\\"た"}, {"id": 3, "text": "셋", "sta'
+pl = translate.parse_reply(late)
+check(pl and pl.get("partial") and [(x["id"], x["text"], x.get("start")) for x in pl["lines"]] == [(1, "하나", "やあ"), (2, "둘", 'ま"た'), (3, "셋", None)],
+      f"a reply cut off inside a copy that comes after the translation keeps that whole translation ({pl})")
 cutp = '{"lines": [{"id": 1, "start": "やあ", "text": "하나"}, {"id": 2, "start": "ま\\"た", "text": "둘"}, {"id": 3, "start": "x", "te'
 pc = translate.parse_reply(cutp)
 check(pc and [x["id"] for x in pc["lines"]] == [1, 2] and pc["lines"][1]["start"] == 'ま"た' and pc["lines"][0]["text"] == "하나",

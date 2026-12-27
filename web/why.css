@@ -109,7 +109,7 @@
 .ww-play svg { width: 40px; height: 40px; fill: #fff; }
 .ww-play b { position: absolute; left: 20px; bottom: 18px; padding: 6px 14px; border-radius: 999px; background: rgba(22,22,26,.82); color: #fff; font: 600 15px/1.35 var(--sans); }
 /* ---------------- the product on the left from edge to edge, five real pictures beside their words ---------------- */
-.ww { width: min(1280px, 100%); }
+.ww { width: min(1280px, 100%); max-height: 900px; }
 .ww .ww-first { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr); }
 .ww-lead { background: var(--paper2); display: flex; flex-direction: column; }
 .ww .ww-top { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; padding: 28px 40px 22px; }
@@ -199,7 +199,7 @@
 }
 @media (max-width: 1150px) {
   #why-box.overlay { padding: 16px; }
-  .ww { height: calc(100vh - 32px); height: calc(100dvh - 32px); }
+  .ww { height: calc(100vh - 32px); height: calc(100dvh - 32px); max-height: 800px; }
   .ww .ww-top { padding: 20px 28px 16px; }
   .ww h2 { font-size: 39px; margin-top: 12px; }
   .ww.ww-lg h2 { font-size: 31px; }
@@ -215,6 +215,32 @@
   .ww-rest p { font-size: 13.5px; line-height: 1.36; margin-top: 2px; }
   .ww-rest li:first-child { padding-right: 38px; }
   .ww-foot { padding: 12px 28px 14px; }
+}
+/* a tablet upright, and every other window that is taller than wide or too narrow for two sides: one column over the whole
+   width, the big picture, then three small ones beside each other and two below them with their words at their side; the
+   window is as high as that needs, never higher */
+@media (min-width: 761px) and (min-height: 561px) and (max-aspect-ratio: 11/10), (min-width: 761px) and (min-height: 561px) and (max-width: 960px) {
+  #why-box.overlay { padding: 16px; }
+  .ww, .ww.ww-own { width: min(1000px, 100%); height: auto; max-height: calc(100vh - 32px); max-height: calc(100dvh - 32px); }
+  .ww .ww-first { display: block; min-height: 0; }
+  .ww .ww-top { display: block; padding: 22px 32px 18px; }
+  .ww-brand, .ww-brand .ww-logo { height: 28px; }
+  .ww h2 { font-size: 36px; line-height: 1.12; margin: 16px 0 0; }
+  .ww.ww-lg h2 { font-size: 31px; }
+  .ww-hero { aspect-ratio: 1.9; }
+  .ww-hero .ww-lab.ww-l { left: 32px; }
+  .ww-hero .ww-lab.ww-r { right: 32px; }
+  .ww-one { padding: 16px 32px 20px; }
+  .ww-one h3 { font-size: 21px; }
+  .ww-one p { font-size: 16px; }
+  .ww-rest { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 24px 22px; padding: 26px 32px 28px; }
+  .ww-rest li, .ww-rest li:first-child { grid-column: span 2; display: block; padding: 0; }
+  .ww-rest li:nth-child(n+4) { grid-column: span 3; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; align-items: center; }
+  .ww-rest .ww-pic { height: 134px; }
+  .ww-rest h3 { font-size: 17.5px; }
+  .ww-rest li:nth-child(-n+3) h3 { margin-top: 12px; }
+  .ww-rest p { font-size: 14.5px; line-height: 1.42; margin-top: 4px; }
+  .ww-foot { padding: 14px 32px 16px; }
 }
 /* a phone held sideways */
 @media (min-width: 761px) and (max-height: 560px) {

@@ -79,7 +79,8 @@ if (SHOTS) fs.mkdirSync(SHOTS, { recursive: true });
       if (hold && d && !d.jobs) await hold;
       await (d ? route.fulfill({ response: r, json: d }) : route.fulfill({ response: r })).catch(() => {});
     });
-    const show = async (s) => { S = s; await ev(async () => { await mgRefresh(); await mgNowSync(); }); await sleep(120); };
+    // (two refreshes at once, as the events and the poll now and then are: what is said must still be said once)
+    const show = async (s) => { S = s; await ev(async () => { await Promise.all([mgRefresh(), mgRefresh()]); await mgNowSync(); }); await sleep(120); };
     /** Every place that says how far the project is: its words, and the number in them. */
     const places = () => ev((id) => {
       const say = (e) => (e ? e.textContent.replace(/[\s\u00a0\u202f]+/g, " ").trim() : null), $1 = (s) => document.querySelector(s);

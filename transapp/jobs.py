@@ -871,6 +871,7 @@ class Jobs:
         self.ask_lang = config.truthy((cfg.get("features") or {}).get("ask_language", True))   # 🈯 (headless: off)
         self.lang_look = {}            # job id -> the look at its first pages while they are read (_lang_start)
         self.page_work = set()         # projects with a page being erased / lettered by a request (outside a run)
+        self.hold_signs = set()        # projects whose second round was stopped while a request was at work on them (stop, _page_job)
         self.swap = set()              # projects whose page gets its signs' new letters this moment (signs_later._hold)
         self.procs = {}                # job id -> its running worker process
         self.ahead = None              # ➕ the look at a box that is drawn and not added yet (_BoxAhead, box_ahead)
@@ -1186,11 +1187,16 @@ class Jobs:
         finally:
             with self.cv:
                 self.page_work.discard(jid)
+                held = jid in self.hold_signs
+                self.hold_signs.discard(jid)
                 self.cv.notify_all()
             if self.later:
                 self.later.scan(jid, pages)
             if self.signs:
+                if held:
+                    self.signs.hold(jid)   # (⏹ Stop was pressed meanwhile: the round rests, ▶ Continue goes on with it)
                 self.signs.back(jid, pages)   # (🖌 a sign that is again what it was when it was to be planned)
+                self.signs.scan(jid)   # (… and a round that looked for its next page while this one was lettered goes on)
 
     @staticmethod
     def _step_waits(h, page):
@@ -2220,7 +2226,8 @@ class Jobs:
                     jid = f"{base}-{k}"
         os.makedirs(self.path(jid, "src"))
         src = opts["src"]
-        job = {"id": jid, "title": title, "urls": urls, "uploads": [os.path.basename(u[0] or "") for u in uploads],
+        job = {"id": jid, "title": title, "urls": urls, **({"links_read": []} if urls else {}),
+               "uploads": [os.path.basename(u[0] or "") for u in uploads],
                "options": opts, "reader": {"rtl": opts["rtl"], "strip": False},
                "state": "queued", "progress": None, "note": "", "error": "", "created": time.time(), "updated": time.time(),
                "run_started": 0.0, "finished": 0.0, "timings": {}, "glossary": {}, "redo": []}
@@ -2246,7 +2253,8 @@ class Jobs:
             if first and first.of > n:   # what the project says of itself afterwards: the first n of so many pages
                 self._set(jid, first={"n": n, "of": first.of})
             try:
-                self._decide_strip(jid)
+                if not urls:   # (with links beside the pictures: once all pages are there, _run)
+                    self._decide_strip(jid)
             except ValueError:   # strip: true for pictures the cut would refuse by their sizes: no project left
                 shutil.rmtree(self.path(jid), ignore_errors=True)
                 raise
@@ -2713,18 +2721,35 @@ class Jobs:
         letter = _letter_pages(job)
         marked = {}
         # ⬇ download
-        if job.get("urls") and not self.pages(jid):
-            if not (self.cfg.get("features") or {}).get("links", True):
+        # links_read: which of its links are read, as long as not all are; None: nothing to read once it has a page (also
+        # a project from before this list)
+        done, urls = job.get("links_read"), job.get("urls") or []
+        if done is not None or (urls and not self.pages(jid)):
+            self._drop_half_link(jid)
+            done = list(done or []) if self.pages(jid) else []
+            if set(urls) - set(done) and not (self.cfg.get("features") or {}).get("links", True):
                 raise ValueError(LINKS_OFF)
             self._set(jid, state="downloading", progress=None, error="", note="")
             t0 = time.time()
-            for i, u in enumerate(job["urls"], 1):
-                self._check(jid)
-                self._set(jid, progress={"step": i, "of": len(job["urls"])}, note=u)
-                self._download(jid, u, src)
+            try:
+                for i, u in enumerate(urls, 1):
+                    if u in done:
+                        continue
+                    self._check(jid)
+                    self._set(jid, progress={"step": i, "of": len(urls)}, note=u, link_from=self._last_number(jid))
+                    self._download(jid, u, src)
+                    done.append(u)
+                    self._set(jid, links_read=done, link_from=None)   # after ⏹ or a restart, ▶ Continue goes on with the next link
+            except Stopped:
+                self._drop_half_link(jid)
+                raise
+            except Exception:   # a link that cannot be read: said once; ▶ Continue goes on with the next one
+                self._set(jid, link_from=None, **({"links_read": done + [u]} if self.pages(jid) else {}))
+                raise
             t["download"] = round(time.time() - t0, 1)
             self._set(jid, timings=t)   # saved after each stage, so a restart keeps the earlier times
             self._decide_strip(jid)
+            self._set(jid, links_read=None)
         self._cut_strip(jid)
         pages = self.pages(jid)
         if not pages:
@@ -3151,10 +3176,31 @@ class Jobs:
         return [paths[i] for i in looks.sample(len(paths))] if paths else []
 
     # ------------------------------------------------------------ download
+    def _last_number(self, jid):
+        """The highest number a page's picture has: a new page is named after it. Not the count: a page deleted
+        meanwhile leaves a gap, and the count would name a page that is there."""
+        return max([int(m.group()) for m in (re.match(r"[0-9]+", p) for p in self.pages(jid)) if m] or [0])
+
+    def _drop_half_link(self, jid):
+        """The pages of a link that was not read to its end (⏹, or the app was killed) go: ▶ Continue reads it anew.
+        link_from in job.json: the last page's number before that link."""
+        at = self.read(jid).get("link_from")
+        if at is None:
+            return
+        for f in os.listdir(self.path(jid, "src")):
+            m = re.match(r"[0-9]+", f)
+            if m and int(m.group()) > at:
+                os.remove(self.path(jid, "src", f))
+        self._set(jid, link_from=None)
+
     def _download(self, jid, url, src):
-        n = len(self.pages(jid))
-        download.download(url, self.path(jid, "src"), self.path(jid, "dl_tmp"), n, self.max_pages, log=self.log,
-                          sizes=self.sizes, mp=self.mp, decode=self._decode_of(jid))
+        n = self._last_number(jid)
+        most = self.max_pages + n - len(self.pages(jid))   # (max_pages counts pages, not numbers)
+        try:
+            download.download(url, self.path(jid, "src"), self.path(jid, "dl_tmp"), n, most, log=self.log,
+                              sizes=self.sizes, mp=self.mp, decode=self._decode_of(jid))
+        except pageimport.Stopped:   # ⏹ while a link is read: "stopped", not "failed"
+            raise Stopped() from None
 
     # ------------------------------------------------------------ worker (GPU stages)
     def _worker_cmd(self, jid, cmd, pages):
@@ -4267,19 +4313,30 @@ class Jobs:
             # the line retry goes through the guard too (its extra rules can make it longer than the page's own request):
             # its optional context is left out first, then its lines are asked in parts like a page (at most quarters);
             # a part that still does not fit is not asked (its lines keep their first answer and marks, logged)
-            parts = self._fit_parts(jid, page, bad, src, dst, opts, glossary, prev, ctx, pic, locked)
+            # a line that lost a sentence is asked sentence by sentence in that same request (translate.by_sentence)
+            pieces, whose = translate.by_sentence(
+                bad, {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src)
+            parts = self._fit_parts(jid, page, pieces, src, dst, opts, glossary, prev, ctx, pic, locked)
         if parts:
             more = {"units": {}, "names": {}}
             for part, rplan in parts:
                 msgs = translate.page_messages(part, src, dst, opts, rplan["glossary"], rplan["prev"], rplan["same_page"],
                                                pic, log=self.log, retry=True, keep=locked, make=self._pictures(jid))
-                got = translate.collect(translate.parse_reply(self.chat(jid, msgs, translate.answer_room(part),
-                                                                        translate.schema_for(len(part)), "comic_page",
-                                                                        temperature=0.6)), part, opts, earlier)
+                back = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(part),
+                                                       translate.schema_for(len(part)), "comic_page", temperature=0.6))
+                translate.realign(back, part)   # (two sentences that traded places)
+                if whose:   # (one that slid onto another piece is no answer: a line is only put together from its own)
+                    translate.own_only(back, part)
+                got = translate.collect(back, part, opts, earlier)
                 got, _held = _hold_verbatim(got or {}, part)
                 more["units"].update(got.get("units") or {})
                 more["names"].update({a: b for a, b in (got.get("names") or {}).items() if a not in more["names"]})
-            bad = [u for part, _p in parts for u in part]
+            sent = {u["id"] for part, _p in parts for u in part}
+            if whose:
+                whole = translate.joined(more["units"], whose, dst)   # (a sentence in a part not asked has no answer)
+                more["units"] = {str(u["id"]): {**res["units"][str(u["id"])], "tr": whole.get(u["id"], "")} for u in bad}
+                sent = {whose[n] for n in sent}
+            bad = [u for u in bad if u["id"] in sent]
             fixed = 0
             for u in bad:
                 k = str(u["id"])
@@ -4377,6 +4434,9 @@ class Jobs:
         if self.current != jid:   # not running: nothing to stop (a mark left there would stop its next run at once) …
             if self.signs and self.signs.works_on(jid):   # … but its signs' planning: ▶ Continue goes on with it
                 self.signs.drop(jid, wait=2.0)
+                with self.cv:
+                    if jid in self.page_work:   # (a page is being lettered for an edit: the project rests when that is over)
+                        self.hold_signs.add(jid)
                 if self.read(jid).get("state") in signs_later.REST:
                     self._set(jid, state="stopped", progress=None, note="stopped")
             return
@@ -4396,7 +4456,8 @@ class Jobs:
 
     def set_links(self, jid, urls):
         """🔗 Source links of a project: add, change or remove them. Web links only, at most 20. Pages
-        already downloaded stay; a project that has no pages yet downloads from the new links when it is continued."""
+        already downloaded stay; a project that has no pages yet downloads from the new links when it is continued, and
+        one that was stopped while its links were read goes on with the new ones (none is read twice)."""
         out = self.check_links(urls)
         if not (self.cfg.get("features") or {}).get("links", True):
             raise ValueError(LINKS_OFF)

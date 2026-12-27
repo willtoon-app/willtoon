@@ -15,6 +15,7 @@ import zipfile
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 from tests.fake_llm import Check, FakeLLM, make_cfg, page_png, tmp_root, wait_for, worker_log, zip_of  # noqa: E402
 from transapp import checks, download, langs, store, translate  # noqa: E402
+from transapp import pageimport as _pi_stop  # noqa: E402
 from transapp.gpu import Gate  # noqa: E402
 from transapp.jobs import LINKS_OFF, Jobs, _hold_verbatim, _looks_ready, _plain_error, _read, frame_box  # noqa: E402
 from transapp.llm import Llm  # noqa: E402
@@ -440,6 +441,146 @@ for f, what in ((lambda: jobs.create("x", ["https://example.invalid/c"], [], {})
         check(str(e) == LINKS_OFF, f"links off: {what} refused ({e})")
 cfg["features"]["links"] = True
 
+# ---- ⏹ while the second of two links is read: "stopped" (not "failed"), and ▶ Continue reads both links, none is left out
+_real_dl, _asked = download.download, []
+
+
+def _two_links(url, dest, tmp, n, *a, decode=None, **kw):
+    _asked.append(url)
+    if url.endswith("/2") and len(_asked) == 2:
+        wait_for(decode["stop"], 20)
+        raise _pi_stop.Stopped()
+    with open(os.path.join(dest, f"{n + 1:03d}.png"), "wb") as f:
+        f.write(page_png(label=url[-1]))
+    return n + 1
+
+
+download.download = _two_links
+try:
+    j12s = jobs.create("two links", ["https://example.com/1", "https://example.com/2"], [], {})
+    check(wait_for(lambda: len(_asked) == 2, 10), "the second link is being read")
+    jobs.stop(j12s)
+    check(until(j12s, ("stopped", "failed"), 10) and state(j12s) == "stopped",
+          f"Stop while a link is read: stopped, not failed ({state(j12s)} {jobs.read(j12s).get('error')})")
+    wait_for(lambda: jobs.current != j12s, 10)
+    jobs.resume(j12s)
+    check(until(j12s, ("done", "failed")) and state(j12s) == "done" and len(jobs.pages(j12s)) == 2,
+          f"Continue after it: the pages of both links ({state(j12s)}, {jobs.pages(j12s)}, {_asked})")
+    check(_asked.count("https://example.com/1") == 1, f"…and the first link, read before the Stop, is not read again ({_asked})")
+    # pictures and a link in one project: the pages of both
+    _asked[:] = [0, 0]
+    j12f = jobs.create("files and a link", ["https://example.com/1"], [("a.png", page_png(label="up"))], {})
+    check(until(j12f, ("done", "failed")) and state(j12f) == "done" and len(jobs.pages(j12f)) == 2,
+          f"pictures and a link in one project: the pages of both ({state(j12f)}, {jobs.pages(j12f)})")
+
+    # a link that fails for good does not hold the pages of the others back
+    def _second_dead(url, dest, tmp, n, *a, **kw):
+        if url.endswith("/2"):
+            raise ValueError("the link cannot be reached")
+        return _two_links(url, dest, tmp, n, *a, **kw)
+    _asked[:] = [0, 0]
+    download.download = _second_dead
+    j12d = jobs.create("a dead link", ["https://example.com/1", "https://example.com/2"], [], {})
+    check(until(j12d, ("failed",)) and jobs.read(j12d)["error"] == "the link cannot be reached", "a dead second link: failed, with its reason")
+    wait_for(lambda: jobs.current != j12d, 10)
+    jobs.resume(j12d)
+    check(until(j12d, ("done",)) and len(jobs.pages(j12d)) == 1, f"Continue after it: the pages that came are translated ({state(j12d)})")
+finally:
+    download.download = _real_dl
+
+# ---- links and ▶ Continue, further: nothing is written over, read twice or left out
+def _numbered(url, dest, tmp, n, *a, **kw):
+    """two pages a link; a link in _dead fails, the one in _hold breaks off after its first page"""
+    _asked.append(url[-1])
+    if url[-1] in _dead:
+        raise ValueError("the link cannot be reached")
+    for k in (1, 2):
+        with open(os.path.join(dest, f"{n + k:03d}.png"), "wb") as f:
+            f.write(page_png(label=f"{url[-1]}{k}"))
+        if url[-1] in _hold:
+            _hold.discard(url[-1])
+            raise _pi_stop.Stopped()
+    return n + 2
+
+
+def _is(j, *want):
+    """are the project's pages these pictures, in this order?"""
+    have = [open(jobs.path(j, "src", p + ".png"), "rb").read() for p in jobs.pages(j)]
+    return have == [page_png(label=w) for w in want]
+
+
+def _again(j, *states):
+    wait_for(lambda: jobs.current != j, 10)
+    jobs.resume(j)
+    return until(j, states or ("done",))
+
+
+def _url(k):
+    return f"https://example.com/{k}"
+
+
+_dead, _hold = set(), {"2"}
+download.download = _numbered
+try:
+    # ⏹ in the middle of the second link's pages, then a page of the first link deleted
+    _asked.clear()
+    j12g = jobs.create("a page less", [_url(1), _url(2)], [], {})
+    check(until(j12g, ("stopped",)) and _is(j12g, "11", "12"), f"Stop in the middle of a link's pages: none of them stays ({jobs.pages(j12g)})")
+    wait_for(lambda: jobs.current != j12g, 10)
+    if len(jobs.pages(j12g)) == 2:
+        jobs.delete_page(j12g, "001")
+    check(_again(j12g) and _is(j12g, "12", "21", "22"), f"a page deleted before Continue: no other page is written over ({jobs.pages(j12g)}, {_asked})")
+    # the app was killed (a power cut) while the second link's pages were written
+    _asked.clear()
+    j12k = jobs.create("a power cut", [_url(1), _url(2)], [], {}, queue=False)
+    for p in ("11", "12", "21"):
+        with open(jobs.path(j12k, "src", f"{len(jobs.pages(j12k)) + 1:03d}.png"), "wb") as f:
+            f.write(page_png(label=p))
+    jobs._set(j12k, state="downloading", links_read=[_url(1)], link_from=2)
+    check(_again(j12k) and _is(j12k, "11", "12", "21", "22") and _asked == ["2"], f"a link broken off by a power cut: read anew, no page twice ({jobs.pages(j12k)}, {_asked})")
+    check(jobs.read(j12k).get("links_read") is None and jobs.read(j12k).get("link_from") is None, "...and the project knows that its links are all read")
+    # a dead link between two good ones; a dead last one: the scroll strip is still looked for
+    _asked.clear()
+    _dead.add("2")
+    j12m = jobs.create("dead in the middle", [_url(1), _url(2), _url(3)], [], {})
+    check(until(j12m, ("failed",)) and _again(j12m) and _is(j12m, "11", "12", "31", "32") and _asked == ["1", "2", "3"],
+          f"a dead link between two good ones: Continue reads the one after it ({state(j12m)}, {_asked})")
+    j12e = jobs.create("dead at the end", [_url(1), _url(2)], [], {})
+    check(until(j12e, ("failed",)) and _again(j12e) and _is(j12e, "11", "12"), "a dead last link: the pages that came")
+    check(isinstance(jobs.read(j12e)["options"].get("strip"), bool), f"...and whether they are one strip is decided ({jobs.read(j12e)['options'].get('strip')})")
+    # the links changed between ⏹ and ▶: the new ones are read; changed on a finished project: nothing is fetched (as before)
+    _asked.clear()
+    _dead.clear()
+    _hold.add("2")
+    j12c = jobs.create("another link", [_url(1), _url(2)], [], {})
+    until(j12c, ("stopped",))
+    wait_for(lambda: jobs.current != j12c, 10)
+    jobs.set_links(j12c, [_url(1), _url(4)])
+    check(_again(j12c) and _is(j12c, "11", "12", "41", "42"), f"a link changed before Continue: the new one is read, the first not again ({_asked})")
+    _dead.add("2")
+    _asked.clear()
+    j12r = jobs.create("a mended link", [_url(1), _url(2)], [], {})   # (2 is dead)
+    until(j12r, ("failed",))
+    wait_for(lambda: jobs.current != j12r, 10)
+    jobs.set_links(j12r, [_url(3)])   # the dead one's right address; the first one, read already, taken off the list
+    check(_again(j12r) and _is(j12r, "11", "12", "31", "32") and _asked == ["1", "2", "3"], f"a dead link mended before Continue: read ({_asked})")
+    jobs.set_links(j12c, [_url(1), _url(4), _url(5)])
+    check(_again(j12c) and len(jobs.pages(j12c)) == 4 and "5" not in _asked, f"a link added to a finished project: a note, nothing is fetched ({_asked})")
+    # a cover picture and a link to a scroll strip: one strip or pages is decided when all of them are there
+    def _tall(url, dest, tmp, n, *a, **kw):
+        for k in range(1, 4):
+            Image.new("RGB", (400, 2400), (90 * k, 200, 90)).save(os.path.join(dest, f"{n + k:03d}.png"))
+        return n + 3
+    from PIL import Image
+    download.download = _tall
+    j12t = jobs.create("cover and strip", [_url(1)], [("cover.png", page_png(label="up"))], {"src": "ko", "dst": "en"}, queue=False)
+    before = jobs.read(j12t)["options"].get("strip")
+    jobs.resume(j12t)
+    until(j12t, ("done", "failed"))
+    check(before is None and jobs.read(j12t)["options"].get("strip") is True, f"a cover beside a linked scroll strip: a strip ({before}, {jobs.read(j12t)['options'].get('strip')})")
+finally:
+    download.download = _real_dl
+
 # ---- path safety
 for bad_id in ("..", ".", "../x", "a/b", "", "x y"):
     try:
@@ -641,8 +782,8 @@ def _redo_with(low, keep, line):
         json.dump({"w": 100, "h": 100, "units": [{"id": 1, "src": src, "low": low, "bbox": [10, 10, 50, 30]}]},
                   fh, ensure_ascii=False)
     fake.lines = {1: line}
-    fake.lines_after = {1: line}
-    fake.lines_third = {1: line}
+    fake.lines_after = {1: line, 2: ""}   # (the question by sentences: the second one gets no answer)
+    fake.lines_third = {1: line, 2: ""}
     fake.replies = 0
     jobs._translate_lines(mk, "001")
     with open(jobs.path(mk, "trans", "001.json"), encoding="utf-8") as fh:
@@ -668,7 +809,7 @@ os.makedirs(jobs.path(_mk4, "layout"), exist_ok=True)
 with open(jobs.path(_mk4, "layout", "001.json"), "w", encoding="utf-8") as fh:
     json.dump({"w": 100, "h": 100, "units": [{"id": 1, "src": "밤에 비가 왔다. 아침에는 길이 젖어 있었다.",
                                               "bbox": [10, 10, 50, 30]}]}, fh, ensure_ascii=False)
-fake.lines = {1: "It rained at night."}     # one sentence of two: the drop check says "dropped"
+fake.lines = {1: "It rained at night.", 2: ""}   # one sentence of two, also when it is asked sentence by sentence: "dropped"
 fake.lines_after = None
 fake.replies = 0
 # (a lettered line short of a sentence IS marked: that is the fault the mark exists for)

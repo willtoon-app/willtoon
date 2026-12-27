@@ -21,6 +21,7 @@ picture_faults: "blank", "below", "on_ink" outside balloons; there also for a li
 drawing, grown_on_art), plus "clipped" (letters cut at the page edge or at the SVG's
 own region) and "on_letters" (over letters of another own-lettered line drawn before it).
 """
+import re
 import types
 
 import numpy as np
@@ -28,6 +29,8 @@ import numpy as np
 from .. import line_looks
 from . import caption, fonts
 from .common import dilate, keep_of, trans_text
+
+PARTS = re.compile("[\u3040-\u30ff\u3400-\u9fff\uac00-\ud7a3]")   # kana, Han, Hangul: a letter is several strokes
 
 _SHIPPED = {}
 
@@ -116,7 +119,8 @@ def letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn, lettere
         spec = look.get("spec") if k == "spec" else None
         src_v = _src_vertical(u, bmap)
         vertical = (spec.get("writing") == "vertical") if spec else src_v
-        size = line_looks.layer_size(layer, vertical) or (spec or {}).get("letter_height_px") or max(8, (y1 - y0) // 4)
+        size = line_looks.drawn_size(layer, spec, log, vertical) or (spec or {}).get("letter_height_px") \
+            or max(8, (y1 - y0) // 4)
         size = max(1, int(round(float(size))))
         if ink.any():
             drawn[y0:y1, x0:x1] |= dilate(ink, max(2, size // 4))
@@ -147,7 +151,7 @@ def letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn, lettere
         tm = np.isin(tlab, u.get("blocks") or [])
         hollow = ts.outline_style(src_im, u["bbox"]) if u.get("bubble") is None else None
         facts = line_looks.original_facts(src_im, clean_np, u["bbox"], region=tm if tm.any() else None,
-                                          vertical=src_v, hollow=hollow)
+                                          vertical=src_v, hollow=hollow, rough_px=_rough_px(u, bmap))
         lettered.append((u, not vertical, False, ink, (x0, y0)))
         rep = {"size": size, "lines": len(spec["lines"]) if spec else _svg_lines(look["svg"]), "mode": "agent",
                "by": look.get("by"), "look": k, "dir": "v" if vertical else "h"}
@@ -193,13 +197,22 @@ def grown_on_art(look, t, u, seen, box, clean, dst):
     return bool((seen & art).sum() > ts.FAULT_SHARE * seen.sum())
 
 
+def _rough_px(u, bmap):
+    """One letter's rough size of a line written in letters made of separate strokes (Hangul, kana, Han), else None."""
+    from . import typeset as ts
+    src = u.get("src") or ""
+    if not PARTS.search(src):
+        return None
+    return ts.source_size([bmap[i] for i in u.get("blocks") or [] if i in bmap] or [u], src)
+
+
 def _facts_of(u, bmap, src_im, clean_np, tlab):
     """line_looks.original_facts of one line's source lettering (its text-mask pixels; the outline hint outside balloons)."""
     from . import typeset as ts
     tm = np.isin(tlab, u.get("blocks") or [])
     hollow = ts.outline_style(src_im, u["bbox"]) if u.get("bubble") is None else None
     return line_looks.original_facts(src_im, clean_np, u["bbox"], region=tm if tm.any() else None,
-                                     vertical=_src_vertical(u, bmap), hollow=hollow)
+                                     vertical=_src_vertical(u, bmap), hollow=hollow, rough_px=_rough_px(u, bmap))
 
 
 def finish_page(report, notes, lay, src_im, clean_np, tlab, done):

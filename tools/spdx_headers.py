@@ -36,7 +36,8 @@ SKIP = {
     "tests/vectors/*": "test vectors",
     "fonts/*": "fonts and their licence texts",
 }
-THIRD_PARTY_FILES = {}   # path -> "project, licence": whole files from other projects (none: THIRD_PARTY.md)
+THIRD_PARTY_FILES = {   # path -> "project, licence": whole files from other projects
+}
 HEAD = 12                # lines looked at for an existing SPDX line and for "do not edit"
 WALK_SKIP_DIRS = {".git", "node_modules", "__pycache__", "models", "data"}
 SPDX_LINE = re.compile(rb"^[ \t]*(?:#|//|/\*|<!--|--|@?rem)[ \t]*SPDX-License-Identifier:[ \t]*(\S+)", re.I | re.M)

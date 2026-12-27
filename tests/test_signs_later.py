@@ -446,6 +446,49 @@ check(wait_for(lambda: not jobs.read(m1)["redo"], 40) and over(m1) and new_lette
 check(lettered[n:] == [(m1, "001")], f"… only that page ({lettered[n:]})")
 
 fake.closed.set()
+q1 = new("Q", 3)
+state(q1, "done")
+wait_for(lambda: jobs.signs.asks, 20)
+real_drop, met = signs_later.SignsLater._drop_page, {}
+
+
+def drop(self, jid, page, done=None):   # an edit is being lettered when the round looks for its next page
+    real_drop(self, jid, page, done)
+    if jid == q1 and page == "001" and "th" not in met:
+        met["th"] = threading.Thread(target=lambda: met.update(s=edit(q1, "001", 1, tr="JUST NOW")))
+        met["th"].start()
+        met["seen"] = wait_for(lambda: jobs.read(q1)["state"] == "lettering", 10)
+
+
+signs_later.SignsLater._drop_page = drop
+os.environ["FAKE_WORKER_DELAY"] = "1"
+fake.closed.clear()
+wait_for(lambda: "s" in met, 40)
+os.environ.pop("FAKE_WORKER_DELAY")
+check(met.get("seen") and over(q1, 30) and all(new_letters(q1, p) for p in ("001", "002", "003")),
+      f"an edit lettered between two pages of the round: the round goes on after it (left: {jobs.signs.pages_left(jobs.read(q1))})")
+signs_later.SignsLater._drop_page = real_drop
+
+fake.closed.set()
+q2 = new("R", 2)
+state(q2, "done")
+wait_for(lambda: jobs.signs.asks, 20)
+os.environ["FAKE_WORKER_DELAY"] = "4"
+th = threading.Thread(target=lambda: edit(q2, "001", 1, tr="JUST NOW"))
+th.start()
+seen = wait_for(lambda: jobs.read(q2)["state"] == "lettering", 10)
+jobs.stop(q2)
+seen = seen and jobs.read(q2)["state"] == "lettering"
+fake.closed.clear()
+th.join(40)
+os.environ.pop("FAKE_WORKER_DELAY")
+time.sleep(1)
+check(seen and jobs.read(q2)["state"] == "stopped" and not jobs.signs.works_on(q2) and not new_letters(q2, "001") and units(q2, "001")["1"]["tr"] == "JUST NOW",
+      f"Stop while an edit is being lettered: the edit is there and the round rests ({jobs.read(q2)['state']})")
+jobs.resume(q2)
+check(over(q2, 40) and all(new_letters(q2, p) for p in ("001", "002")), "… Continue goes on with it")
+
+fake.closed.set()
 o1 = new("O", 2)
 state(o1, "done")
 wait_for(lambda: jobs.signs.asks, 20)

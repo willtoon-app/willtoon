@@ -173,7 +173,7 @@ const FIND_I18N = {
     "find.noneHint": "空白も区別します。「大文字と小文字を区別」や「単語単位」を外してみてください。",
     "find.badPattern": "このパターンは使えません：{msg}",
     "find.slowPattern": "このパターンは時間がかかりすぎます。もっと簡単にしてください。",
-    "find.noWorker": "いまこのブラウザーではパターンを使えません。パターンなしで検索してください。",
+    "find.noWorker": "いまこのブラウザではパターンを使えません。パターンなしで検索してください。",
     "find.page": "{n}ページ",
     "find.pageHits": "{n}件",
     "find.pageHits.one": "{n}件",

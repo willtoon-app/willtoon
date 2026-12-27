@@ -1,5 +1,5 @@
 // SPDX-License-Identifier: AGPL-3.0-only
-// The bottom bar (#legal-foot), its "Useful external tools" box and the way into the "Why Willtoon?" window. The tools
+// The bottom bar (#legal-foot), its "Useful tools" box (on willtoon.com our own free tools first, then the external ones) and the way into the "Why Willtoon?" window. The tools
 // box's conditions:
 // general-purpose open-source tools only, no comic-site names or addresses, no fetch-then-upload button,
 // "for files you have the right to use" with the notice, no money from any tool, no link to a site that hosts comics.
@@ -16,7 +16,7 @@
 // tool is started or linked from the import step itself.
 (function () {
   "use strict";
-  const CHECKED = "2026-12-12";   // the day the tools list was checked (checked again before each release)
+  const CHECKED = "2026-12-28";   // the day the tools list was checked (checked again before each release)
   // a plain address for a mailto: link (the letters only: it can hold no ?, & or #)
   const TO_RE = /^[A-Za-z0-9._+-]{1,64}@[A-Za-z0-9-]+(?:\.[A-Za-z0-9-]+)+$/;
   const $id = (id) => document.getElementById(id);
@@ -41,7 +41,7 @@
         links: [["httrack.com", "https://www.httrack.com/"]] } ] },
     { h: "g.cli", rows: [
       { lit: "gallery-dl", own: true, kind: "k.cli", line: "t.gallerydl.line", meta: ["m.os3", ["m.open", { lic: "GPL-2.0" }]],
-        links: [["github.com/mikf/gallery-dl", "https://github.com/mikf/gallery-dl"]] },
+        links: [["codeberg.org/mikf/gallery-dl", "https://codeberg.org/mikf/gallery-dl"]] },
       { lit: "GNU Wget", kind: "k.cli", line: "t.wget.line", meta: ["m.os3", ["m.open", { lic: "GPL-3.0-or-later" }]],
         links: [["gnu.org/software/wget", "https://www.gnu.org/software/wget/"]] } ] },
     { h: "g.phone", rows: [
@@ -109,7 +109,8 @@
       + t.links.map(([w, href]) => `<a href="${esc(href)}" target="_blank" rel="noopener noreferrer">${esc(linkWord(w))}</a>`).join("")
       + "</div></li>";
     let groups = TOOLS;
-    return `<div class="ab-doc"><p class="ab-lede">${esc(abT("tools.lede"))}</p>`
+    let own = "";
+    return `<div class="ab-doc">${own}<p class="ab-lede">${esc(abT("tools.lede"))}</p>`
       + `<p class="ab-rights">${esc(abT("tools.rights"))}</p>`
       + `<div class="ab-notice"><b>${esc(abT("tools.noticeH"))}</b> ${abT("tools.noticeOwn", { date: nowrap(CHECKED) })}</div>`
       + groups.map((g) => `<h3 class="ab-sec">${esc(abT(g.h))}</h3><ul class="ab-tools">${g.rows.map(row).join("")}</ul>`).join("")
@@ -117,7 +118,8 @@
   }
   /** The box's title and body in the page's language. */
   function fill() {
-    $id("ab-h2").textContent = abT("tools.h");
+    let title = "tools.h";
+    $id("ab-h2").textContent = abT(title);
     $id("ab-body").innerHTML = docTools();
   }
   // the "Why Willtoon?" window (web/why.js, why_i18n.js, why.css): its inert tags started once, when it first opens
@@ -136,12 +138,15 @@
   function openWhy() {
     whyLoad().then(() => window.whyOpen(), (e) => toast(() => t("view.noServer", { msg: e.message })));
   }
-  function open(which) {
+  function open(which, at) {
     if (which === "why") { openWhy(); return; }
     if (which !== "tools") return;
     fill();
     $id("ab-box").scrollTop = 0;   // (the overlay scrolls, not the box inside it)
     ovOpen("ab-box", !!OV.open && OV.open !== "ab-box");
+    // from the import box: straight to the programs that save pages. The heading takes the focus: Safari brings a newly
+    // focused button (here Close) into sight a moment later, and the box would jump back to its top
+    if (at) { $id(at)?.focus({ preventScroll: true }); $id(at)?.scrollIntoView({ block: "start" }); }
   }
 
   // ---------------------------------------------------------------- wiring
@@ -149,7 +154,7 @@
     const b = e.target && e.target.closest ? e.target.closest("[data-about]") : null;
     if (!b) return;
     e.preventDefault();
-    open(b.getAttribute("data-about"));
+    open(b.getAttribute("data-about"), b.getAttribute("data-about-at"));
   });
   $id("ab-close").onclick = () => ovClose("ab-box");
   $id("ab-box").onclick = (e) => { if (e.target.id === "ab-box") ovClose("ab-box"); };

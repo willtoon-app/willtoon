@@ -1495,26 +1495,26 @@
    }
   },
   "vi_comic": {
-   "label": "Dela Gothic One (round, every Vietnamese mark)",
+   "label": "Resource Han Rounded (round, every Vietnamese mark)",
    "langs": [
     "vi"
    ],
    "letter_per_size": {
-    "latin": 0.728,
-    "cyrillic": 0.728,
-    "cjk": 0.757
+    "latin": 0.743,
+    "cyrillic": 0.743,
+    "cjk": 0.895
    },
    "advance": {
     "kana": 1.0,
     "han": 1.0,
-    "latin_lower": 0.67,
-    "latin_upper": 0.911,
-    "cyrillic_lower": 0.737,
-    "cyrillic_upper": 0.933,
-    "digit": 0.839,
-    "space": 0.2,
-    "punct": 0.378,
-    "punct_wide": 0.712
+    "latin_lower": 0.566,
+    "latin_upper": 0.668,
+    "cyrillic_lower": 0.655,
+    "cyrillic_upper": 0.747,
+    "digit": 0.589,
+    "space": 0.227,
+    "punct": 0.383,
+    "punct_wide": 1.0
    }
   },
   "vi_comic_light": {

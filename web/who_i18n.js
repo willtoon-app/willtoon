@@ -207,7 +207,7 @@ const WHO_I18N = {
     "ac.deskH": "デスクトップアプリ",
     "ac.desk.claude": "Settings → Developer → Edit Config で設定ファイルを開き、下の JSON ブロックを追加してから Claude Desktop を終了し、再起動します。",
     "ac.desk.gpt": "Settings → MCP servers → Add server で STDIO を選び、コマンドに node と下の引数を入力して Save、次に Restart します。下の Codex の1行を実行しても同じ設定が使えます。",
-    "ac.desk.browser": "ブラウザー版の Claude や ChatGPT はこのパソコンのアプリに接続できません。その場合は willtoon.com を使ってください。",
+    "ac.desk.browser": "ブラウザ版の Claude や ChatGPT はこのパソコンのアプリに接続できません。その場合は willtoon.com を使ってください。",
     "ac.args": "コマンド node、引数：",
     "ac.json": "JSON ブロック（Claude Desktop、Cursor など対応アプリ用）：",
     "ac.keyL": "このアプリにアクセスキーがある場合は、Claude Code と Codex の行に --env WILLTOON_TOKEN=<あなたのキー> を、JSON ブロックには \"env\": {\"WILLTOON_TOKEN\": \"<あなたのキー>\"} を追加してください。",

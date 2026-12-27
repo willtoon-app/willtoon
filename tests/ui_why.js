@@ -204,6 +204,12 @@ async function pull(browser, base, name) {
     check(near(s, 30), `${who}: a ${touch ? "tap" : "click"} brings the line there ` + JSON.stringify(s));
     await sleep(5000); s = await at();
     check(near(s, 30), `${who}: once taken, it stays where it was left ` + JSON.stringify(s));
+    if (!touch) {   // the button's release went to a context menu (Mac: Ctrl + click): the line does not follow the mouse without a button
+      await page.evaluate(([x, y, x2]) => { const h = document.querySelector("#ww-hero"), fire = (type, cx, buttons) => h.dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true,
+        pointerId: 1, pointerType: "mouse", isPrimary: true, button: type === "pointermove" ? -1 : 0, buttons, clientX: cx, clientY: y }));
+        fire("pointerdown", x, 1); fire("pointermove", (x + x2) / 2, 0); fire("pointermove", x2, 0); }, [X(30), Y(20), X(70)]);
+      s = await at(); check(near(s, 30), `${who}: without a pressed button the line does not follow ` + JSON.stringify(s));
+    }
     if (!touch) { await page.keyboard.press("ArrowRight"); const k = await at(); check(s.focus === "ww-range" && k.v === s.v + 1 && k.cut === k.v, `${who}: after a click the arrow keys go on from there ` + JSON.stringify(k)); }
     await ctx.close();
   }

@@ -309,6 +309,27 @@ for caps in (False, True):
               f"caps off: the model's case is kept ({got})")
 check(W.Page.__init__.__code__.co_names.count("job_options") >= 1, "the worker's page reads the caps option from job.json")
 
+# a sound word on two lines with a thick edge: lines that touch in the picture are not taken for one tall letter
+pg_t = W.Page.__new__(W.Page)
+u_t = {"id": 1, "bubble": None, "bbox": [220, 130, 380, 270], "blocks": [], "src": "\ub0e0\ub0e0", "kind": "sfx"}
+pg_t.name, pg_t.W, pg_t.H, pg_t.lay = "001", 600, 400, {"w": 600, "h": 400, "blocks": [], "units": [u_t]}
+pg_t.clean = np.full((400, 600, 3), 150, np.uint8)
+pg_t.src, pg_t.tlab, pg_t.blab = pg_t.clean.copy(), np.zeros((400, 600), np.int32), np.zeros((400, 600), np.uint8)
+pg_t.bmap, pg_t.units, pg_t.shipped, pg_t.caps = {}, {1: u_t}, True, False
+told = {}
+for px in (44, 20):
+    pc = W.Piece(pg_t, u_t, "\u00d1am \u00f1am", "es")
+    pc.facts = dict(pc.facts or {}, src_px=52.0, src_fill="#ffffff", src_outline="#000000", src_angle=0.0)
+    ans = json.loads(scripted(pc.first_messages(), "good"))
+    ans.update(face="shout", weight=4, lines=["\u00d1AM", "\u00d1AM"], letter_height_px=round(px * pc.s, 1), fill="#ffffff",
+               outline={"color": "#000000", "width_px": round(4 * pc.s, 1)})
+    r = pc.check(json.dumps(ans))
+    told[px] = ((r.get("check") or {}).get("height_ratio"), r.get("accept"), any("clear difference" in f for f in r.get("findings") or []))
+check(told[44][0] and 0.85 <= told[44][0] <= 1.15 and told[44][1] and not told[44][2],
+      f"two lines that touch, set at the original's size: measured so, and used ({told[44]})")
+check(told[20][0] and told[20][0] < W.SIZE_CLEAR[0] and told[20][2],
+      f"two lines that touch, set at less than half of it: the planner hears that they are too small ({told[20]})")
+
 # the box floor (12-11, a deployed defect: a sign's letters measured at 3.4 px in a 96 x 55 box, planned at 5 px and kept)
 _ok = {"edge": [], "visible": True, "height_ratio": 1.47}
 check(not W.accept(dict(_ok, letter_height_px=20, box_floor_px=33)) and W.accept(dict(_ok, letter_height_px=40,

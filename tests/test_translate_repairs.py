@@ -118,6 +118,9 @@ check(T("Why didn't you", "Why didn't you call?", "ko", "en", "왜 전화 안 �
 check(T("OK", "Okay!", "ko", "en", "OK!") == "" and T("どうして", "来ないの？", "ja", "ja") == "", "a start that opens the piece; one script")
 check(T("なぜ", "来ないの？", "ko", "ja", "왜 안 와?") == "なぜ" and T("왜", "안 와?", "ja", "ko", "なぜ来ないの？") == "왜",
       "ko<->ja: a start in the target script is found")
+late = translate.collect({"lines": [{"id": 1, "text": "call me back?", "start": "Why didn't you"}], "names": []},
+                         [{"id": 1, "kind": "text", "bubble": 1, "src": "왜 전화 안 했어?"}], {"src": "ko", "dst": "en"})
+check(late["units"]["1"]["tr"] == "call me back?", f"words written after the translation are never its beginning ({late['units']['1']})")
 col = translate.collect({"lines": [{"id": 1, "start": "Why didn't you", "text": "call me back?"}], "names": []},
                         [{"id": 1, "kind": "text", "bubble": 0, "src": "왜 전화 안 했어?"}], {"src": "ko", "dst": "en"})
 check(col["units"]["1"]["tr"] == "Why didn't you call me back?", "collect joins a translated start to its text")

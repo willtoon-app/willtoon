@@ -213,10 +213,11 @@ def _open(req, timeout):
                                        _CheckedRedirects).open(req, timeout=timeout)
 
 
-def fetch(url, referer=None, timeout=120, limit=None):
+def fetch(url, referer=None, timeout=120, limit=None, stop=None):
     """The link's bytes and content type. limit = the most bytes the answer may have: a longer one is refused (_TooBig)
     as soon as its header says so or the limit is passed; it is never read whole into memory. The link and each redirect
-    target must be a public http / https address (check_link), else Refused."""
+    target must be a public http / https address (check_link), else Refused. stop() = the project's Stop, asked between
+    the parts of a file with a limit: pageimport.Stopped."""
     check_link(url)
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Referer": referer or url})
     with _open(req, timeout) as r:
@@ -231,7 +232,9 @@ def fetch(url, referer=None, timeout=120, limit=None):
             raise _TooBig()
         parts, got = [], 0
         while True:
-            b = r.read(min(MB, limit + 1 - got))
+            if stop and stop():
+                raise pageimport.Stopped()
+            b = r.read(min(64 * 1024, limit + 1 - got))
             if not b:
                 return b"".join(parts), ctype
             got += len(b)
@@ -240,11 +243,11 @@ def fetch(url, referer=None, timeout=120, limit=None):
             parts.append(b)
 
 
-def _fetch_link(url, limit=None, too_big="the link's file is too big"):
+def _fetch_link(url, limit=None, too_big="the link's file is too big", stop=None):
     """fetch() with the link's failure as a fixed sentence (no exception text, which can name this server's paths).
     limit = the most bytes the file may have; a longer one is refused with the sentence too_big."""
     try:
-        return fetch(url, limit=limit)
+        return fetch(url, limit=limit, stop=stop)
     except _TooBig:
         raise ValueError(too_big) from None
     except Refused:
@@ -1288,11 +1291,12 @@ def download(url, dest, tmp, n, max_pages=300, log=print, sizes=None, mp=None, d
     # a linked file is read only up to the size its kind may have: one page for a picture, all pages for an archive
     page_bytes, total_bytes = sizes or size_limits()
     mp = page_megapixels() if mp is None else mp
+    stop = (decode or {}).get("stop")
     if low.endswith(NOT_READ_EXT):
         raise not_a_picture(_link_name(url, "the picture"))
     if low.endswith(PAGE_EXT):
         name = _link_name(url, "the picture")
-        data, _ = _fetch_link(url, page_bytes, page_too_big(name, page_bytes))
+        data, _ = _fetch_link(url, page_bytes, page_too_big(name, page_bytes), stop)
         check_picture(io.BytesIO(data), name, mp)
         if n + 1 > max_pages:
             raise too_many(n + 1, max_pages)
@@ -1304,7 +1308,8 @@ def download(url, dest, tmp, n, max_pages=300, log=print, sizes=None, mp=None, d
         return n + 1
     if low.endswith(ZIP_EXT + RAR_EXT + SEVEN_EXT + EPUB_EXT):
         name = _link_name(url, "the archive")
-        data, _ = _fetch_link(url, total_bytes, f"{name} is too big: its pages unpack to more than {total_bytes / MB:g} MB")
+        data, _ = _fetch_link(url, total_bytes, f"{name} is too big: its pages unpack to more than {total_bytes / MB:g} MB",
+                              stop)
         before = set(os.listdir(dest))
         kind = archive_kind(name, data, decode)
         if kind == "zip":
@@ -1320,11 +1325,12 @@ def download(url, dest, tmp, n, max_pages=300, log=print, sizes=None, mp=None, d
         return n
     if low.endswith(".pdf"):
         name = _link_name(url, "the PDF")
-        data, _ = _fetch_link(url, total_bytes, f"{name} is too big: its pages unpack to more than {total_bytes / MB:g} MB")
+        data, _ = _fetch_link(url, total_bytes, f"{name} is too big: its pages unpack to more than {total_bytes / MB:g} MB",
+                              stop)
         return extract_pdf(data, dest, n, max_pages, name, log, sizes, mp, decode)
     if pageimport.kind_of(low):
         name = _link_name(url, "the file")
-        data, _ = _fetch_link(url, total_bytes, pageimport.too_big(name, total_bytes))
+        data, _ = _fetch_link(url, total_bytes, pageimport.too_big(name, total_bytes), stop)
         return extract_master(data, dest, n, max_pages, name, pageimport.kind_of(low), log, sizes, mp, decode)
     # nothing above took it: it is not a file, so it is a web page — and this app does not read a reader site's pages
     raise ValueError(NOT_A_FILE)

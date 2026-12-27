@@ -24,7 +24,7 @@ const HERE = path.dirname(fileURLToPath(import.meta.url));
 const MODERN = "2026-07-28";
 const LEGACY = ["2025-11-25", "2025-06-18", "2025-03-26", "2024-11-05"];
 // the version: here and nowhere else (tools/make_mcp_package.py reads it for the npm package and the registry entry)
-const SERVER_INFO = { name: "willtoon-mcp", title: "Willtoon (local bridge)", version: "1.0.0" };
+const SERVER_INFO = { name: "willtoon-mcp", title: "Willtoon (local bridge)", version: "1.0.1" };
 const MAX_LINE = 256 * 1024 * 1024;   // one message (a new project's pages inline can be big); more = refused
 const MAX_FILE = 1024 * 1024 * 1024;  // a page file read for new_project
 const META = { version: "io.modelcontextprotocol/protocolVersion", caps: "io.modelcontextprotocol/clientCapabilities",

@@ -45,6 +45,7 @@ PAGE_BYTES = 256 * 1024      # all looks of one page (each history snapshot hold
 CALL_BYTES = 200 * 1024      # one call's arguments (the relay's body limit is 256 KiB)
 HEIGHT = (6.0, 400.0)        # letter_height_px
 OUTLINE_MAX = 40.0           # outline.width_px
+WHOLE_MAX = 1.4              # original_facts: a letter is at most this x the line's rough letter size
 FILL_ON_RIM = 0.5            # original_facts: an outlined letter's fill lies inside its outline; a colour group with more
                              # than this share of its pixels on the ink's rim (next to the ground) is a soft edge, not a fill
 SHADOW_MAX = 40.0            # |shadow.dx|, |shadow.dy|
@@ -695,6 +696,19 @@ def layer_size(layer, vertical=False, stacked=False):
     return (d.get("stacked") or d.get("wide")) if stacked else d.get("wide")
 
 
+def drawn_size(layer, spec, log, vertical=False, stacked=False):
+    """layer_size of a lettering this app drew from a `spec`, never more than the renderer set: one full letter and its
+    edge, as the original's letters are measured. In the picture alone two lines whose edges touch are one tall letter,
+    and so is a capital with an accent: a plan was then told that its letters were far too large, and drew them tiny.
+    log: the renderer's. An SVG and vertical writing: as measured. -> px or None."""
+    got = layer_size(layer, vertical, stacked)
+    was = (log or {}).get("letter_height_drawn_px")
+    if not got or not was or not spec or vertical:
+        return got
+    edge = float((spec.get("outline") or {}).get("width_px") or 0.0)
+    return min(got, was + (2.0 * edge if len(spec.get("lines") or []) > 1 else 0.0))   # (of one line it holds the edge)
+
+
 def _hex(c):
     if c is None:
         return None
@@ -753,12 +767,38 @@ def _two_colours(a, c, mask, L, hollow=None):
     return fill, None, None
 
 
-def original_facts(src, clean, bbox, region=None, vertical=False, measured_px=None, hollow=None):
+def _turn_of(mask, L):
+    """The turn (degrees) that lays the slanted ink `mask` flat (letter_spec.level_angle)."""
+    import numpy as np
+    from PIL import Image
+    ys, xs = np.nonzero(mask)
+    al = Image.fromarray((mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1] * 255).astype(np.uint8), "L")
+    big = max(al.size)
+    if big > 320:          # the angle does not change with the scale, and the search turns the crop 40 times
+        al = al.resize((max(2, round(al.size[0] * 320 / big)), max(2, round(al.size[1] * 320 / big))), Image.BILINEAR)
+    return float(L.level_angle(al))
+
+
+def _level_tall(mask, tall, turn, L):
+    """The height of the pieces of `mask` with its line laid flat (by `turn` degrees): letters joined by their
+    outlines climb with a slanted line, and the piece they make is higher than any of them. Never more than `tall`, the
+    height as it stands."""
+    import numpy as np
+    from PIL import Image
+    if not turn or not tall:
+        return tall
+    flat = np.asarray(Image.fromarray((mask * 255).astype(np.uint8), "L").rotate(turn, resample=Image.BILINEAR, expand=True)) > 127
+    return min(tall, L.describe_mask(flat, np.zeros(flat.shape + (3,), np.uint8)).get("tall") or tall)
+
+
+def original_facts(src, clean, bbox, region=None, vertical=False, measured_px=None, hollow=None, rough_px=None):
     """What the ORIGINAL lettering of one line looks like, from the source page against the erased one (never from the
     new lettering, so the numbers do not move between letterings). `src` / `clean`: the page as H x W x 3 arrays;
     `bbox`: the line's box (page px); `region`: the erase's mask of the line (bool, page size) or None — it catches a
     spoiled erase (letter_spec.original); `measured_px`: the letterer's own letter size of the line when it has one;
-    `hollow`: the letterer's (fill, outline) of outlined lettering when it found it.
+    `hollow`: the letterer's (fill, outline) of outlined lettering when it found it; `rough_px`: for writing whose letters
+    are made of separate strokes (Hangul, kana, Han) one letter's rough size (typeset.source_size): the insides of such
+    outlined letters are pieces of a letter, so whole letters are measured, by the outline that joins them.
     -> {"src_px", "src_fill", "src_outline", "src_outline_px", "src_angle", "src_dir", "src_stacked"} (None where
     nothing could be read)."""
     import numpy as np
@@ -791,10 +831,17 @@ def original_facts(src, clean, bbox, region=None, vertical=False, measured_px=No
         per = inner & ~L._erode(inner)
         if ring.any() and per.any():
             out["src_outline_px"] = round(min(OUTLINE_MAX, float(ring.sum()) / float(per.sum())), 1)
+    turn = _turn_of(mask, L) if not vertical and mask is not None and mask.sum() >= 12 else 0.0
     px = measured_px
     if not px:
         if outline is not None and inner is not None and int(inner.sum()) >= 12:
+            whole = d.get("wide") if vertical else _level_tall(mask, d.get("tall"), turn, L) if rough_px else None
             d = dict(d, **{k: v for k, v in L.describe_mask(inner, a).items() if k in ("tall", "wide", "stacked")})
+            if rough_px and whole and out["src_outline_px"]:
+                whole = min(whole, bbox[2] - bbox[0] if vertical else bbox[3] - bbox[1]) - 2 * out["src_outline_px"]
+                was = (d.get("stacked") or d.get("wide")) if vertical else d.get("tall")
+                if (was or 0) < whole <= WHOLE_MAX * rough_px:   # (more: two lines joined by their outlines)
+                    d["stacked" if vertical and d.get("stacked") else "wide" if vertical else "tall"] = whole
         px = (d.get("stacked") or d.get("wide")) if vertical else d.get("tall")
     out["src_px"] = round(float(px), 1) if px else None
     out["src_stacked"] = bool(vertical and d.get("stacked"))
@@ -802,11 +849,5 @@ def original_facts(src, clean, bbox, region=None, vertical=False, measured_px=No
         if vertical:
             out["src_angle"] = 0.0
         else:
-            ys, xs = np.nonzero(mask)
-            al = Image.fromarray((mask[ys.min():ys.max() + 1, xs.min():xs.max() + 1] * 255).astype(np.uint8), "L")
-            big = max(al.size)
-            if big > 320:          # the angle does not change with the scale, and the search turns the crop 40 times
-                al = al.resize((max(2, round(al.size[0] * 320 / big)), max(2, round(al.size[1] * 320 / big))),
-                               Image.BILINEAR)
-            out["src_angle"] = float(L.level_angle(al))
+            out["src_angle"] = turn
     return out

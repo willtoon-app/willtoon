@@ -342,7 +342,7 @@ async function mgOpen(id, keepPage = false, around = null) {
   MG.job = fresh;
   if (inCloud()) mgRowSync();
   mgSentSync();
-  MG.knownState = MG.job.state; MG.knownLater = prLater(MG.job);
+  MG.knownState = MG.job.state; MG.knownLater = prLater(MG.job); MG.saidLater = false;
   // Only the PAGE the reader is on is kept, and only for the project already in force. The unsaved drafts are put back
   // as they always were.
   const sameProject = was === id;
@@ -414,7 +414,8 @@ async function mgRefresh(away = false) {
     const key = MG.job.id + "|" + MG.job.finished, name = mgName(MG.job), over = tLater(t, "toast.done", { title: name });
     if (mgActive(had) && MG.job.state === "done" && MG.job.finished && MG.job.finished !== hadFin && !hadRedo && MG.doneToast !== key) {
       MG.doneToast = key; toast(MG.knownLater ? () => `${name} · ${t("prog.read")}` : over);
-    } else if (hadLater === true && !MG.knownLater && MG.job.state === "done") toast(over);   // (the signs have their better letters now)
+    } else if (hadLater === true && !MG.knownLater && MG.job.state === "done" && !MG.saidLater) { MG.saidLater = true; toast(over); }   // (the signs have their better letters now; once, as above)
+    if (MG.knownLater) MG.saidLater = false;
     if (said && no === mgAsked) mgRefresh();   // (ended while the answer was on its way: its pages can be older than the end)
   }
 }

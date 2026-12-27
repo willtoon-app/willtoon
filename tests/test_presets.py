@@ -44,9 +44,9 @@ for (src, dst), p in presets.PAIRS.items():
     for ln in lines:
         a, b = ln.split(" -> ", 1)
         ja, jb = json.loads(a), json.loads(b)
-        ok = ok and set(ja) == {"id", "kind", "text"} and list(jb) == ["id", "start", "text"] and ja["id"] == jb["id"] \
+        ok = ok and set(ja) == {"id", "kind", "text"} and list(jb) == ["id", "text", "start"] and ja["id"] == jb["id"] \
             and jb["start"] and ja["text"].startswith(jb["start"])
-    check(ok and len(lines) == len(p.examples), f"{src}->{dst}: each example is a piece -> a reply line in JSON (id, start, text)")
+    check(ok and len(lines) == len(p.examples), f"{src}->{dst}: each example is a piece -> a reply line in JSON (id, text, start)")
     sp = translate.system_prompt(src, dst, {})
     check(part in sp and sp.rstrip().endswith("Reply with JSON only."), f"{src}->{dst}: the preset is part of the system prompt")
 check("Mr." not in presets.prompt_part("ko", "en", "keep").split("Examples")[1], "keep honorifics: no example contradicts it")

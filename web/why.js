@@ -94,6 +94,7 @@
     };
     h.onpointermove = (e) => {
       if (at?.id !== e.pointerId) return;
+      if (e.pointerType === "mouse" && !e.buttons) { at = null; return; }   // (its release went to a context menu)
       if (!at.on) {
         const dx = Math.abs(e.clientX - at.x), dy = Math.abs(e.clientY - at.y);
         if (dx < 4 || dx <= dy) return;

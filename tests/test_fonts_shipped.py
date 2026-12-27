@@ -9,6 +9,7 @@ import os
 import shutil
 import sys
 import tempfile
+import unicodedata
 
 import numpy as np
 from PIL import Image, ImageDraw
@@ -279,5 +280,22 @@ for code, sample in ZH_SAMPLE.items():
     for k in langs.offered_fonts(code):
         check(fonts.missing(sample, k, code) == "", f"{code}: {k} writes its sample itself ({fonts.missing(sample, k, code)!r})")
         check(fonts.covering(sample, k, code) == k, f"{code}: {k} does not fall through to another font")
+
+# ---- 9. Vietnamese: speech in the round comic face, not in a headline face; every letter with its marks in that one file, and
+#         the page is told the family and weight under which that very file is offered (else the browser shows another font)
+VI = "".join(unicodedata.normalize("NFC", v + t) for v in "aăâeêioôơuưy" for t in ("", "\u0300", "\u0301", "\u0309", "\u0303", "\u0323")) + "đ"
+for dirs, where in ((REAL_DIRS, "this machine"), ((), "no system fonts")):
+    use_dirs(dirs)
+    k = langs.default_font("vi")
+    check(k == "vi_comic" and os.path.basename(fonts.font_file(k, "vi")[0]) == "ResourceHanRoundedTW-Bold.ttf",
+          f"{where}: Vietnamese speech is lettered in {os.path.basename(fonts.font_file(k, 'vi')[0])}")
+    check(fonts.missing(VI + VI.upper() + "bcdghklmnpqrstvx0123456789.,!?…“”‘’—", k, "vi") == "", f"{where}: ... which holds every Vietnamese letter")
+use_dirs(())
+for code in langs.LANGS:
+    for k in langs.offered_fonts(code, True):
+        f = [e for e in fonts.faces() if e["file"] == os.path.basename(fonts.font_file(k, code)[0])]
+        check(len(f) == 1 and [f[0]["family"], f[0]["weight"], f[0]["style"]] == fonts.css(k),
+              f"{code}: the page shows {k} in the file it is lettered in ({fonts.css(k)})")
+use_dirs(REAL_DIRS)
 
 check.done()
