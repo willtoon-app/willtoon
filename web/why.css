@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* The "Why Willtoon?" window (web/why.js), loaded with it only. Every class of its own starts with ww-; no picture file is
-   named here (they are the window's <img>), and the changing numbers (--cut, a smaller text) are set through the CSSOM. */
+   named here (they are the window's <img>), and the changing numbers (the big picture's line, a smaller text) are set through the CSSOM. */
 #why-box.overlay { padding: 28px; align-items: center; justify-content: center; overflow: hidden; }
 .ww { --pi: #16161a; position: relative; display: flex; flex-direction: column; max-width: none; height: calc(100vh - 56px); height: calc(100dvh - 56px); max-height: none; padding: 0; gap: 0; overflow: hidden;
   border: 0; border-radius: 20px; background: var(--card); color: var(--ink); box-shadow: 0 2px 6px rgba(22,22,26,.14), 0 30px 80px rgba(22,22,26,.34); }
@@ -118,15 +118,16 @@
 .ww-brand .logo-l { display: var(--light-only); } .ww-brand .logo-d { display: var(--dark-only); }
 .ww h2 { margin: 16px 0 0; font-size: 49px; line-height: 1.05; letter-spacing: -.025em; text-wrap: balance; }
 .ww.ww-lg h2 { font-size: 39px; line-height: 1.12; }
-.ww-hero { --w: .82; --h: 1; --cx: .53; --cy: .5; flex: none; aspect-ratio: 1.555; }
-.ww-hero .ww-from { position: absolute; inset: 0; clip-path: inset(0 calc(100% - var(--cut, 50%)) 0 0); }
+/* (a finger that goes up or down scrolls the window, one that goes sideways moves the line: web/why.js hero) */
+.ww-hero { --w: .82; --h: 1; --cx: .53; --cy: .5; flex: none; aspect-ratio: 1.555; cursor: ew-resize; touch-action: pan-y; -webkit-user-select: none; user-select: none; -webkit-touch-callout: none; }
+.ww-hero .ww-from { position: absolute; inset: 0; clip-path: inset(0 50% 0 0); }
 .ww-hero .ww-lab { bottom: 14px; }
 .ww-hero .ww-lab.ww-l { left: 40px; }
 .ww-hero .ww-lab.ww-r { right: 18px; }
-.ww-hero .ww-cut { position: absolute; top: 0; bottom: 0; left: var(--cut, 50%); width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(22,22,26,.25); pointer-events: none; }
+.ww-hero .ww-cut { position: absolute; top: 0; bottom: 0; left: 50%; width: 3px; margin-left: -1.5px; background: #fff; box-shadow: 0 0 0 1px rgba(22,22,26,.25); pointer-events: none; }
 .ww-hero .ww-cut i { position: absolute; left: 50%; bottom: 8%; width: 44px; height: 44px; margin: 0 0 0 -22px; border-radius: 50%; background: var(--accent-fill); border: 3px solid #fff; box-sizing: border-box; display: grid; place-items: center; box-shadow: 0 2px 10px rgba(0,0,0,.35); }
 .ww-hero .ww-cut svg { width: 22px; height: 22px; fill: none; stroke: #fff; stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
-.ww-hero input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; cursor: ew-resize; touch-action: pan-y; }
+.ww-hero input { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; padding: 0; opacity: 0; pointer-events: none; }
 .ww-hero:has(input:focus-visible)::after { content: ""; position: absolute; inset: 0; border: 4px solid var(--accent-fill); box-shadow: inset 0 0 0 2px #fff; pointer-events: none; }
 .ww-one { padding: 17px 40px 22px; }
 .ww-one h3 { font-size: 22px; line-height: 1.2; letter-spacing: -.01em; }

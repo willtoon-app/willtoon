@@ -72,21 +72,59 @@
       + `<button type="button" class="ww-x" id="ww-x" aria-label="${close}" title="${close}"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 6l12 12M18 6 6 18"/></svg></button>${foot}`;
   }
 
-  // the line between the two languages: once over the picture at the opening, then where the visitor pulls it
+  // the line between the two languages: it wipes over the picture by itself, again and again, until the visitor takes it; then
+  // it stays where they leave it. The range input under it is for the keyboard and a screen reader; a mouse and a finger are
+  // read here from the whole picture (an iPhone moves a range only by its own knob, which nobody sees)
   function hero() {
     const h = $id("ww-hero"), r = $id("ww-range"), my = S.run, from = t("lang.ko");
-    let pulled = false;
-    const set = (v) => h.style.setProperty("--cut", v + "%");
+    let pulled = false, at = null;   // at: the press on the picture {id, x, y, on: it moves the line}
+    const orig = h.querySelector(".ww-from"), cut = h.querySelector(".ww-cut");
+    const set = (v) => { orig.style.clipPath = `inset(0 ${100 - v}% 0 0)`; cut.style.left = v + "%"; };   // (these two only: light on a phone)
     const say = () => r.setAttribute("aria-valuetext", `${from} ${r.value} %`);
     r.oninput = () => { pulled = true; set(r.value); say(); };
+    const to = (x) => { const b = h.getBoundingClientRect(), v = Math.min(100, Math.max(0, (x - b.left) / b.width * 100));
+      pulled = true; r.value = Math.round(v); set(v.toFixed(2)); say(); };
+    // a mouse takes the line at once; a finger when it goes sideways or taps: up and down it scrolls the window (touch-action)
+    h.onpointerdown = (e) => {
+      if (!e.isPrimary || e.button) return;
+      at = { id: e.pointerId, x: e.clientX, y: e.clientY, on: e.pointerType === "mouse" };
+      if (!at.on) return;
+      try { h.setPointerCapture(e.pointerId); } catch (err) { /* let go already */ }
+      to(e.clientX); r.focus({ preventScroll: true });
+    };
+    h.onpointermove = (e) => {
+      if (at?.id !== e.pointerId) return;
+      if (!at.on) {
+        const dx = Math.abs(e.clientX - at.x), dy = Math.abs(e.clientY - at.y);
+        if (dx < 4 || dx <= dy) return;
+        at.on = true;
+        try { h.setPointerCapture(e.pointerId); } catch (err) { /* let go already */ }
+      }
+      to(e.clientX);
+    };
+    h.onpointerup = (e) => {
+      if (at?.id !== e.pointerId) return;
+      if (!at.on && Math.hypot(e.clientX - at.x, e.clientY - at.y) < 10) to(e.clientX);
+      at = null;
+    };
+    h.onpointercancel = () => { at = null; };
+    h.onmousedown = (e) => e.preventDefault();   // (the focus stays on the range, no picture is dragged)
+    h.ontouchmove = (e) => { if (at?.on && e.cancelable) e.preventDefault(); };   // the line is held: the window does not scroll with it
     set(REST); say();
     if (calm()) return;
-    const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2), t0 = performance.now() + 500;
-    const step = (now) => {   // the original, then the line wipes to the translation, then back to the middle
+    const ease = (x) => (x < 0.5 ? 4 * x * x * x : 1 - (-2 * x + 2) ** 3 / 2);
+    let t0 = performance.now() + 500;
+    const step = (now) => {   // to the original, then the line wipes to the translation, then back to the middle
       if (my !== S.run || pulled) return;
-      const at = now - t0;
-      if (at >= 3500) { set(REST); return; }
-      set(at < 0 ? 100 : at < 1700 ? 100 - 100 * ease(at / 1700) : at < 2700 ? 0 : REST * ease((at - 2700) / 800));
+      const s = now - t0;
+      if (s >= 3500) { set(REST); setTimeout(round, 3000); return; }
+      set(s < -700 ? REST + (100 - REST) * ease((s + 1500) / 800) : s < 0 ? 100 : s < 1700 ? 100 - 100 * ease(s / 1700) : s < 2700 ? 0 : REST * ease((s - 2700) / 800));
+      requestAnimationFrame(step);
+    };
+    const round = () => {
+      if (my !== S.run || pulled || calm()) return;
+      if (document.hidden || h.getBoundingClientRect().bottom < 60) { setTimeout(round, 800); return; }   // not seen: it waits
+      t0 = performance.now() + 1500;
       requestAnimationFrame(step);
     };
     set(100);

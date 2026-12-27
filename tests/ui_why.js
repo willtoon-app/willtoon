@@ -3,7 +3,8 @@
 //   both versions: nothing of it is fetched before it opens; the bottom bar opens it (the focus on ✕, Tab stays inside, Esc
 //     and ✕ close it, the focus goes back to the bar); its six points in the page's language, all 15 languages, no text cut
 //     or leaving its picture at 1440, 1024, 390 and 360 px and on a phone held sideways; a new language while it is open;
-//     the line between the two languages follows the arrow keys; the small pictures move again and again while the window is
+//     the line between the two languages follows the arrow keys, the mouse and a finger (up and down the finger scrolls), and
+//     moves by itself until then; the small pictures move again and again while the window is
 //     open, only those in view, on a computer and on a phone; reduced motion: nothing moves; no comparison and no video
 //     until they are switched on (both then drawn);
 //   (2) the app on your own computer (tests/e2e/stand_in_server.py: the real server, no model): never by itself; its own
@@ -116,7 +117,7 @@ async function fromBar(page, name, pts, foot) {
   // the line between the languages, by the keyboard
   await page.focus("#ww-range");
   for (let i = 0; i < 3; i++) await page.keyboard.press("ArrowRight");
-  const cut = await page.evaluate(() => ({ v: document.querySelector("#ww-range").value, cut: document.querySelector("#ww-hero").style.getPropertyValue("--cut"),
+  const cut = await page.evaluate(() => ({ v: document.querySelector("#ww-range").value, cut: document.querySelector("#ww-hero .ww-cut").style.left,
     say: document.querySelector("#ww-range").getAttribute("aria-valuetext"), label: document.querySelector("#ww-range").getAttribute("aria-label") }));
   check(cut.v === "49" && cut.cut === "49%" && cut.say === "Korean 49 %" && cut.label === "Korean / English", `${name}: the arrow keys move the line between the languages ` + JSON.stringify(cut));
   await page.keyboard.press("Escape");
@@ -156,6 +157,56 @@ async function fromBar(page, name, pts, foot) {
   const more = await page.evaluate(() => ({ play: document.querySelector("#ww-play")?.textContent, opus: /opus/i.test(document.querySelector("#why-box").textContent) }));
   check(more.play === "Watch how it works" && !more.opus, `${name}: switched on, the video is drawn ` + JSON.stringify(more));
   await page.evaluate(() => ovClose("why-box"));
+}
+// the big picture's line: by itself again and again until somebody takes it; a mouse, a finger that goes sideways, a tap; a
+// finger that goes up scrolls the window. Chromium: real touch events; WebKit: real taps, a drag as events made in the page
+async function pull(browser, base, name) {
+  for (const touch of [false, true]) {
+    const ctx = await browser.newContext({ viewport: touch ? { width: 390, height: 700 } : { width: 1440, height: 900 }, locale: "en-US", hasTouch: touch, isMobile: touch });
+    await ctx.addInitScript(() => { try { localStorage.setItem("transapp_why_off", "1"); } catch (e) { /* ignore */ } });
+    const page = await ctx.newPage(), who = `${name}, ${touch ? "finger" : "mouse"}`;
+    await page.goto(base + "/?lang=en");
+    await page.waitForSelector("#ab-why", { state: "visible", timeout: 20000 });
+    await page.click("#ab-why"); await page.waitForSelector("#ww-h", { state: "visible" });
+    const at = () => page.evaluate(() => ({ cut: parseFloat(document.querySelector("#ww-hero .ww-cut").style.left), v: +document.querySelector("#ww-range").value,
+      say: document.querySelector("#ww-range").getAttribute("aria-valuetext"), top: Math.round(document.querySelector("#ww-body").scrollTop), focus: document.activeElement?.id || "" }));
+    const box = await page.locator("#ww-hero").boundingBox(), X = (p) => box.x + box.width * p / 100, Y = (p) => box.y + box.height * p / 100;
+    const near = (s, p) => Math.abs(s.cut - p) < 1.2 && Math.abs(s.v - p) < 1.7 && s.say === `Korean ${s.v} %`;
+    // by itself: two whole wipes, seen from the page (the second one long after the opening)
+    const wipes = await page.evaluate(() => new Promise((ok) => { const h = document.querySelector("#ww-hero"), t0 = performance.now(); let n = 0, high = false;
+      const look = () => { const c = parseFloat(h.querySelector(".ww-cut").style.left); if (c > 97) high = true; if (high && c < 3) { n++; high = false; }
+        if (performance.now() - t0 > 14500) ok(n); else setTimeout(look, 40); }; look(); }));
+    check(wipes >= 2, `${who}: untouched, the line wipes over the picture again and again (${wipes} in 14.5 s)`);
+    let drag;
+    if (!touch) drag = async (pts) => { await page.mouse.move(...pts[0]); await page.mouse.down(); for (const p of pts.slice(1)) await page.mouse.move(...p); await page.mouse.up(); };
+    else if (KIND === "chromium") {
+      const cdp = await ctx.newCDPSession(page), send = (type, p) => cdp.send("Input.dispatchTouchEvent", { type, touchPoints: p ? [{ x: p[0], y: p[1], id: 1 }] : [] });
+      drag = async (pts) => { await send("touchStart", pts[0]); for (const p of pts.slice(1)) { await send("touchMove", p); await sleep(16); } await send("touchEnd"); };
+    } else drag = (pts) => page.evaluate((ps) => { const h = document.querySelector("#ww-hero");
+      const fire = (type, [x, y]) => document.elementFromPoint(ps[0][0], ps[0][1]).dispatchEvent(new PointerEvent(type, { bubbles: true, cancelable: true, pointerId: 7, pointerType: "touch", isPrimary: true, button: type === "pointermove" ? -1 : 0, clientX: x, clientY: y }));
+      if (!h.contains(document.elementFromPoint(ps[0][0], ps[0][1]))) throw new Error("something lies over the picture");
+      fire("pointerdown", ps[0]); ps.slice(1).forEach((p) => fire("pointermove", p)); fire("pointerup", ps[ps.length - 1]); }, pts);
+    const path_ = (a, b, y0, y1, n = 14) => Array.from({ length: n + 1 }, (_, k) => [X(a + (b - a) * k / n), Y(y0 + (y1 - y0) * k / n)]);
+    if (touch && KIND === "chromium") {   // up and down first: the line stays with itself, the window scrolls
+      await drag(path_(50, 52, 85, 10)); await sleep(500);
+      const s = await at();
+      check(s.top > 40 && s.v === 46, `${who}: up over the picture scrolls the window, the line is not taken ` + JSON.stringify(s));
+      await page.evaluate(() => { document.querySelector("#ww-body").scrollTop = 0; }); await sleep(200);
+    }
+    await drag(path_(46, 80, 25, 30)); let s = await at();
+    check(near(s, 80) && s.top === 0, `${who}: pulled to the right from anywhere on the picture, the line follows ` + JSON.stringify(s));
+    await drag(path_(78, 12, 60, 75)); s = await at();
+    check(near(s, 12) && s.top === 0, `${who}: and back to the left ` + JSON.stringify(s));
+    await drag(path_(40, 130, 50, 50)); s = await at();
+    check(near(s, 100), `${who}: past the edge it stops at the edge ` + JSON.stringify(s));
+    if (touch) await page.touchscreen.tap(X(30), Y(20)); else await page.mouse.click(X(30), Y(20));
+    await sleep(150); s = await at();
+    check(near(s, 30), `${who}: a ${touch ? "tap" : "click"} brings the line there ` + JSON.stringify(s));
+    await sleep(5000); s = await at();
+    check(near(s, 30), `${who}: once taken, it stays where it was left ` + JSON.stringify(s));
+    if (!touch) { await page.keyboard.press("ArrowRight"); const k = await at(); check(s.focus === "ww-range" && k.v === s.v + 1 && k.cut === k.v, `${who}: after a click the arrow keys go on from there ` + JSON.stringify(k)); }
+    await ctx.close();
+  }
 }
 // the small pictures move again and again while the window is open; on a phone only those in view; closed, nothing starts any more
 async function loops(browser, base, name, moving) {
@@ -214,7 +265,7 @@ async function calm(browser, base, name) {
   await page.waitForSelector("#ab-why", { state: "visible", timeout: 20000 });
   await page.click("#ab-why"); await page.waitForSelector("#ww-h", { state: "visible" });
   const m = await page.evaluate(() => ({ running: document.getAnimations().filter((a) => document.querySelector("#why-box").contains(a.effect?.target)).length,
-    cut: document.querySelector("#ww-hero").style.getPropertyValue("--cut"), pre: document.querySelectorAll(".ww-pre, .ww-mv").length }));
+    cut: document.querySelector("#ww-hero .ww-cut").style.left, pre: document.querySelectorAll(".ww-pre, .ww-mv").length }));
   check(m.running === 0 && m.cut === "46%" && m.pre === 0, `${name}: reduced motion: nothing moves, the pictures stand finished ` + JSON.stringify(m));
   await ctx.close();
 }
@@ -264,6 +315,7 @@ async function calm(browser, base, name) {
         "own computer: this app's own address, no button, no quote, no deletion date " + JSON.stringify(own.url));
       await ctx.close();
       await calm(browser, BASE, "own computer");
+      await pull(browser, BASE, "own computer");
       await loops(browser, BASE, "own computer", ["ww-p-ed", "ww-p-ag"]);
     } finally { local.kill(); }
   }
