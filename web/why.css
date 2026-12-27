@@ -158,19 +158,19 @@
   :root:not([data-theme]) .ww-q { background: #2b2823; box-shadow: 0 0 0 1px #4a463e; }
   :root:not([data-theme]) .ww-rest .ww-pic::after { box-shadow: inset 0 0 0 1px rgba(255,255,255,.12); }
 }
-/* ---------------- movement: once, or when one points at it ---------------- */
+/* ---------------- movement: web/why.js motion() starts it again and again while the window is open ---------------- */
 @keyframes ww-grow { 0%, 18% { left: 14.0%; top: 9.2%; width: 59.6%; height: 19.3%; } 62%, 100% { left: 8.3%; top: 7.6%; width: 70.9%; height: 22.5%; } }
 @keyframes ww-old { 0%, 62% { opacity: 1; } 70%, 100% { opacity: 0; } }
 @keyframes ww-in-new { 0%, 62% { opacity: 0; } 70%, 100% { opacity: 1; } }
-@keyframes ww-ask { 0% { opacity: 0; transform: translateY(8px); } 100% { opacity: 1; transform: none; } }
+@keyframes ww-ask { 0% { opacity: 0; transform: translateY(5px); } 100% { opacity: 1; transform: none; } }
 @keyframes ww-louder { 0%, 55% { opacity: 0; } 62% { opacity: 1; transform: scale(1.05); } 72%, 100% { opacity: 1; transform: none; } }
 @keyframes ww-mosaic { from { opacity: 0; } to { opacity: 1; } }
-.ww-mv .ww-p-ed .ww-fr { animation: ww-grow 1.7s ease-in-out; }
-.ww-mv .ww-p-ed .ww-big { animation: ww-in-new 1.7s; }
-.ww-mv .ww-bb u:first-child { animation: ww-old 1.7s; }
-.ww-mv .ww-bb u:last-child { animation: ww-in-new 1.7s; }
+.ww-mv .ww-p-ed .ww-fr { animation: ww-grow 2.2s ease-in-out; }
+.ww-mv .ww-p-ed .ww-big { animation: ww-in-new 2.2s; }
+.ww-mv .ww-bb u:first-child { animation: ww-old 2.2s; }
+.ww-mv .ww-bb u:last-child { animation: ww-in-new 2.2s; }
 .ww-mv .ww-p-ag .ww-ask { animation: ww-ask .35s ease-out; }
-.ww-mv .ww-p-ag .ww-new { animation: ww-louder 1.5s ease-out; }
+.ww-mv .ww-p-ag .ww-new { animation: ww-louder 2.2s ease-out; }
 .ww-mv .ww-p-pv .ww-mo { animation: ww-mosaic .16s calc(.55s + var(--i) * .42s) linear backwards; }
 .ww-calm *, .ww-calm *::before { animation: none !important; transition: none !important; }
 /* ---------------- other rooms ---------------- */

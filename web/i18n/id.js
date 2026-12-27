@@ -4,7 +4,7 @@
 i18nPack("id", {
   I18N: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · penerjemah komik",
+    "doc.title": "Willtoon · Translate komik: terjemahan alami, privasi terjaga",
     "top.uiLang": "Bahasa halaman ini",
     "top.settings": "Pengaturan",
     "top.settingsTitle": "Bawaan per bahasa: font, ukuran huruf, arah, arah baca",

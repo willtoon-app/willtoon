@@ -3,7 +3,8 @@
 //   both versions: nothing of it is fetched before it opens; the bottom bar opens it (the focus on ✕, Tab stays inside, Esc
 //     and ✕ close it, the focus goes back to the bar); its six points in the page's language, all 15 languages, no text cut
 //     or leaving its picture at 1440, 1024, 390 and 360 px and on a phone held sideways; a new language while it is open;
-//     the line between the two languages follows the arrow keys; reduced motion: nothing moves; no comparison and no video
+//     the line between the two languages follows the arrow keys; the small pictures move again and again while the window is
+//     open, only those in view, on a computer and on a phone; reduced motion: nothing moves; no comparison and no video
 //     until they are switched on (both then drawn);
 //   (2) the app on your own computer (tests/e2e/stand_in_server.py: the real server, no model): never by itself; its own
 //     points 4 to 6, the app's address, no button under it.
@@ -156,6 +157,54 @@ async function fromBar(page, name, pts, foot) {
   check(more.play === "Watch how it works" && !more.opus, `${name}: switched on, the video is drawn ` + JSON.stringify(more));
   await page.evaluate(() => ovClose("why-box"));
 }
+// the small pictures move again and again while the window is open; on a phone only those in view; closed, nothing starts any more
+async function loops(browser, base, name, moving) {
+  for (const [w, h] of [[1440, 900], [390, 600]]) {
+    const ctx = await browser.newContext({ viewport: { width: w, height: h }, locale: "en-US", hasTouch: w < 500 });
+    await ctx.addInitScript(() => { try { localStorage.setItem("transapp_why_off", "1"); } catch (e) { /* ignore */ }
+      window.STARTS = []; addEventListener("animationstart", (e) => { const p = e.target.closest?.(".ww-pic");
+        if (p && /^ww-(grow|ask|mosaic)$/.test(e.animationName) && !e.target.matches(".ww-m2, .ww-m3, .ww-m4, .ww-m5")) STARTS.push(p.className.replace("ww-pic ", "")); }, true); });
+    const page = await ctx.newPage();
+    await page.goto(base + "/?lang=en");
+    await page.waitForSelector("#ab-why", { state: "visible", timeout: 20000 });
+    await page.click("#ab-why"); await page.waitForSelector("#ww-h", { state: "visible" });
+    const count = async (ms) => { await page.evaluate(() => { STARTS.length = 0; }); await sleep(ms);
+      return page.evaluate(() => { const n = {}; STARTS.forEach((x) => { n[x] = (n[x] || 0) + 1; }); return n; }); };
+    const all = (n) => moving.every((c) => n[c] >= 2) && Object.keys(n).length === moving.length;
+    if (w > 500) {
+      await sleep(8000);   // (long after the first turn)
+      const n = await count(9500);
+      check(all(n), `${name}, ${w} px: every moving picture still moves again and again after 8 s ` + JSON.stringify(n));
+    } else {
+      const got = {}, seen = [];
+      for (const c of moving) {
+        await page.evaluate((k) => document.querySelector("." + k).scrollIntoView({ block: "center" }), c); await sleep(400);
+        const n = await count(8200);
+        got[c] = n[c] || 0;
+        seen.push(await page.evaluate((ks) => { const b = document.querySelector("#ww-body").getBoundingClientRect();
+          return ks.every((k) => { const r = document.querySelector("." + k).getBoundingClientRect(); return r.bottom > b.top && r.top < b.bottom; }); }, Object.keys(n)));
+      }
+      check(moving.every((c) => got[c] >= 2) && seen.every(Boolean), `${name}, ${w} px: each moves again and again while it is in view, none out of view ` + JSON.stringify({ got, seen }));
+      await page.evaluate(() => { document.querySelector("#ww-body").scrollTop = 0; }); await sleep(600);
+      const hidden = await page.evaluate((ks) => { const b = document.querySelector("#ww-body").getBoundingClientRect();
+        return ks.filter((k) => document.querySelector("." + k).getBoundingClientRect().top >= b.bottom); }, moving);
+      const top = await count(4500);
+      check(hidden.length > 0 && hidden.every((k) => !top[k]), `${name}, ${w} px: at the top those further down rest ` + JSON.stringify({ hidden, top }));
+      const last = moving[moving.length - 1];
+      await page.evaluate((k) => document.querySelector("." + k).scrollIntoView({ block: "center" }), last); await sleep(400);
+      const back = await count(8200);
+      check(back[last] >= 2, `${name}, ${w} px: scrolled away and back: it moves again and again ` + JSON.stringify(back));
+    }
+    await page.emulateMedia({ reducedMotion: "reduce" }); await sleep(4000);
+    const less = await count(4500);
+    check(!Object.keys(less).length && !(await page.evaluate(() => document.getAnimations().filter((a) => a.playState === "running" && document.querySelector("#why-box").contains(a.effect?.target)).length)), `${name}, ${w} px: less motion asked for while it is open: they stop ` + JSON.stringify(less));
+    await page.emulateMedia({ reducedMotion: "no-preference" });
+    await page.click("#ww-x");
+    const after = await count(4500);
+    check(!Object.keys(after).length, `${name}, ${w} px: closed, nothing moves any more ` + JSON.stringify(after));
+    await ctx.close();
+  }
+}
 // reduced motion: the finished pictures, nothing running
 async function calm(browser, base, name) {
   const ctx = await browser.newContext({ viewport: { width: 1440, height: 900 }, locale: "en-US", reducedMotion: "reduce" });
@@ -215,6 +264,7 @@ async function calm(browser, base, name) {
         "own computer: this app's own address, no button, no quote, no deletion date " + JSON.stringify(own.url));
       await ctx.close();
       await calm(browser, BASE, "own computer");
+      await loops(browser, BASE, "own computer", ["ww-p-ed", "ww-p-ag"]);
     } finally { local.kill(); }
   }
   await browser.close();

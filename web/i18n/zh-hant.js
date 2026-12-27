@@ -4,7 +4,7 @@
 i18nPack("zh-hant", {
   I18N: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · 漫畫翻譯",
+    "doc.title": "Willtoon · 漫畫翻譯器：自然譯文，保護隱私",
     "top.uiLang": "此頁面語言",
     "top.settings": "設定",
     "top.settingsTitle": "依語言設定預設值：字型、字級、方向、閱讀方向",

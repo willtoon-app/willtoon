@@ -8,8 +8,7 @@
 <link rel="icon" href="/static/favicon-32.png" sizes="32x32" type="image/png">
 <link rel="icon" href="/static/favicon.svg" type="image/svg+xml">
 <link rel="apple-touch-icon" href="/static/apple-touch-icon.png">
-<title>Willtoon · comic translator</title>
-<meta name="description" content="Translate comic and webtoon pages between many languages, in any direction · マンガを多くの言語のあいだで翻訳 · 만화를 다양한 언어 사이에서 번역 · Traduce cómics entre muchos idiomas · Traduza quadrinhos entre muitos idiomas · Comics zwischen vielen Sprachen übersetzen · Перевод комиксов между многими языками · 把漫画翻译成多种语言 · 把漫畫翻譯成多種語言 · Traduisez des BD entre de nombreuses langues · Terjemahkan komik di antara banyak bahasa · Traduci fumetti tra molte lingue · Tłumacz komiksy między wieloma językami · Переклад коміксів між багатьма мовами · Dịch truyện tranh giữa nhiều ngôn ngữ">
+<title>Willtoon · Manga translator: quality translation, private pages</title>
 <!-- the API server when this page is served from another host (a static site): content="https://api.example.com"; empty = this host -->
 <meta name="transapp-api" content="">
 <link rel="stylesheet" href="/static/uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
@@ -30,18 +29,18 @@
 <!-- the language packs (de, es, fr, id, it, pl, pt, ru, uk, vi, zh-hans, zh-hant; web/i18n.js i18nLoadPack): type="text/plain" means a browser never
      fetches or runs them; tools/update_sri.py still writes each integrity below, and i18nLoadPack copies it onto the real
      <script> it adds when the visitor chooses that language, so a visitor never downloads a language they do not use. -->
-<script type="text/plain" data-lang-pack="de" src="/static/i18n/de.js" integrity="sha384-D/PK3WSrH9SBlR/mMIkV9r/vPB7HNSVYLZxVkDixUxcHv8lL+3M+eC0Sn5REDlev" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="es" src="/static/i18n/es.js" integrity="sha384-O7qfHyF0DqpL0bi3dSKLGHVxSHy16Jq4Vb+2hv+UKcXYFZpuW4q5Azvit4qEcnUl" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="fr" src="/static/i18n/fr.js" integrity="sha384-3pRQe1VNDg7Cw8CEjjDOnylztuHpN4Gc9cYIO5Pmgs+1z9MpszYwkQSroKMLSxaT" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="id" src="/static/i18n/id.js" integrity="sha384-sBKOD21BopUDCxTOHGXJyakJmhmaNMDccmj4YpvpJAPr9O4gyqJRchz5x++Ejz9s" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="it" src="/static/i18n/it.js" integrity="sha384-2Tlq8PXS2VKMqt3HR8E6AYixc5OMPS+2S/CmvQaBNhwlsdK86KulzGNOOwXblJSb" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="pl" src="/static/i18n/pl.js" integrity="sha384-/TNSN9ZWAuM1Nm/J0EkX1IhwIWDz47ALIUxFHm3ko4xON/5e5Aozakq/oZwuF+T3" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="pt" src="/static/i18n/pt.js" integrity="sha384-9KM3sFGGWIGTEI1wlf1jBvR83V1KDRcAaSsO55JucG0u0rtMomQL0RFVPet09hPC" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="ru" src="/static/i18n/ru.js" integrity="sha384-B1utCbL6kN+QeKPVZO+jXHpB7qtM6zZCPeD6OenmdlBgnwXp05xtoWudmRkv5na7" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="uk" src="/static/i18n/uk.js" integrity="sha384-S5Tt0s+tkfiKZp31pGXw2DJp6ECJ2OfikusUV9LBEKBGG26+yWUkCzSspiUz87vK" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="vi" src="/static/i18n/vi.js" integrity="sha384-18kRpalHde6+Ds8KyXSOI3YJtucDQ7ZfwwEUdreJ/BB3PRmnaDoFSCjlz0qI/xSH" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="zh-hans" src="/static/i18n/zh-hans.js" integrity="sha384-IKhv7JY0nUCEbq1ZhHOgivvG3nWj5bcJVH2de94Xpc/tEOQj7BmEo1OytQQZrUo/" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="zh-hant" src="/static/i18n/zh-hant.js" integrity="sha384-L1yvSI7EDuJ1fbU9RWPfc8oHXljQC1o2cGliZDua+r5w2T3XI/qe66SYm4J+w7D8" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="de" src="/static/i18n/de.js" integrity="sha384-4Hj1nMOT5713EQI9OdDFp8N25hHHSkI32pKgfKx7ATVX3OVwR77TT89InrZz/kRC" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="es" src="/static/i18n/es.js" integrity="sha384-kROWef2YE596BAmRI+27A3OkZosSumPbLsFdmzxpfrh8tIzMXCWRyX0Pj6aVm09n" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="fr" src="/static/i18n/fr.js" integrity="sha384-eHdtHVfWnD0xRYvth6bWq9KFz+5JvLTeR+ddY/IHosaBr4TGQvy6T1mkhg5vM0Im" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="id" src="/static/i18n/id.js" integrity="sha384-fSq5SsRPxm8Qqvn9qT/O7lKTGuOlfdaRsoyrhPYwOMBMO0M6e1BDpqms78SRqqHD" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="it" src="/static/i18n/it.js" integrity="sha384-cmIhutdtthqDDIcB7jil0ss78ElxwTUdcRR6uCBzAjVsqMdTubF76rMG6DinwWZq" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pl" src="/static/i18n/pl.js" integrity="sha384-5hHq9JoIurNUpzB4AvZDDM9LbOKDYenUpUanDrOX08PEqdt1ge6A1slHPW4ulHwX" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pt" src="/static/i18n/pt.js" integrity="sha384-tiB90AqpSFxNHENwioxiR36Sv8jMV3dUlE7RB0dDFyzuPnJqU+9dbIQlOdkNodqX" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="ru" src="/static/i18n/ru.js" integrity="sha384-cqSvi/UOgNtyuLyDtY5RMdCziYQaDbMEijFLDUn3faolQrPGKfJCBaVl48Vc2p+n" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="uk" src="/static/i18n/uk.js" integrity="sha384-ezdTZh3TaFk7eDsS+Jcvpdq/u7VblkEdZdFiAoNF9yox1dDlIcMMmprY0jGqBag1" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="vi" src="/static/i18n/vi.js" integrity="sha384-SL7Or99f0QlNVKpt5FWPqbL2EVUfzYVpDRSt01QT/qjnTP1PH16jWaHO0ddRnjLW" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hans" src="/static/i18n/zh-hans.js" integrity="sha384-Yv+0C8dnKN3OGwlB/gRX0NBkaxRRQvguR7pBLke05Y/29NCeU+Vf8Q9MwXHlFhgk" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hant" src="/static/i18n/zh-hant.js" integrity="sha384-iFmubXYNE0Kg3MeFurPh02rqwbJ3FuFrAiSOhawK7fg6mePq/L3BQPflye1qRD8Q" crossorigin="anonymous"></script>
 <!-- /language packs -->
 <!-- page language before the first paint (web/lang_boot.js) -->
 <script src="/static/lang_boot.js" integrity="sha384-Nk/S74fku+TZIH6+OS2gHZgQTLbd3dU3Pi2RLUnJ+NV8b9++Lv8O66JmpoUjtAbp" crossorigin="anonymous"></script>
@@ -598,7 +597,7 @@
 </footer>
 <!-- the page's short messages: news in a polite live region, failures in an alert region (web/app.js toast) -->
 <div id="toast"><section id="toast-say" role="status" aria-live="polite"></section><section id="toast-alert" role="alert"></section></div>
-<script src="/static/i18n.js" integrity="sha384-xx195XFFhxl9G7EUz4YhUAKKwSDrFKZMVMFJChZulRMoWUCqdy4iOgXLpwxsmP32" crossorigin="anonymous"></script>
+<script src="/static/i18n.js" integrity="sha384-hcj0RNUm/w4iPYf1tPrQR3bIPG6L6MO10V2V6Z6mKueP4UDrDJAD7nRgsRlEVZYB" crossorigin="anonymous"></script>
 <!-- a project name's cap (the same rule as the server's transapp/namecap.py) -->
 <script src="/static/namecap.js" integrity="sha384-SpykAVYhEpGI/bma4NpMJ3ct9qeLjpO8llEs/KNKzsTjvjx0HEBGyTY4BxC88BB9" crossorigin="anonymous"></script>
 <script src="/static/app.js" integrity="sha384-wZyW36wPg3vJHEuKELCVboeaf8DgdArIPEF0E+hVh06gGNGflfI253Ee7OOSf18c" crossorigin="anonymous"></script>
@@ -670,8 +669,8 @@
 <script src="/static/about.js" integrity="sha384-JGmqP5aNtVh/+rUU2nCXR/qx9baRtApmL5x2xPnSL6Y35fb04+X3Mcnz4jm10W+d" crossorigin="anonymous"></script>
 <!-- the "Why Willtoon?" window: inert tags (type="text/plain", as the language packs'); web/about.js whyLoad starts them when
      the window first opens, so the page's start does not wait for them -->
-<script type="text/plain" data-why src="/static/why.css" integrity="sha384-Gio0evYvKzo/+14KaITeX0NeLhAHLeZ5yxaZEHwkpkdWRNiaSC7gNB2LWpqK2t6s" crossorigin="anonymous"></script>
+<script type="text/plain" data-why src="/static/why.css" integrity="sha384-5yZkfLkBcz1559yTFjth2x5fO12MlrQx4vrgMnVRaLYqL1w0ZIyHoqVjIFXlzMTr" crossorigin="anonymous"></script>
 <script type="text/plain" data-why src="/static/why_i18n.js" integrity="sha384-ks7He0pjKh/D4w74VL136MorFCy0B8xfF/ECpvuc7e/WW2/FbouZ3nvGVDIW2lzu" crossorigin="anonymous"></script>
-<script type="text/plain" data-why src="/static/why.js" integrity="sha384-spj94wrV4zmRjqbIFDIVMQz80sEKd0qmleBRqwzahADCIrpmmEtu4Ad/YEhiHTms" crossorigin="anonymous"></script>
+<script type="text/plain" data-why src="/static/why.js" integrity="sha384-PRmvpkOpMJmCP1Ky7RMfyFtX3J2Rz60vQwNotFyjVh/qH0PVyaVGC0O1xKvKnZQU" crossorigin="anonymous"></script>
 </body>
 </html>

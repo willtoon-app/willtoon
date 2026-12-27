@@ -4,7 +4,7 @@
 i18nPack("vi", {
   I18N: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · trình dịch truyện tranh",
+    "doc.title": "Willtoon · Dịch truyện tranh: bản dịch tự nhiên, giữ riêng tư",
     "top.uiLang": "Ngôn ngữ của trang này",
     "top.settings": "Cài đặt",
     "top.settingsTitle": "Mặc định theo ngôn ngữ: phông chữ, cỡ chữ, hướng, chiều đọc",

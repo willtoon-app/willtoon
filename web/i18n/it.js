@@ -4,7 +4,7 @@
 i18nPack("it", {
   I18N: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · traduttore di fumetti",
+    "doc.title": "Willtoon · Traduttore manga e fumetti: testi naturali, privacy",
     "top.uiLang": "Lingua di questa pagina",
     "top.settings": "Impostazioni",
     "top.settingsTitle": "Valori predefiniti per lingua: carattere, corpo del testo, direzione, senso di lettura",

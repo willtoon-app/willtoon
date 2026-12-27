@@ -13,6 +13,7 @@
   // The video at the end of the window: nothing shows until it is filled in here.
   //   video: { src: "/static/why/….mp4", still: "/static/why/….webp" }   (and the policy's media-src: web/_headers)
   const SHOW = { video: null };
+  const ROUND = 3600;   // a small picture's movement starts again after this many ms (the longest one, the mosaic, takes 2400)
   const REST = 46;   // where the line between the two languages rests, in % of the picture
   const S = { first: false, show: SHOW, drawn: false, run: 0, wired: false, watch: null };
   const $id = (id) => document.getElementById(id);
@@ -91,23 +92,24 @@
     set(100);
     requestAnimationFrame(step);
   }
-  // a small picture moves once when it comes into view on a phone, and when one points at its row
+  // the small pictures that move (the editor, the agent, the privacy mosaic) do it again and again while the window is open:
+  // each only while it is in view, none in a hidden tab, none any more once the device asks for less motion
   function motion() {
-    const body = $id("ww-body"), rows = [...body.querySelectorAll(".ww-rest > li")], my = S.run, narrow = innerWidth < 760;
-    const play = (e) => { e.classList.remove("ww-mv", "ww-pre"); void e.offsetWidth; e.classList.add("ww-mv"); };
-    rows.forEach((e) => {
-      e.addEventListener("pointerenter", (ev) => { if (ev.pointerType === "mouse") play(e); });
-      e.addEventListener("click", (ev) => { if (ev.pointerType !== "mouse") play(e); });
-    });
-    // the privacy picture waits clear and turns into its mosaic once: on a phone when it comes into view, else after the
-    // big picture's own movement
-    const mo = rows.find((e) => e.querySelector(".ww-mo"));
-    if (mo) mo.classList.add("ww-pre");
-    if (narrow && typeof IntersectionObserver === "function") {
-      const io = new IntersectionObserver((es) => es.forEach((x) => { if (x.isIntersecting) { io.unobserve(x.target); play(x.target); } }), { root: body, threshold: 0.7 });
-      rows.forEach((e) => io.observe(e));
-      S.watch = io;
-    } else if (mo) setTimeout(() => { if (my === S.run && mo.classList.contains("ww-pre")) play(mo); }, 3600);
+    const my = S.run, timers = new Map();
+    const rows = [...$id("ww-body").querySelectorAll(".ww-rest > li")].filter((e) => e.querySelector(".ww-p-ed, .ww-p-ag, .ww-mo"));
+    const turn = (e) => {
+      if (my !== S.run) return;
+      if (calm()) { e.classList.remove("ww-mv", "ww-pre"); return; }
+      if (!document.hidden) { e.classList.remove("ww-mv", "ww-pre"); void e.offsetWidth; e.classList.add("ww-mv"); }
+      timers.set(e, setTimeout(turn, ROUND, e));
+    };
+    rows.find((e) => e.querySelector(".ww-mo"))?.classList.add("ww-pre");   // the privacy picture waits clear for its first turn
+    S.watch = new IntersectionObserver((es) => {
+      es.forEach((x) => clearTimeout(timers.get(x.target.closest("li"))));
+      // those that come into view together start one after the other
+      es.filter((x) => x.isIntersecting).forEach((x, n) => { const e = x.target.closest("li"); timers.set(e, setTimeout(turn, 300 + n * 900, e)); });
+    }, { root: $id("ww-body"), threshold: 0.6 });
+    rows.forEach((e) => S.watch.observe(e.querySelector(".ww-pic")));
   }
   // the words over a picture never leave it: a language with longer ones gets them smaller, never cut
   function fit() {

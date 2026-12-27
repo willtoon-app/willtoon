@@ -12,7 +12,7 @@ const I18N_KEY = "transapp_ui_lang";
 const I18N = {
   en: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · comic translator",
+    "doc.title": "Willtoon · Manga translator: quality translation, private pages",
     "top.uiLang": "Language of this page",
     "top.settings": "Settings",
     "top.settingsTitle": "Defaults per language: font, letter size, direction, reading direction",
@@ -781,7 +781,7 @@ const I18N = {
 
   ja: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · マンガ翻訳",
+    "doc.title": "Willtoon · 漫画翻訳：自然な翻訳、プライバシー保護",
     "top.uiLang": "この画面の言語",
     "top.settings": "設定",
     "top.settingsTitle": "言語ごとの標準：フォント、文字サイズ、向き、読む方向",
@@ -1543,7 +1543,7 @@ const I18N = {
 
   ko: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · 만화 번역기",
+    "doc.title": "Willtoon · 만화 번역기: 자연스러운 번역, 지켜지는 프라이버시",
     "top.uiLang": "이 화면의 언어",
     "top.settings": "설정",
     "top.settingsTitle": "언어별 기본값: 글꼴, 글자 크기, 방향, 읽는 방향",

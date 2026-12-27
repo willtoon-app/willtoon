@@ -4,7 +4,7 @@
 i18nPack("zh-hans", {
   I18N: {
     "brand": "Willtoon",
-    "doc.title": "Willtoon · 漫画翻译",
+    "doc.title": "Willtoon · 漫画翻译器：自然译文，保护隐私",
     "top.uiLang": "此页面语言",
     "top.settings": "设置",
     "top.settingsTitle": "按语言设置默认值：字体、字号、方向、阅读方向",
