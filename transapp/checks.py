@@ -1668,6 +1668,82 @@ def _read_letters(t):
     return "".join(out).translate(_ONE_FORM)
 
 
+SEEN_RUN, SEEN_BLOCK = 4, 2   # nothing_lost: so many letters left out in one go count (of a block of its own: so many) …
+SEEN_SAME = 0.85              # … in a copy that has this share of its letters from the finder's text
+_RUBY = re.compile("[\u3040-\u309f\u30fc]+")
+_KANJI = re.compile("[\u3005\u3400-\u9fff]*")
+_OPENS = "\"'([{\u300c\u300e\uff08\u3010\u201c\u2018\u00bf\u00a1"
+_SPELT = re.compile("[^\\W\\d_\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af]")   # a letter of a script whose words stand apart
+
+
+def nothing_lost(copy, finder, parts=(), sep=" "):
+    """The translator model's copy of a piece with the words the finder saw there and the copy leaves out put back in their place. (Two
+    texts in one balloon: the copy sometimes holds only the first; the words of the second were erased and stood in no line.) Only words
+    left out whole: SEEN_RUN letters in a row, or a block of the piece (`parts`: the blocks' texts) of SEEN_BLOCK letters, with nothing in
+    their place in the copy (other words there: read otherwise, the copy is right) and not elsewhere in it (the finder sometimes finds a
+    text twice, or says one sound over and over); of a script with spaces whole words, between words of the copy. Not the small kana beside kanji that say how they are
+    read (three a kanji at most). A copy that reads much of the piece otherwise gets only whole blocks back: a mix of two readings is
+    neither."""
+    a, b = ([(x, i) for i, c in enumerate(t or "") for x in _read_letters(c)] for t in (copy, finder))
+    if not a or len(b) < SEEN_BLOCK or max(len(a), len(b)) > READ_MOST:
+        return copy
+    has, blocks, at = "".join(x for x, _i in a), set(), 0
+    whole = "".join(x for x, _i in b)
+    for p in parts if len(parts) > 1 else ():
+        t = _read_letters(p)
+        k = whole.find(t, at) if t else -1
+        if k >= 0:
+            blocks.add((k, k + len(t)))
+            at = k + len(t)
+
+    def place(ka, k0, k1):   # (where in the copy, from where to where in the finder's text)
+        return a[ka][1] if ka < len(a) else len(copy), b[k0 - 1][1] + 1 if k0 else 0, b[k1][1] if k1 < len(b) else len(finder)
+
+    def apart(t, i):
+        return not (0 < i < len(t) and _SPELT.match(t[i]) and (_SPELT.match(t[i - 1]) or i > 1 and t[i - 1] in "-'\u2019" and _SPELT.match(t[i - 2])))
+
+    def ends(t, i):   # (no letter on one of its sides: a word or a sentence ends there)
+        return not (0 < i < len(t) and t[i - 1].isalnum() and t[i].isalnum())
+    put, ia, ib, was = [], 0, 0, 0
+    same = difflib.SequenceMatcher(None, has, whole, autojunk=False).get_matching_blocks()
+    agree = sum(m.size for m in same) >= SEEN_SAME * len(has)
+    for m in same:
+        run = whole[ib:m.b]
+        own = any(ib <= s and e <= m.b and e - s >= SEEN_BLOCK for s, e in blocks)
+        if (own or agree and len(run) >= SEEN_RUN and 3 * len({run[k:k + 2] for k in range(len(run) - 1)}) > len(run)) and (m.a - ia) * 4 <= len(run) \
+                and 2 * sum(x.size for x in difflib.SequenceMatcher(None, run, has, autojunk=False).get_matching_blocks() if x.size > 1) < len(run):
+            tries, d = [place(m.a, ib, m.b)], m.a - ia
+            if d:   # (the copy's letters beside the gap, read otherwise, stand for as many of the finder's, behind the missing words or before)
+                tries += [place(ia + k, ib + k, m.b - d + k) for k in range(d, -1, -1)]
+            elif sep:   # (the same letters before and behind: "han|d and do not …|d and": the words begin where a word does)
+                back = next((k for k in range(was) if whole[ib - 1 - k] != whole[m.b - 1 - k]), was)
+                on = next((k for k in range(m.size) if whole[ib + k] != whole[m.b + k]), m.size)
+                tries = [place(m.a + k, ib + k, m.b + k) for k in sorted(range(-back, on + 1), key=abs)]
+            whole_words = [p for p in tries if not sep or apart(copy, p[0]) and apart(finder, p[1]) and apart(finder, p[2])]
+            to, i0, i1 = max(whole_words or tries[:1], key=lambda p: ends(copy, p[0]) + ends(finder, p[1]) + ends(finder, p[2]))   # (the first of the best)
+            if sep:   # (half a word: the copy has the other half, read otherwise)
+                while i0 < i1 and not apart(finder, i0):
+                    i0 += 1
+                while i0 < i1 and not apart(finder, i1):
+                    i1 -= 1
+            words = finder[i0:i1]
+            if sep or not (to and copy[to - 1].isalnum()):   # (the marks that end what stands before: the copy has its own)
+                while ib and words and not words[0].isalnum() and words[0] not in _OPENS:
+                    words = words[1:]
+            words = words.rstrip(_OPENS + " ") if i1 < len(finder) else words   # (… and that begin what comes after)
+            kanji = max(len(_KANJI.match(finder[:i0][::-1]).group()), len(_KANJI.match(finder[i1:]).group()))
+            if (not sep or apart(copy, to)) and len(_read_letters(words)) >= (SEEN_BLOCK if own else SEEN_RUN) \
+                    and not (not own and _RUBY.fullmatch(words) and len(words) <= 3 * kanji):
+                while to and copy[to - 1] in _OPENS[2:]:
+                    to -= 1
+                put.append((to, words.strip()))
+        ia, ib, was = m.a + m.size, m.b + m.size, m.size
+    for i, words in reversed(put):
+        head, tail = copy[:i].rstrip() if sep else copy[:i], copy[i:].lstrip() if sep else copy[i:]
+        copy = sep.join(x for x in (head, words, tail) if x)
+    return copy
+
+
 def doubtful_reading(src, finder):
     """Was a piece's text perhaps read wrong? Every piece the text finder found is read twice: by the finder (`finder`, the
     unit's "src_finder") and by the translator model, whose text is taken (`src`). True when the taken text holds less than

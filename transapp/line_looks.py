@@ -608,6 +608,9 @@ def _spec_region(spec, W, H, dst, shipped_only):
         th += 2.0 * (abs(float(spec.get("bend") or 0.0)) * th * L.BEND_SHARE + 2.0)
         r = math.hypot(tw, th) / 2.0 + 4.0
         cx, cy = float(spec["center"][0]), float(spec["center"][1])
+        over = max(log.get("over_px") or [0.0])
+        if over and min(cx, cy, W - cx, H - cy) < r:   # at the page's edge the renderer may move it in, for its accents
+            r += over + 0.25 * float(spec["letter_height_px"])
         x0, y0, x1, y1 = cx - r, cy - r, cx + r, cy + r
     x0, y0 = max(0, int(math.floor(x0))), max(0, int(math.floor(y0)))
     x1, y1 = min(int(W), int(math.ceil(x1))), min(int(H), int(math.ceil(y1)))

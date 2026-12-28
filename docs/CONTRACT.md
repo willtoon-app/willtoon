@@ -27,7 +27,7 @@ Every module is built against this file. Change it first, then the code.
                          recorded in job.json `strip_cut`; then src/ → src_orig/ and src_cut/ → src/ by renames, which the
                          next run completes after a stop; a src_cut/ of a cut not recorded is removed and the strip cut again)
     layout/001.json      what `detect` found (with the text finder: its finds merged in, and `finder`: "fast" | "stock" | "app")
-    finder/001.json      🔍 the text finder's page log (§4): {seconds, used, found, added, dropped_big} or {note} (read the usual way); `boxed`: pieces that got their drawn box (§4); `boxed_error`: the class of the error that search ended with (the page stays as it was found, the app's log says it)
+    finder/001.json      🔍 the text finder's page log (§4): {seconds, used, found, added, dropped_big} or {note} (read the usual way); `cut`: balloons the reader found as one and the finder's words showed to be two (`qwen_merge.cut_joined`; each half's `bubbles` entry names the other: `pair`); `boxed`: pieces that got their drawn box (§4); `boxed_error`: the class of the error that search ended with (the page stays as it was found, the app's log says it); `drawn`, `drawn_error`: the same for shapes that were drawings, no balloons (`worker/drawn_shape.py`); `through`, `through_error`: the same for pieces that got the see-through balloon they stand in (`worker/see_through.py`, §4)
     masks/001_text.png   label image (mode I): pixel value = block id, 0 = none
     masks/001_bubbles.png  label image (L): pixel value = bubble index + 1
     trans/001.json       the translation per unit
@@ -261,7 +261,11 @@ refused: "save it without the protection first". No file is ever sent anywhere t
 ```json
 {"page": "001", "w": 1414, "h": 2000, "src": "ja", "ocr": "manga-ocr", "ocr_pending": false,
  "panels": [[x0, y0, x1, y1]], "bubbles": [{"bbox": [..], "score": 0.9, "paper": true}],   // "paper" (optional): a closed
-                                                 // region of plain paper found around text the layout model gave no balloon
+                                                 // region of plain paper found around text the layout model gave no balloon;
+                                                 // "drawn": true (optional): a face or the like with words on it, no balloon: off the
+                                                 // map, no piece is on it (worker/drawn_shape.py);
+                                                 // "through": true (optional): a pale balloon the drawing shines
+                                                 // through, in its own shape (worker/see_through.py)
  "blocks": [{"id": 1, "kind": "text" | "sfx", "bbox": [..], "score": 0.8, "bubble": 0 | null, "vertical": true, "src": "…",
              "inside": 3}],                       // "inside" (optional) = id of the bigger block it sits in
  "units": [{"id": 1, "blocks": [1, 2], "bubble": 0 | null, "kind": "text" | "sfx", "bbox": [..], "src": "…",
@@ -285,7 +289,9 @@ refused: "save it without the protection first". No file is ever sent anywhere t
 - Optional block keys (Paddle engines = Korean / English sources): `doubt: true` = the OCR is unsure of this block (low
   line scores, nothing read in a real box, one or two stray letters, lines that do not cover the block); `found: true` = the
   layout model missed it, the OCR's whole-page line search found it (text drawn on the art; no glyph mask: its box is
-  erased); `weak: true` = a found block read only weakly. The server's **reading stage 3** (jobs.py, only with a vision
+  erased); `letters: [x0, y0, x1, y1]` (on a found block in a balloon) = where its letters stand, when the text finder framed much more
+  than them, often the whole balloon (`qwen_merge.letters_box`): the letter size is taken from it, never the place;
+  `weak: true` = a found block read only weakly. The server's **reading stage 3** (jobs.py, only with a vision
   model and `options.picture`) sends the `doubt` blocks to the translator model with the OCR's text as a hint; it then
   clears `doubt`, sets `reread: true`, and keeps the OCR's text as `src_ocr` where the model's text replaced it.
 - A unit is `low` (unsure: kept as drawn unless the reader says otherwise) when its reading is empty or junk
@@ -317,8 +323,8 @@ refused: "save it without the protection first". No file is ever sent anywhere t
   as drawn, `low`), `keep_why: "art"` (the erase refused to wipe the drawing under its letters — an outlined caption or a
 sound word drawn over the art: it is set by `Jobs.keep_unerased_art` when the erase reports `not_erased`, so the piece is
 kept as drawn and the letters that are still on the page are what the leftover check reports; it is not the person's
-choice, so a screen may say why it was not lettered), `low_score: true` (kept only because the reading scored low: a second reading that gives real
-  lettering lifts `low`); on a block `angle` (degrees; a tilted line found by the whole-page search: it is erased along
+choice, so a screen may say why it was not lettered), `low_score: true` (kept only because the reading scored low, off balloons, or in a balloon
+  the text finder saw no words in, where the reader does not find its lines itself: a second reading that gives real lettering lifts `low`); on a block `angle` (degrees; a tilted line found by the whole-page search: it is erased along
   its own turned box) and `partial: true` (a found block outside balloons that belongs to a text region read only in
   part: the read lines hold under 60 % of the region's line area and a found text in it is tilted; or a found block
   whose reading holds several texts; a found text that turns out to sit in a paper balloon loses it). Every unit with a
@@ -353,7 +359,8 @@ choice, so a screen may say why it was not lettered), `low_score: true` (kept on
 ```
 
 `faults` (optional) names what the translate step found on that line, so it can be shown and fixed by hand: `shift` (the
-line looks like the piece next door's — the page's lines moved one piece along), `clock` (a clock-only source whose
+line looks like the piece next door's — the page's lines moved one piece along — or, asked again alone, may not be its own),
+`empty` (no line of the piece's own could be had: nothing is set), `clock` (a clock-only source whose
 line prints no digits) and `dropped` (the source holds two sentences or more, the line fewer, and the line is shorter than
 these two languages usually run: a sentence of the piece was left out). The same marks are copied into the lettered
 page's report (`out/<page>_fit.json`, §2.4), which is what the lines list and the MCP `get_page_lines` read; a hand edit of
@@ -395,7 +402,7 @@ Readers accept the old key `ko` for `tr` (an older project folder can be copied 
 `keep` starts as `translate.keep_default`: the person's choice on the piece (§2.2 `keep`), else true for a piece off a balloon that
 is only a page or panel number (`art_text.number`), for a piece that is only a mail or web address or an @name, also in a balloon
 (`art_text.address`; there not in a form that speech run together has too: `SONO.IO`) or only a picture sign, also in a balloon
-(`art_text.sign`: 💢, 💦💦, 💤; not ♥ ★ ♪, which are lettered), for a sound effect while `sfx` is off and for a `low` piece; with `sfx` on, a
+(`art_text.sign`: 💢, 💦💦, 💤; ♥ ★ ♪ only where a balloon holds nothing else, else they are lettered), for a sound effect while `sfx` is off and for a `low` piece; with `sfx` on, a
 `low` sfx piece whose line holds target-script letters starts `keep: false`. A piece the worker marked `low` whose second
 reading (§7) gave a real line is no longer `low` (it is erased, translated and lettered). Before the erase, an `sfx` piece
 that reads like speech (`checks.speech_like`: a verb or sentence ending + ! / ?, not a cry or a sound word) becomes kind
@@ -410,7 +417,7 @@ that reads like speech (`checks.speech_like`: a verb or sentence ending + ! / ?,
 | `center` | [x, y] inside the page | (required without `quad`) | the middle of the whole lettering, page px |
 | `face` | comic, sans_bold, serif, handwritten, brush, pixel, stencil, rounded, shout | comic | the kind of lettering; the project's target language picks the font behind it (`worker/letter_spec.py` FACES) |
 | `font` | a font key of the target language (`langs.TARGETS[dst].fonts`) | — | replaces the face's font |
-| `weight` | 1 – 4 | 3 | 1 thin … 4 black |
+| `weight` | 1 – 4 | 3 | 1 thin … 4 black; from 3 on a font without a bold file is thickened, never one that is heavy by itself, a dense character less |
 | `italic` | true / false | false | |
 | `writing` | horizontal, vertical (only where the target letters vertically) | horizontal | |
 | `align` | left, center, right | center | vertical: left = top |
@@ -489,10 +496,10 @@ page draws it as the frame it is about to move, also when the frame is automatic
 | `repeated` | two pieces of the page carry the same source text (at least 70 % of the shorter reading's letter pairs, and at least 4 pairs, are in the other's) and their boxes overlap or touch (within a tenth of the smaller one's height): one caption read twice, so its words are lettered twice; or, for two pieces outside balloons that are not both sound effects, one lies right under the other (up to 1.5 × the smaller one's height away, overlapping sideways by half the narrower one's width): a sign's words again on a plate under it. Marked in the layout before the erase (`transapp/jobs.py` `mark_repeated`, the piece's `repeated` = the other piece ids) and added to this report after the run's lettering stage (`add_repeated_faults`) |
 | `not_erased` | the piece's source letters were left on the erased page and the translation sits on or beside them: the erase report (§2.5) says `not_erased`, or the piece is lettered although the erase kept it (`inpaint.unerased`, still missing after the page was erased again) |
 | `not_measured` | the erase of the piece could not be checked (the erase report's `not_measured`); the page shows it quietly (ℹ, the line not marked) |
-| `shift` | the line looks like the piece next door's: the piece's own numbers are missing from its line while a neighbouring line prints them (a model that split one numbered piece moves every later piece's line along). Written on the trans entry (§2.3) and copied here after every lettering (`add_trans_faults`); cleared by a hand edit or a redo of the line |
+| `shift` | the line looks like the piece next door's: the piece's own numbers are missing from its line while a neighbouring line prints them (a model that split one numbered piece moves every later piece's line along). Written on the trans entry (§2.3) and copied here after every lettering (`add_trans_faults`); also a line that was asked again alone and may still not be its own (`translate.doubtful`); cleared by a hand edit or a redo of the line |
 | `clock` | the piece's source is only a clock (`4:30`, `오후 2:15`, `2.15 pm`) and its line prints no digit (the model wrote the time as words). Written on the trans entry (§2.3) and copied here after every lettering (`add_trans_faults`); cleared by a hand edit or a redo of the line |
 | `dropped` | the line says less than its piece. Either it is cut off inside its sentence (`checks.halved`, not for a sound effect): it stops on a comma where the source ends its sentence; or the source ends with a mark, the line with none, and the line is under 0.7 x the direction's usual length; or, from 8 em of source on, the line ends without a mark and is under 0.35 x that length. Or a whole sentence is missing: the piece's source holds two sentences or more and its line holds fewer, while the line is shorter than the direction usually writes (under 0.8 x the direction's own measured share, `checks.yardstick`) and about a sentence's worth is missing (the shortfall is at least 0.5 x the share x the shortest substantial source sentence): a sentence of the piece was left out. A sentence the line does not have is not counted as lost when a join sits where the source's own sentence boundary falls and the line is long enough to hold both clauses (a known gap: a comma inside the sentence the line kept can still read as that join when the kept sentence is long, and the lost sentence is then not seen) (a comma merge the rule clears: `알았어. 바로 갈게.` → `Okay, on my way.`; `잠깐만요. 지금 갈게요.` → `Hold on, coming!` is NOT cleared — the line holds too little of the two sentences for the rule to credit the merge), nor when it is the open tail of a caption outside a balloon (a source whose last segment has no sentence end, running on into the next piece, and only while the line really carries that tail: the line is measured against the TWO lengths it could have, both in the target's own measure through the direction's share — without the tail, share x (the source's em − the tail's em); with it, share x the source's em — and the tail counts as carried only when the line is nearer the second (a line shorter than 0.65 x the "without" length is taken as a compressed rendering of what it kept, the shape a running-on caption has, and is forgiven — so a line that short which lost its tail is not seen: a known gap); a line that reached the first length without putting the tail there is missing a sentence, and the finished sentence that is also missing stays counted; a caption whose last sentence DOES end, even inside a closing quote, bracket or `~`, or in a drawn-out ending (`よねー`, `なー`), is closed and its drop is checked). Runs of `...`, `．．．` and `。。。` are one pause, never a sentence end; a `。` or `.` after an ellipsis is the sentence end it is (`そうか…。` ends a sentence). A German `12.` is an ordinal only before a month or after a word that takes a date or a rank (`am`, `der`, `im`, `vom` …), so `Er ist 12. Er geht noch zur Schule.` is two sentences. The rule is a hint, not a proof: on the direction's own worked examples, 56 of the 308 one-sentence cuts are missed as balloons and 60 as captions, and 0 of the 746 whole examples are flagged either way; on a set of 33 made-up right lines the mark flags 7, and the line retry asks the same 7 again; on a held-out set of 36 made-up right lines and 43 made-up drops it flags 6 and catches 35. The tail rule is the same in every direction (`checks._TAIL_SHORT` 0.65, `checks._TAIL_CARRY` 0.6). A known gap: a caption whose unfinished last sentence was lost is caught in 90 % of the directions tried on made-up lines; into Korean the direction's share measures a faithful line too short, and into Portuguese a short first sentence is credited as a merge. A source's sentence ends are read from the TEXT's own script: a Latin abbreviation inside a Korean or Japanese line (`Mr.`, `Ph.D.`, `a.m.`) is no sentence end. A terse translation that merges two short sentences and a line that lost its second sentence measure the same on every gate the rule has: that is the trade-off, and the numbers say nothing more about its cause. A page whose lines moved carries `shift` instead (the short line there is another piece's). Written on the trans entry (§2.3) and copied here after every lettering (`add_trans_faults`); cleared by a hand edit or a redo of the line |
-| `reading` | the line's source may be read wrong: the text finder and the translator model each read the piece (the unit's `src_finder` and `src`), and the text taken holds less than 0.85 of the letters the finder saw (`checks.doubtful_reading`: letters and digits only, in their order, any case, accents and old or small kana aside; from 5 letters on, and two long readings of over 500 letters are not compared). No model call of its own. On five sample projects (175 translated lines, 34 of them read wrong): 34 lines marked, 30 of them with a mistake in the source, 9 wrong lines not marked (both readings wrong alike, short sounds, a line read once); clean pages carry none. Not for a line kept as drawn, a sound effect, a line whose source a person corrected (`src_read`), or a piece the finder did not place (there is no second reading then). Written on the trans entry (§2.3) when the page is translated and copied here after every lettering (`add_trans_faults`); cleared by a hand edit of the line (on its page, or `/edits` with `what` "edit") or its source and by Keep, kept by a redo of the line (its source is still the same) and by a find and replace or a name change |
+| `reading` | the line's source may be read wrong: the text finder and the translator model each read the piece (the unit's `src_finder` and `src`), and the text taken holds less than 0.85 of the letters the finder saw (`checks.doubtful_reading`: letters and digits only, in their order, any case, accents and old or small kana aside; from 5 letters on, and two long readings of over 500 letters are not compared). Also a line whose copy by the translator model left out words the finder saw: they are put back in their place (`checks.nothing_lost`, `put_back` on the unit), read once only. No model call of its own. On five sample projects (175 translated lines, 34 of them read wrong): 34 lines marked, 30 of them with a mistake in the source, 9 wrong lines not marked (both readings wrong alike, short sounds, a line read once); clean pages carry none. Not for a line kept as drawn, a sound effect, a line whose source a person corrected (`src_read`), or a piece the finder did not place (there is no second reading then). Written on the trans entry (§2.3) when the page is translated and copied here after every lettering (`add_trans_faults`); cleared by a hand edit of the line (on its page, or `/edits` with `what` "edit") or its source and by Keep, kept by a redo of the line (its source is still the same) and by a find and replace or a name change |
 | `clipped` | 🤖 a line drawn from its look: letters cut at the page edge or at the SVG's own region |
 | `on_letters` | 🤖 a line drawn from its look: over the letters of another own-lettered line drawn before it |
 | `look_stale` | 🤖 the line has a look made for another translation: this app lettered it |
@@ -535,7 +542,10 @@ inside the text mask), so that art left whole under a box-shaped mask does not c
 measured in balloons, on art and on screentone; absent under 20 letter pixels. `fault` (at most one): `ink_left` when
 `ink` >= 20; else `not_erased` when `same` >= 0.75 or `left` >= 0.3; `not_measured` when neither `ink` nor `same` was
 measured and `left` is under 0.3 or absent; else absent. `none: true` (with `ink` and `blobs` null, no fault) = an added
-text box in which no letters were found: nothing was erased for it.
+text box in which no letters were found: nothing was erased for it. `through: true` (beside the measures, no fault) = the
+piece's balloon lets the drawing shine through and its letters could not be told from it for sure
+(`inpaint.not_sure_through`; never an added text box): before it is lettered `Jobs.keep_unerased_art` keeps it as drawn, in a
+balloon or not (`keep_why: "art"`, §2.4), unless a person chose to letter it.
 Rewritten by every erase of the page, before the picture; removed with the page's other files by a 🔎 Re-read page. A page
 is lettered only over an erased page whose report lists exactly the pieces it letters (`erased.whole`; an added box with
 `none` fits either way). A piece now lettered that is not listed (the erase kept it; the translation then chose to letter
@@ -738,7 +748,10 @@ Cyrillic script), under 6 (8) only in two lines or more (never in Chinese), and 
 hiragana, no amount of money and no closing word of signs (禁止, 営業中 …); a short question with its question mark counts as said; one at a
 panel's side gets the unit's `caption`. A box whose letters touch its line and cut its paper into pieces, that has a small gap in the line
 or a long tail is looked for a second time: straight sides, a drawn line all round, bare paper of one colour between the letters. Whatever
-fails one of these stays a piece off a balloon.
+fails one of these stays a piece off a balloon. Last, there and at the end of `detect`: a piece in a balloon the drawing shines through (a pale
+tint laid over the picture, no outline) stood off balloons or in the whole panel; it gets that balloon's own shape (`worker/see_through.take`; the
+bubble is `"through": true`, the panel keeps its number and the rest of its place on the map; a balloon the map has in about that shape gets the
+mark and its missing part; words off balloons that do not stand in the shape's middle stay as they are), so the line stands inside it and in its middle, over what shines through: that is no ink to keep clear of and no fault.
 Each server is stopped when its pass ends, or when the free memory drops under
 12 GB. Server logs: `finder/finder_<pass>_server.log`.
 ⏩ `finder_ahead <project dir> <page …>` (`worker/finder.ahead`; config.toml `[finder] ahead_readers`, 0 = off = the default):
@@ -941,11 +954,20 @@ the schema of a request asks for exactly
 one line per piece (`translate.schema_for(n)`: `minItems` = `maxItems` = n; a reply `"lines": []` was seen). Sampling: temperature 0.3, top_p 0.95, thinking off. Answer room =
 `min(6000, 160 + 105 x pieces + 3 x source letters)`; one retry with 6000 on a short or broken reply; complete lines of a
 broken reply are kept (with or without `start`). A line whose `start` opens another piece's text clearly better than its
-own (`translate.misplaced`: by two letters or more, compared on letters only) sits on the wrong piece; so does a line
+own (`translate.misplaced`: by two letters or more, compared on letters only) or stands in the middle of another piece
+(`translate.whose`: the second half of a piece the model gave two numbers) sits on the wrong piece (not when those letters are the first ones of the line's own `text`, `translate.from_line`: no copy, they tell nothing); so does a line
 whose piece ends its sentence with ! or ? while the line runs on open (no closing mark, or a trailing …:
-`translate.spilled`, the sentence carried into the next piece). Then the page is asked once more and the reply with
+`translate.spilled`, the sentence carried into the next piece). Then the page is asked once more (not when it was asked again
+a moment ago for a repeated or missing id) and the reply with
 fewer misplaced lines is kept; lines that only traded places (a swap, a rotation) are then put back on their own pieces
-(`translate.realign`). A reply whose `start` holds the first words of the translation (target letters, none of the
+(`translate.realign`). What is still in doubt then (`translate.doubtful`: a line with another piece's letters, that other
+piece, a line that begins in the middle of its own piece, an id that came twice or not at all, and on such a page every line
+whose `start` is nobody's, with the piece before it, or opens another piece just as well, and the line before a piece no
+line speaks for: two pieces put in one line) is never set as it stands: `Jobs._ask_apart` asks a half of the page again when it holds
+more than two such pieces, then each piece left alone, one the model cut in two as its parts in one request, put together
+again (`translate.cut_up`, `translate.put_together`). A new line counts only when its `start` is not another piece's; one
+whose `start` is nobody's is set and marked `shift`; a piece without a line of its own stays empty and is marked `empty`. A
+page whose lines are on their pieces costs no request more. A reply whose `start` holds the first words of the translation (target letters, none of the
 source's, not opening the piece) has them joined back to the front of `text` (`translate.translated_start`; only when
 `start` was written before `text`, `translate.begun_early`).
 Piece-kind labels in any of the targets' languages are stripped from every line (`langs.all_labels()`), and a lone Latin letter of one or two
@@ -986,8 +1008,10 @@ short of a sentence after that retry keeps the answer and gets the `dropped` mar
 A fault of the **page** is asked again as a whole page, because no single line holds it: a shifted page (`checks.shift_faults`:
 a piece's numbers sit on a neighbouring line, which is what a model that split one numbered piece does to every later piece)
 and a lost clock (`checks.clock_faults`: the source is only a clock and its line prints no digit). The page's answer replaces
-the first one only when the page fault is gone or fewer, no line was lost, and the page's total of hard faults does not grow;
-otherwise the first answer and the line's `faults` mark stay. A page costs one extra request for the page re-ask; a line on it
+the first one only when its lines are on their own pieces, the page fault is gone or fewer, no line was lost, and the page's
+total of hard faults does not grow. A page still shifted then has the pieces in question (the marked one and the ones beside
+it) asked alone (`Jobs._ask_apart`); an answer that is no worse a line is taken, and a line that still lacks its number keeps
+its `faults` mark, as a lost clock does. A line on such a page
 that still has a hard fault of its own (`source_script` on a kept line, another kind on a translated one) then gets its own
 line retry as any other line does. A kept line (a sound effect
 with the option off) is not asked again for the same faults as the others, except that a line the model wrote in the source's
@@ -1165,4 +1189,6 @@ font lacks (a music note, a star, a heart, an arrow) is borrowed from a shipped 
 line keeps its font; the picture signs of `art_text.SIGNS` come from `WilltoonSigns-Bold.ttf`, which only lends (key `signs`: in no
 language's list, not in `faces`), a near relative as the sign it has (`GLYPH_MAP`), any other picture is left out. A Latin or Cyrillic line with a letter none of these has goes, last of all, to the faces of `NOTED`. The Russian and Chinese
 families are shipped in `fonts/` with their licences (see `THIRD_PARTY.md`); the Latin targets' faces include the accented
-letters (capital `ẞ` is drawn as `SS` where a face lacks it).
+letters (capital `ẞ` is drawn as `SS` where a face lacks it). A comma or full stop that would stand at the leg of its letter (LÀ, in
+Comic Neue) is drawn a little further off, the words behind it with it (`fonts.write`; in a sign
+`letter_spec._mark_room`); lines are measured, broken and sized without it.

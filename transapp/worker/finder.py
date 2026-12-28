@@ -776,19 +776,24 @@ def finder(job, names):
                 del used[p]
                 notes[p] = NOTE_EMPTY
     # the merge, page by page (layout and text mask written whole; the layout last, it marks the page done)
-    from . import paper_box
+    from . import drawn_shape, paper_box, see_through
     for n, p in enumerate(pages, 1):
         emit(stage="placing found text", page=n, of=len(pages), name=p)
         lay = lays[p]
         im_np = np.asarray(load_rgb(src_path(job, p)))
         bp = os.path.join(job, "masks", p + "_bubbles.png")
-        blab = paper_box.own_labels(np.asarray(Image.open(bp)), lay) if os.path.isfile(bp) else None
-        rec = {"seconds": round(seconds.get(p, 0.0), 2)}
+        held = np.asarray(Image.open(bp)) if os.path.isfile(bp) else None
+        blab = paper_box.own_labels(held, lay)
+        mended = blab is not held   # (a stopped run's labels: they go off the disk too, though this run cuts and boxes nothing)
+        rec, cut = {"seconds": round(seconds.get(p, 0.0), 2)}, 0
         tp = os.path.join(job, "masks", p + "_text.png")
         tl = np.asarray(Image.open(tp)) if os.path.isfile(tp) else None
         if p in used:
             src, items, drop = used[p]
-            from .qwen_merge import merge_page
+            from .qwen_merge import cut_joined, merge_page
+            was = len(lay.get("bubbles") or [])
+            lay, blab = cut_joined(lay, items, im_np, blab)
+            cut = len(lay.get("bubbles") or []) - was
             new, tl, added = merge_page(lay, items, im_np, blab, tl, opts)
             new["finder"] = src
             save_picture(Image.fromarray(tl, mode="I"), tp)
@@ -802,8 +807,22 @@ def finder(job, names):
         except Exception as e:   # noqa: BLE001 - the page stays as it was found (take changes nothing of what it is given)
             boxed, rec["boxed_error"] = 0, e.__class__.__name__
             emit(boxed_error=rec["boxed_error"], name=p)   # (the app logs it)
+        new, blab, tl, drawn, wrong = drawn_shape.look(new, im_np, blab, tl, p)   # words on a face: the face is no balloon
+        new, blab, seen, amiss = see_through.look(new, im_np, blab, tl, p)   # a balloon the drawing shines through: its own shape, not the panel's
+        if seen:
+            rec["through"] = seen
+        if amiss:
+            rec["through_error"] = amiss
+        if wrong:
+            rec["drawn_error"] = wrong
+        if cut:
+            rec["cut"] = cut
         if boxed:
             rec["boxed"] = boxed
+        if drawn:
+            rec["drawn"] = drawn
+            save_picture(Image.fromarray(tl.astype(np.int32), mode="I"), tp)
+        if boxed or cut or drawn or mended or seen:
             save_picture(Image.fromarray(blab), bp)   # (before the layout: a page stopped here is merged again, own_labels)
         write_json(os.path.join(log_dir, p + ".json"), rec)
         write_json(os.path.join(job, "layout", p + ".json"), new)

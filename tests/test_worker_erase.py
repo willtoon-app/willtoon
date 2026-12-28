@@ -3375,6 +3375,152 @@ check(sure and left <= 0.02 * ink and took <= 20, f"the outline round them is a 
 sure, left, took, ink = in_one_ink("여기 있기\n싫다니까", "NanumGothic-Regular.ttf", 34, lambda art, b: None, 20)
 check(sure and left <= 0.005 * ink, f"a thin upright stroke of a syllable goes with it ({sure}, {left} px of {ink} left)")
 
+# (a see-through balloon: letters on a face that shines through it. Dense letters stand in each other's ring, and that counted as dark ground: not
+# sure, nothing erased, the old words stayed on the page. A strand of hair among others is one stroke: nothing changes for it)
+through = np.zeros((420, 560, 3), np.uint8) + np.array([232, 240, 232], np.uint8)
+cv2.ellipse(through, (250, 215), (69, 50), 0, 180, 360, (168, 176, 168), -1, cv2.LINE_AA)
+cv2.ellipse(through, (250, 250), (70, 85), 0, 0, 360, (150, 158, 150), 3, cv2.LINE_AA)
+for x in (225, 275):
+    cv2.circle(through, (x, 255), 7, (150, 158, 150), -1, cv2.LINE_AA)
+    cv2.line(through, (x - 200, 100), (x + 200, 330), (150, 158, 150), 2, cv2.LINE_AA)
+for name, rows, face, down in (("two columns and a half of Chinese", ("你全身都濕透", "了！快進來，", "別感冒了。"), "ResourceHanRoundedTW-Bold.ttf", True),
+                               ("two close lines of Chinese", ("你全身都湿透了！", "快进来，别感冒了。"), "ResourceHanRoundedCN-Bold.ttf", False)):
+    pil = Image.new("L", (560, 420), 0)
+    font = ImageFont.truetype(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", face), 32)
+    for i, row in enumerate(rows):
+        for k, c in enumerate(row if down else [row]):
+            ImageDraw.Draw(pil).text((290 - 32 * i, 120 + 32 * k) if down else (130, 180 + 35 * i), c, font=font, fill=255)
+    a = np.asarray(pil, np.float32)[..., None] / 255
+    im, on = (through * (1 - a) + 17 * a + 0.5).astype(np.uint8), a[..., 0] > 0.1
+    out, (well, _none) = boxes_erased(im, [round_(on)], read=["".join(rows)], report=True)
+    dark, n = int((out[on].mean(axis=1) < 100).sum()), int((np.abs(out.astype(int) - through).sum(axis=2) > 60)[~ip.dilate(on, 4)].sum())
+    check(dark <= 0.01 * on.sum() and n < 40 and well == [None], f"{name} over a face that shines through a balloon: the letters go, the face stays ({dark} dark px of {int(on.sum())} left, {n} px of the face, {well})")
+# (a balloon tinted over a panel, with a face half under it: worker/see_through.py. The plain l of "still" was taken for a drawn line and stayed; the box
+# went to the eraser model whole, and the pale face was gone; the balloon's paper was laid over eyes a letter touches; the app's map often gives
+# the whole panel as the balloon, or none)
+try:
+    from transapp.worker import see_through
+except ImportError:
+    see_through = None
+
+
+def panel(tint=(244, 255, 244), share=0.6, face=(300, 300), ground=(104, 128, 158), at=(270, 200), axes=(225, 125)):
+    """-> (the panel with the balloon, no words yet; the balloon's map)"""
+    a = np.zeros((420, 560, 3), np.uint8) + np.array(ground, np.uint8)
+    for x in range(-200, 560, 70):
+        cv2.line(a, (x, 0), (x + 200, 419), tuple(int(c * 0.75) for c in ground), 2, cv2.LINE_AA)
+    cv2.ellipse(a, face, (88, 104), 0, 0, 360, (62, 44, 40), -1, cv2.LINE_AA)   # (hair, the face, eyes, a mouth)
+    cv2.ellipse(a, (face[0], face[1] + 14), (68, 84), 0, 0, 360, (250, 222, 198), -1, cv2.LINE_AA)
+    for x in (-26, 26):
+        cv2.ellipse(a, (face[0] + x, face[1] - 14), (9, 13), 0, 0, 360, (30, 26, 30), -1, cv2.LINE_AA)
+    cv2.ellipse(a, (face[0], face[1] + 40), (16, 7), 0, 0, 180, (150, 60, 60), 3, cv2.LINE_AA)
+    m = np.zeros((420, 560), np.uint8)
+    cv2.ellipse(m, at, axes, 0, 0, 360, 255, -1, cv2.LINE_AA)
+    m = m[..., None].astype(np.float32) / 255 * share
+    return (a * (1 - m) + np.array(tint, np.float32) * m + 0.5).astype(np.uint8), m[..., 0] > 0.5 * share
+
+
+def said(ground, rows, face, size, x, y, down=False, fill=17, cut=0):
+    """`rows` of words on `ground` -> picture, where the letters stand, the box round them (`cut`: so much too narrow at its left side)"""
+    pil = Image.new("L", (560, 420), 0)
+    font = ImageFont.truetype(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", face), size)
+    for i, row in enumerate(rows):
+        for k, c in enumerate(row if down else [row]):
+            ImageDraw.Draw(pil).text((x - int(1.3 * size) * i, y + int(1.05 * size) * k) if down else (x, y + int(1.12 * size) * i), c, font=font, fill=255)
+    a = np.asarray(pil, np.float32)[..., None] / 255
+    b = round_(a[..., 0] > 0.1)
+    return (ground * (1 - a) + fill * a + 0.5).astype(np.uint8), a[..., 0] > 0.1, [b[0] + cut, b[1], b[2], b[3]]
+
+
+def left_and_lost(im, on, b, ground, inb, read):
+    out, (well, _none) = boxes_erased(im, [b], inb=inb, read=[read], report=True)
+    return int((out.mean(axis=2) < 110)[on & (ground.mean(axis=2) > 130)].sum()), int((np.abs(out.astype(int) - ground).sum(axis=2) > 60)[~ip.dilate(on, 4)].sum()), well
+
+
+def box_mask(b):
+    tm = np.zeros((420, 560), bool)
+    tm[b[1]:b[3], b[0]:b[2]] = True
+    return tm
+
+
+tinted, own = panel()
+whole = np.zeros((420, 560), bool)
+whole[6:414, 6:554] = True
+LINES = {"English, thin": (("All is still. I will", "tell Lily alone."), "BalsamiqSans-Regular.ttf", 30, 135, 185, False),
+         "Spanish, thin": (("¡Espera! No entres", "solo. Voy contigo..."), "ComicNeue-Regular.ttf", 32, 135, 180, False),
+         "Korean": (("혼자 들어가지 마.", "네, 나도 갈게..."), "NanumGothic-Regular.ttf", 32, 150, 180, False),
+         "one line of Chinese": (("出去。今晚我不想见你。",), "LXGWMarkerGothic-Regular.ttf", 32, 95, 215, False),
+         "columns of Japanese": (("誰かが灯", "台のドア", "を開けた"), "GenEiAntiqueNv6-M.ttf", 32, 310, 120, True)}
+for name, (rows, face, size, x, y, down) in LINES.items():
+    im, on, b = said(tinted, rows, face, size, x, y, down)
+    for where, inb in (("no balloon known", None), ("in its balloon", own), ("the whole panel taken for its balloon", whole)):
+        dark, n, well = left_and_lost(im, on, b, tinted, inb, " ".join(rows))
+        check(dark <= 0.003 * on.sum() and n < 40 and well == [None],
+              f"{name} in a see-through balloon, {where}: every letter goes, the face under it stays ({dark} px of {int(on.sum())} left, {n} px of the drawing, {well})")
+im, on, b = said(tinted, ("Wait. Don't go in", "alone!"), "ComicNeue-Bold.ttf", 32, 135, 180, cut=7)
+dark, n, well = left_and_lost(im, on, b, tinted, None, "Wait. Don't go in alone!")
+check(dark <= 0.003 * on.sum() and n < 40, f"a wide W that the text's box cuts goes with its word ({dark} px left, {n} px of the drawing)")
+
+# (which balloon is one: an outline, white paper, a scan's grain, a small coloured word in a framed box are none)
+im, on, b = said(tinted, ("All is still. I will", "tell Lily alone."), "ComicNeue-Bold.ttf", 30, 135, 185)
+tinted_ball = getattr(see_through, "balloon", lambda *_a: box_mask(b))
+got = tinted_ball(im, box_mask(b), whole)
+check(got is not None and (got & own).sum() >= 0.85 * (got | own).sum(), "the see-through balloon's own shape is found in the panel")
+plain, inb = panel(tint=(255, 255, 255), share=1.0)
+cv2.ellipse(plain, (270, 200), (225, 125), 0, 0, 360, (20, 20, 20), 4, cv2.LINE_AA)
+im, on, b = said(plain, ("All is still. I will", "tell Lily alone."), "ComicNeue-Bold.ttf", 30, 135, 185)
+check(tinted_ball(im, box_mask(b), inb) is None and tinted_ball(im, box_mask(b), whole) is None, "an ordinary white balloon with an outline is not see-through")
+rough = np.clip(im.astype(int) - 24 + np.random.default_rng(5).normal(0, 9, im.shape), 0, 255).astype(np.uint8)
+check(tinted_ball(rough, box_mask(b), inb) is None, "... nor is it on a grainy scan")
+lined, inb = panel()
+cv2.ellipse(lined, (270, 200), (225, 125), 0, 0, 360, (20, 20, 20), 5, cv2.LINE_AA)
+im, on, b = said(lined, ("All is still. I will", "tell Lily alone."), "ComicNeue-Bold.ttf", 30, 135, 185)
+check(tinted_ball(im, box_mask(b), inb) is None, "a tinted one with a drawn outline goes the ordinary way")
+sheet_ = np.zeros((420, 560, 3), np.uint8) + np.array([228, 238, 250], np.uint8)
+cv2.rectangle(sheet_, (60, 130), (500, 270), (43, 87, 151), 12)
+cv2.rectangle(sheet_, (67, 137), (493, 263), (255, 255, 255), -1)
+im, on, b = said(sheet_, ("Call this number", "at any time:"), "ComicNeue-Bold.ttf", 34, 90, 155)
+cv2.putText(im, "1366", (330, 232), cv2.FONT_HERSHEY_SIMPLEX, 1.2, (240, 190, 40), 4, cv2.LINE_AA)
+b[2] = 440
+check(tinted_ball(im, box_mask(b)) is None and not ip.not_sure_through(im, {"blocks": [{"id": 1, "kind": "text", "bbox": b, "src": "Call this number at any time: 1366"}]},
+                                                                             box_mask(b).astype(np.int32), np.zeros((420, 560), np.int32), [1], {}),
+      "a white box with a coloured number in it is not see-through, its line is lettered")
+
+# (not sure of the letters: the line stays as drawn, whole; a person's own box is their word)
+im, on, b = said(tinted, ("All is still. I will", "tell Lily alone."), "ComicNeue-Bold.ttf", 30, 135, 185)
+for name, more, want in (("read in part", {}, True), ("a person's own box", {"hand": True}, None)):
+    tl = box_mask(b).astype(np.int32)
+    lay = {"w": 560, "h": 420, "src": "en", "bubbles": [{"bbox": [45, 75, 495, 325], "score": 0.9}],
+           "blocks": [{"id": 1, "bbox": b, "bubble": 0, "kind": "text", "lines": [b], "src": "All", **more}],
+           "units": [{"id": 1, "blocks": [1], "bubble": 0, "kind": "text", "bbox": b}]}
+    e = ip.measure(lay, tl, own.astype(np.int32), lay["units"], np.zeros(tl.shape, bool), im, tinted)["1"]
+    check(e.get("through") is want and e.get("fault") != "not_erased", f"words in a see-through balloon, {name}: {'the report says so' if want else 'nothing said'}, no fault that is none ({e})")
+# (a look that fails: the page is erased as ever, an event names the error)
+heard, emit_, was = [], ip.emit, getattr(see_through, "balloon", None)
+if see_through:
+    ip.emit, see_through.balloon = (lambda **k: heard.append(k)), (lambda *a, **k: 1 // 0)
+try:
+    out = boxes_erased(im, [b], inb=own, read=["All is still. I will tell Lily alone."])
+finally:
+    ip.emit = emit_
+    if see_through:
+        see_through.balloon = was
+check(heard and all(h == {"through_error": "ZeroDivisionError"} for h in heard) and int((out.mean(axis=2) < 110)[on].sum()) <= 0.1 * on.sum(),
+      f"the look for see-through balloons fails: the words are erased all the same, the error is named ({heard[:1]})")
+# (... and what is no paler drawing: a word in grey beside the black ones, which would stay)
+grey, on = lettered(skin, "NEVER SAY", 40, 180, 34, (16, 16, 16))
+grey, more = lettered(grey, "NO MORE", round_(on)[2] + 8, 180, 34, (135, 128, 120))
+b, tm = round_(on | more), np.zeros((420, 560), bool)
+tm[b[1]:b[3], b[0]:b[2]] = True
+check(text_letters and text_letters(grey, tm, "NEVER SAY") is None, "one word of them in grey: not sure, as before")
+strands = np.zeros((420, 560, 3), np.uint8) + np.array([250, 224, 200], np.uint8)
+for i in range(24):
+    x, y = 120 + 15 * (i % 8), 110 + 37 * (i // 8)
+    cv2.ellipse(strands, (x + 14, y + 15), (12, 16), 0, 100, 260, (20, 16, 16), 3, cv2.LINE_AA)
+b, tm = round_(strands.mean(axis=2) < 200), np.zeros((420, 560), bool)
+tm[b[1]:b[3], b[0]:b[2]] = True
+check(text_letters and text_letters(strands, tm, "你全身都濕透了！快進來，別感冒了。") is None, "strands of hair as close as that: not sure, as before")
+
 two_inks, on = lettered(skin, "NEVER SAY", 40, 180, 34, (16, 16, 16))
 two_inks, red = lettered(two_inks, "NO", round_(on)[2] + 8, 180, 34, (200, 30, 40))
 b, tm = round_(on | red), np.zeros((420, 560), bool)

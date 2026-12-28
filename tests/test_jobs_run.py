@@ -17,7 +17,7 @@ from tests.fake_llm import Check, FakeLLM, make_cfg, page_png, tmp_root, wait_fo
 from transapp import checks, download, langs, store, translate  # noqa: E402
 from transapp import pageimport as _pi_stop  # noqa: E402
 from transapp.gpu import Gate  # noqa: E402
-from transapp.jobs import LINKS_OFF, Jobs, _hold_verbatim, _looks_ready, _plain_error, _read, frame_box  # noqa: E402
+from transapp.jobs import LINKS_OFF, Jobs, _hold_verbatim, _looks_ready, _plain_error, _read, frame_box, mark_readings  # noqa: E402
 from transapp.llm import Llm  # noqa: E402
 
 check = Check()
@@ -706,14 +706,14 @@ _resh = jobs._translate_page(_jidh, "001", _honest, {}, "", _shift_opts, earlier
 check(len(fake.requests) - _nh == 1, f"a source that writes the time as words is no clock fault ({len(fake.requests) - _nh})")
 check(_resh["units"]["1"]["tr"] == "九點十五分", "…and its line is kept")
 
-# ---- a shifted page costs one extra request at most, and its ids are not retried a second time
+# ---- a page that stays shifted: asked again once as a page, then the piece in question and the two beside it alone, once
 fake.lines = {1: "小雨：", 2: "小雨明天見", 3: "下午 2:15", 4: "請問是誰？現在幾點"}
 fake.lines_after = None
 fake.replies = 0
 _jid3b = jobs.create("shift-once", [], [("1.png", page_png())], _shift_opts)
 _n3b = len(fake.requests)
 _res3b = jobs._translate_page(_jid3b, "001", _shift_units, {}, "", _shift_opts, earlier=[], layer=None)
-check(len(fake.requests) - _n3b == 2, f"a page that stays shifted costs one extra request, not two ({len(fake.requests) - _n3b})")
+check(len(fake.requests) - _n3b == 5, f"a page that stays shifted: the page again, three pieces alone, no more ({len(fake.requests) - _n3b})")
 _lines3b = [translate.tr_of(_res3b["units"][k]) for k in ("1", "2", "3", "4")]
 # the page as the stand-in answered it, once: a second retry would show as a line repeated or an empty one
 check(_lines3b == ["小雨：", "小雨明天見", "下午 2:15", "請問是誰？現在幾點"],
@@ -747,6 +747,16 @@ with open(jobs.path(_mk2, "trans", "001.json"), encoding="utf-8") as fh:
     _after = json.load(fh)["units"]["1"]
 check("faults" not in _after, f"a redone line loses its old fault mark ({_after.get('faults')})")
 check(_after.get("redo") is None, "…and its redo flag")
+
+# ---- ... but a redone line that may be another piece's (translate.doubtful) keeps the mark the new answer earned
+with open(jobs.path(_mk2, "trans", "001.json"), "w", encoding="utf-8") as fh:
+    json.dump({"units": {"1": {"src": "가", "tr": "一", "redo": True}}, "names": {}}, fh, ensure_ascii=False)
+_page_step = jobs._translate_page
+jobs._translate_page = lambda *_a, **_k: {"units": {"1": {"src": "가", "tr": "二", "keep": False, "faults": ["shift"]}}, "names": {}}
+jobs._translate_lines(_mk2, "001")
+jobs._translate_page = _page_step
+_after = json.load(open(jobs.path(_mk2, "trans", "001.json"), encoding="utf-8"))["units"]["1"]
+check(_after.get("tr") == "二" and _after.get("faults") == ["shift"], f"a redone line still in doubt is marked ({_after})")
 
 # ---- a redo whose answer is EMPTY keeps the old line AND its marks: nothing new was said about that line
 _mk3 = jobs.create("mark-empty", [], [("1.png", page_png())], _shift_opts)
@@ -949,6 +959,11 @@ _rd_json("out", "001_fit.json", {str(i): {"faults": ["small"] if i == 2 else []}
 jobs._page_faults(_rd, "001")
 _rd_fit = lambda: {k: v["faults"] for k, v in _rd_json("out", "001_fit.json").items() if v.get("faults")}   # noqa: E731
 check(_rd_fit() == {"2": ["small", "reading"], "6": ["reading"]}, f"the mark reaches the lettered report, beside the letterer's own ({_rd_fit()})")
+for _back, _want in ((True, ["reading"]), (None, None)):   # (words the copy left out, put back from the finder's reading: read once only)
+    _u8 = {"id": 8, "kind": "text", "src": "Hold my hand. What?", "src_finder": "HOLD MY HAND. WHAT?", **({"put_back": True} if _back else {})}
+    _got8 = {"units": {"8": {"tr": "손을 잡아. 뭐?"}}}
+    mark_readings([_u8], _got8, _rd_opts)
+    check(_got8["units"]["8"].get("faults") == _want, f"a line with words put back is marked, one without is not ({_got8})")
 # translated again with the same source: the doubt about the source stays; a corrected source takes it off
 _rd_tr = _rd_json("trans")
 _rd_tr["units"]["2"]["redo"] = _rd_tr["units"]["6"]["redo"] = True

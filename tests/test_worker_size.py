@@ -190,4 +190,12 @@ check(lv is not None and lv[1] < 0.6 * (tbox[3] - tbox[1]) and ts.level_size(blk
 ts_ = ts.tilt_size({"bbox": [0, 0, 99.7, 42.6], "angle": 17.0})
 check(ts_ is not None and abs(ts_[0] - 100) < 1.5 and abs(ts_[1] - 14) < 1.5, f"tilt_size: a 100 x 14 px line at 17 degrees from its box ({ts_})")
 
+# ---- a box that is a loose frame round its words ("letters": where they stand, qwen_merge.letters_box)
+loose, tight = {"bbox": [0, 0, 330, 300]}, [20.0, 100.0, 300.0, 180.0]
+want = ts.source_size([{"bbox": tight}], "字" * 14, "zh-hant")
+check(ts.source_size([dict(loose, letters=tight)], "字" * 14, "zh-hant") == want < 0.6 * ts.source_size([loose], "字" * 14, "zh-hant"), f"source_size: the letters' own place counts ({want:.0f} px)")
+check(ts.letter_size([dict(loose, letters=tight)], "字" * 14, "zh-hant") == want, "letter_size: the same")
+check(ts.source_size([dict(loose, letters=[-50, -50, 900, 900])], "字" * 14, "zh-hant") == ts.source_size([loose], "字" * 14, "zh-hant") == ts.source_size([dict(loose, letters=None)], "字" * 14, "zh-hant"),
+      "source_size: never larger than the box, and without it the box")
+
 check.done()

@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .. import langs
-from . import agent_letters, caption, fonts, letter_h
+from . import agent_letters, caption, fonts, letter_h, see_through
 from .common import (PUNCT, PictureFault, dilate, emit, job_options, keep_of, load_rgb, pages_of, read_json, save_picture,
                      src_path, trans_text, write_json)
 
@@ -212,9 +212,15 @@ def frames(im):
     return out
 
 
+def box_area(b):
+    """A block's box; where the finder framed much more than the words, what the letters take of it ("letters", qwen_merge.letters_box)."""
+    t = b.get("letters")
+    return min((q[2] - q[0]) * (q[3] - q[1]) for q in (b["bbox"], t) if q)
+
+
 def source_size(blocks, text, lang=langs.DEFAULT_SRC):
     """Rough letter size of the source lettering (px): its boxes' area shared by its letters (em widths of the language)."""
-    area = sum((b["bbox"][2] - b["bbox"][0]) * (b["bbox"][3] - b["bbox"][1]) for b in blocks)
+    area = sum(box_area(b) for b in blocks)
     return (area / (langs.text_em(text, lang) * 1.25)) ** 0.5
 
 
@@ -368,7 +374,7 @@ def tilt_size(b):
 def tilt_area(b):
     """The area of a block's lettering: its box, for a tilted block the lettering's own length x height (tilt_size)."""
     t = tilt_size(b)
-    return t[0] * t[1] if t else float((b["bbox"][2] - b["bbox"][0]) * (b["bbox"][3] - b["bbox"][1]))
+    return t[0] * t[1] if t else float(box_area(b))
 
 
 def level_size(blocks, rows):
@@ -1318,6 +1324,7 @@ def typeset(job, names):
         tlab = np.array(Image.open(os.path.join(job, "masks", page + "_text.png"))).astype(np.int32)
         blab = np.array(Image.open(os.path.join(job, "masks", page + "_bubbles.png")))
         clean_np = np.array(base)   # the erased page, before any new letters
+        ink_np = see_through.plain(clean_np, lay, blab)   # (what is ink in a balloon: not the drawing that shines through it)
         draw = ImageDraw.Draw(base)
         bmap = {b["id"]: b for b in lay["blocks"]}
         last = read_json(os.path.join(job, "out", page + "_fit.json"))   # the last lettering's report (`px`); None: a first lettering
@@ -1493,14 +1500,14 @@ def typeset(job, names):
                 # an inner margin in every mode: clear of the ink still drawn in the balloon (outline inside the mask,
                 # panel frame, art poking in) by a quarter of the normal letter size
                 ink_m = max(3, int(0.25 * norm * csz)) if norm else max(3, pad // 2)
-                inbc = keep_off_ink(clean_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], ink_m)
+                inbc = keep_off_ink(ink_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], ink_m)
                 # (the pad is measured from the balloon's edge, the ink margin from the ink: not one on top of the other)
                 area = (cv2.erode(inb[y0:y1, x0:x1].astype(np.uint8), np.ones((2 * pad + 1, 2 * pad + 1), np.uint8)) > 0) & inbc
                 # more of the balloon (mode loose): a third of the pad and half the ink margin (the full margins had left
                 # short words in small round balloons at two thirds of the size the balloon holds)
                 p2 = max(1, pad // 3)
                 area_l = (cv2.erode(inb[y0:y1, x0:x1].astype(np.uint8), np.ones((2 * p2 + 1, 2 * p2 + 1), np.uint8)) > 0) \
-                    & keep_off_ink(clean_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], max(2, ink_m // 2))
+                    & keep_off_ink(ink_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], max(2, ink_m // 2))
                 stroke = 0
                 if auto and u["kind"] != "sfx" and T.direction == "vertical":   # one rule for the project's balloons
                     direction = balloon_dir(area, inb[y0:y1, x0:x1], norm * csz if norm else max(12, 0.025 * max(W, H)),
@@ -1518,7 +1525,7 @@ def typeset(job, names):
                     oy0, oy1 = max(0, min(r[2] for r in srows["rows"]) - y0), max(0, max(r[3] for r in srows["rows"]) - y0)
                     ownr[oy0:oy1, max(0, int(ledge) - x0):max(0, max(r[1] for r in srows["rows"]) - x0)] = True
                     ownr &= (cv2.erode(inb[y0:y1, x0:x1].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) \
-                        & keep_off_ink(clean_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], 1)
+                        & keep_off_ink(ink_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], 1)
                     # the edge is straight: where the room starts beside the block's own rows (a slanted or rounded
                     # side: its farthest-in start); no usable edge within a letter of the source's = centred as before
                     firsts = [int(np.flatnonzero(r)[0]) for r in left_of(area_l | ownr, x0)[oy0:oy1] if r.any()]
@@ -1907,7 +1914,7 @@ def typeset(job, names):
                         # ink drawn in it; the room that keeps the letters biggest (the tighter one on a tie; the whole
                         # paper, letters close to the outline, only for letters OTHER_GAIN bigger)
                         paper_all = (cv2.erode(inb[y0:y1, x0:x1].astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) \
-                            & keep_off_ink(clean_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], 1)
+                            & keep_off_ink(ink_np[y0:y1, x0:x1], inb[y0:y1, x0:x1], 1)
                         paper_all = left_of(paper_all, x0)
                         rooms += [(area_l, max(tiny, floor), 1.0), (paper_all, max(tiny, floor), OTHER_GAIN)]
                     best = None   # (fit, module, room); auto direction: the other one only when its letters are clearly
@@ -2162,7 +2169,7 @@ def typeset(job, names):
                 seen = np.abs(now - was).sum(axis=2) > 60   # changed enough to be seen
                 if ink.any():
                     drawn[ry0:ry1, rx0:rx1] |= dilate(ink, max(2, size // 4))
-            faults = piece_faults(u, mode, ink, (rx0, ry0, rx1, ry1), inb if u["bubble"] is not None else None, clean_np,
+            faults = piece_faults(u, mode, ink, (rx0, ry0, rx1, ry1), inb if u["bubble"] is not None else None, ink_np,
                                   bmap, lsrc, ssz, size, lsz) + ufault
             faults += [f for f in picture_faults(seen, (rx0, ry0, rx1, ry1), clean_np, size, text, dst, W,
                                                  ownm if u["bubble"] is None and ubox is None else None) if f not in faults]

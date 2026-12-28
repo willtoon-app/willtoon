@@ -248,9 +248,18 @@ with headless.Session(cfg_of(**stand), user="u-stockfail", log=lambda *a: None) 
     check("glibc 2.38" in str(job.get("finder_stock_reason") or ""),
           f"…with the cause ({str(job.get('finder_stock_reason'))[:60]!r})")
     check("stock_loader" in str(job.get("finder_stock_reason") or ""), "…and the way out")
+    named, s.jobs.log = [], lambda *a: named.append(" ".join(map(str, a)))
+    check(s.jobs._worker_event(j, {"through_error": "KeyError"}, 2) is None and len(named) == 1 and "shines through" in named[0] and "KeyError" in named[0],
+          f"a failed look for see-through balloons is no failure of the project; the app's log names the error ({named})")
+    named.clear()
+    check(s.jobs._worker_event(j, {"through_error": "KeyError", "name": "002"}, 2) is None and len(named) == 1 and "page 002" in named[0] and "stays as it was found" in named[0],
+          f"… with the page's name where the page is looked at ({named})")
     said, s.jobs.log = [], lambda *a: said.append(" ".join(map(str, a)))
     check(s.jobs._worker_event(j, {"boxed_error": "ValueError", "name": "002"}, 2) is None and len(said) == 1 and "page 002" in said[0] and "ValueError" in said[0],
           f"a failed search for drawn boxes is no failure of the project; the app's log names the page and the error ({said})")
+    said.clear()
+    check(s.jobs._worker_event(j, {"drawn_error": "KeyError", "name": "001"}, 2) is None and len(said) == 1 and "page 001" in said[0] and "KeyError" in said[0],
+          f"… a failed look for faces: the same ({said})")
     lays = {p: json.load(open(os.path.join(s.dir(j), "layout", p + ".json"), encoding="utf-8")) for p in ("001", "002")}
     check(all(l.get("finder") == "fast" for l in lays.values()),
           "…the pages keep the fast finder's result (finder=fast)")

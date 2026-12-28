@@ -48,6 +48,7 @@ import math
 import os
 import re
 import subprocess
+import unicodedata
 
 import numpy as np
 from PIL import Image, ImageDraw, ImageFilter, ImageFont
@@ -458,22 +459,62 @@ def _stroke_px(cap_px):
     return max(1, int(round(float(cap_px) * 0.035)))
 
 
-def _sized(path, cap_px, index=0, probe=None, emulated_bold=False):
+# A font whose own strokes are this share of the letter height is bold by itself (Bangers, Russo One, Dela Gothic) and is not made
+# bolder; the fonts that need it are far below. A dense character gets a thinner stroke than a plain one (0.035): half of the
+# openings inside it stay. Letters that would touch then stand at least LETTER_ROOM of their size and a pixel of the page apart.
+HEAVY, LETTER_ROOM = 0.18, 0.04
+SLIM = 0.94      # a heavy font set bold: how far its line closes up in a frame before its letters are made smaller
+_STEMS = {"latin": "HNE", "cyrillic": "\u041d\u041f\u0418", "greek": "\u0397\u039d\u0395", "ko": "\ubb38\uc744\uc774", "cjk": "\u56fd\u66f8\u6765"}
+_LINES = frozenset("-_~=\u2010\u2011\u2012\u2013\u2014\u2015\u2212\u2500\u2501\u301c\u30fc\uff5e")   # two of them side by side are one longer line
+_inner = {}
+
+
+def _strokes(path, index, ch):
+    """(the thickness of a character's strokes, the middle width of the openings between them), as shares of the letter height."""
+    k = (path, index, ch)
+    if k not in _inner:
+        cap = 200
+        font, _h = _sized(path, cap, index, _probe_char(ch))
+        im = Image.new("L", (4 * cap, 4 * cap))
+        ImageDraw.Draw(im).text((cap, 2 * cap), ch, font=font, fill=255, anchor="ls")
+        a, ink, gap = np.asarray(im) > 127, [], []
+        for lines in (a, a.T):
+            d = np.diff(np.pad(lines.astype(np.int8), ((0, 0), (1, 1))), axis=1)
+            for row in d[d.any(axis=1)]:
+                on, off = np.nonzero(row == 1)[0], np.nonzero(row == -1)[0]
+                gap += list(on[1:] - off[:-1])
+                if lines is a:
+                    ink += list(off - on)
+        _inner[k] = (float(np.percentile(ink, 25)) / cap if ink else 0.0, float(np.median(gap)) / cap if len(gap) > cap // 10 else 1.0)
+    return _inner[k]
+
+
+def _heavy(path, index, text):
+    """Is this font bold by itself, in the script of the text?"""
+    scr = next(k for k, v in PROBE.items() if v == _probe_char(text))
+    return float(np.median([_strokes(path, index, ch)[0] for ch in _STEMS[scr]])) >= HEAVY
+
+
+def _bolder(path, index, cap, ch):
+    """The stroke an emulated bold draws round this character (px)."""
+    return min(_stroke_px(cap), int(round(cap * _strokes(path, index, ch)[1] / 4.0)))
+
+
+def _sized(path, cap_px, index=0, probe=None, stroke=0):
     """The font at the size whose full letter `probe` is cap_px high -> (font, the measured ink height at that size).
 
     The size is measured from the font itself, not guessed from the em size, so a face whose letters sit high or low in
     the em box still comes out at the height asked for. `probe` is that script's full letter (`_probe_char`); a face
     without it (e.g. a Latin-only face asked for a CJK probe) falls back to H, then to the em size.
 
-    `emulated_bold`: the face has no bold file, so the renderer thickens it with a stroke of a FIXED width for this cap
-    (see `_stroke_px`: _set_flat draws `max(1, round(cap * 0.035))`, the same width for every glyph, not one that grows
-    with the font size). A stroke widens the glyph by about 2 x its width, so the size is solved for the INKED letter:
+    `stroke`: the face has no bold file, so the renderer thickens it with a stroke of a FIXED width for this cap (see
+    `_bolder`), not one that grows with the font size; this is the probe's. A stroke
+    widens the glyph by about 2 x its width, so the size is solved for the INKED letter:
     the unstroked ratio gives a first size with `cap - 2 * stroke`, then every candidate size near it is measured with
     that same fixed stroke and the closest is kept. Measuring with a size-grown stroke would over-size at a large cap
     (the round-2 defect: 120 px asked, 0.91 drawn)."""
     probe = probe or PROBE["latin"]
     base = 200
-    stroke = _stroke_px(float(cap_px)) if emulated_bold else 0
     # the unstroked ratio: how tall the probe is at the base size, per base pixel of font size
     h0 = _ink_height(path, index, base, probe)                 # unstroked: the font's own ratio
     if h0 < 20:                                   # the face has no such letter: try the other scripts' probes
@@ -567,7 +608,7 @@ def _norm_spec(spec, lang=None):
         lines = lines.split("\n")
     if not lines or not isinstance(lines, (list, tuple)):
         raise SpecError("a spec needs `lines`: a list of the lines to set")
-    lines = [re.sub(r"[\x00-\x1f\x7f]+", " ", str(ln)) for ln in lines]
+    lines = [re.sub(r"[\x00-\x1f\x7f]+", " ", unicodedata.normalize("NFC", str(ln))) for ln in lines]   # (a letter and its accent: one character)
     if not "".join(lines).strip():
         raise SpecError("a spec needs some text to set (`lines` is empty)")
     if len(lines) > L["max_lines"]:
@@ -660,8 +701,68 @@ def _drawn_ink(font, probe, stroke, italic=False):
     return h
 
 
-def _set_flat(spec, cap, scale_px):
+def _mark_room(line, face, track, bold, unit, free, apart=0.0):
+    """{i: px}: how much further on than the letters' own widths the i-th letter of a line stands, and all behind it, so that a comma or
+    full stop is not drawn at the leg of its letter (fonts.short), nor a letter nearer than `apart` px to the one before it (the dashes of
+    one long line stay joined, an accent stays on its letter). bold: {letter: the stroke round it}. free: the pixels the line may grow by; where they are too few its spaces give up to a third of themselves, then
+    only the marks get room, and where that is too little the line stays as it is."""
+    marks = {m.start(): m for m in fonts.STOP.finditer(line)}
+    for near, give in ((apart, False), (apart, True), (0.0, False), (0.0, True)):
+        out, push = {}, 0.0
+        for i, ch in enumerate(line[:-1]):
+            b, on, more = line[i + 1], face[ch].getlength(ch), 0.0
+            if ch.isspace():
+                more = -min(push, on / 3) if give else 0.0
+            elif face[b] is face[ch] and not b.isspace():
+                on += track - bold[ch] - bold[b]
+                if i in marks:
+                    more = fonts.short(face[ch], ch, b, on, 0.0, on, marks[i].group(1), unit)
+                elif near and not (ch in _LINES and b in _LINES) and not unicodedata.combining(b):
+                    more = max(0.0, near - on - fonts._room(face[ch], ch, b) * face[ch].size)
+            if more:
+                out[i + 1], push = more, push + more
+        if push <= free:
+            return out
+    return {}
+
+
+def _whole(top, colour, draw_on, ow):
+    """The outlines with the pieces the font library leaves out of some (a hiragana ko in Noto Serif has none along its top)."""
+    import cv2
+    ink = Image.new("L", top.size)
+    draw_on(ink, 255)
+    far = cv2.distanceTransform((np.asarray(ink) < 128).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    a = np.array(top)
+    near = far <= ow - 1
+    if not (near & (a[:, :, 3] < 128)).any():
+        return top
+    a[near] = colour
+    return Image.fromarray(a, "RGBA")
+
+
+def _accented(ch):
+    """Has this letter an accent or a mark below it (a capital with an acute, a c with a cedilla)?"""
+    return any(unicodedata.category(c) == "Mn" for c in unicodedata.normalize("NFD", ch))
+
+
+def _line_tops(lines, marks, ink, gap):
+    """How much further down each line stands than its place, so that its accents keep clear of the letters over them (a Vietnamese capital
+    with two accents reaches into the line above), and the marks below those of its letters. All other lines stay where they are."""
+    down, above = [0.0] * len(lines), []
+    for i in range(len(lines)):
+        here = [(x + ink[ch][0], x + ink[ch][2], y + ink[ch][1], y + ink[ch][3], _accented(ch)) for n, x, y, ch in marks if n == i and ch in ink]
+        hit = max([low - top for l, r, top, _low, a in here for l2, r2, _top, low, a2 in above if (a or a2) and l < r2 and l2 < r] or [0.0])
+        down[i] = (down[i - 1] if i else 0.0) + (math.ceil(hit + gap) if hit > 0 else 0.0)
+        above = here
+    return down
+
+
+def _set_flat(spec, cap, scale_px, upto=0.0, unit=1.0):
     """-> (RGBA picture of the text block, tight to its ink + room for outline / shadow, log).
+
+    upto: the pixels a line may be wide with the room its commas and full stops get (_mark_room; 0 = none is given: how the text is
+    measured); unit: the pixels drawn for one of the page. The log's `room`: whether some was given. Its `over`: how far accents stand
+    above the first line's letters and marks below the last one's (px).
 
     The log's `cap` is the font size the letters are SET at, and `cap_drawn` the ink height the script's full letter
     really came out at (the two differ a little: a font's letters do not sit exactly in its em box)."""
@@ -671,33 +772,45 @@ def _set_flat(spec, cap, scale_px):
                                                                                        spec.get("lang"))
     lines = [fonts.cover(ln, key, fontlang) for ln in lines]   # a character the font lacks: its look-alike, never an empty box
     probe = _probe_char(text)
-    font, cap_drawn = _sized(path, cap, index, probe, emulated_bold=fake_bold)
+    thicken = fake_bold and not _heavy(path, index, text)
+    font, cap_drawn = _sized(path, cap, index, probe, _bolder(path, index, cap, probe) if thicken else 0)
     lent = {ch: fonts.lender(ch, key, fontlang) for ch in set("".join(lines))}   # a sign the font lacks: from the font that lends it
     face = {ch: _truetype(font_path(k, fontlang)[0], font.size, font_path(k, fontlang)[1]) if k else font for ch, k in lent.items()}
     track = float(spec.get("tracking") or 0.0) * cap
     ow = 0
     if spec.get("outline"):
         ow = max(1, int(round(float(spec["outline"]["width_px"]) * scale_px)))
-    bw = max(1, int(round(cap * 0.035))) if fake_bold else 0
-    stroke = ow + bw
+    bold = {ch: _bolder(face[ch].path, face[ch].index, cap, ch) if thicken and ch.strip() else 0 for ch in face}
+    stroke = ow + max(bold.values())
     sh = spec.get("shadow")
     sdx = int(round(float(sh["dx"]) * scale_px)) if sh else 0
     sdy = int(round(float(sh["dy"]) * scale_px)) if sh else 0
     pad = stroke + max(abs(sdx), abs(sdy)) + int(math.ceil(cap * 0.35)) + 4
     _asc, desc = font.getmetrics()
     vertical = spec.get("writing") == "vertical"
-    marks = []                                   # (x, y, letter) with anchor "ls" (left, baseline)
+    marks = []                                   # (line, x, y, letter) with anchor "ls" (left, baseline)
+    ink = {ch: face[ch].getbbox(ch, anchor="ls") for ch in face if ch.strip()}
+    rooms = [{} for _ln in lines]
     if not vertical:
         widths = [sum(face[ch].getlength(ch) for ch in ln) + track * max(0, len(ln) - 1) for ln in lines]
+        if upto > 0:
+            apart = max(LETTER_ROOM * cap, unit) if fake_bold else 0.0
+            rooms = [_mark_room(ln, face, track, bold, unit, upto - 2 * stroke - w, apart) for ln, w in zip(lines, widths)]
+            widths = [w + sum(r.values()) for w, r in zip(widths, rooms)]
         wmax = max(widths + [1.0])
         pitch = cap * (1.0 + LINE_GAP)
         for i, ln in enumerate(lines):
             x = {"left": 0.0, "right": wmax - widths[i]}.get(spec.get("align"), (wmax - widths[i]) / 2.0)
             y = cap + i * pitch
-            for ch in ln:
-                marks.append((x, y, ch))
+            for j, ch in enumerate(ln):
+                x += rooms[i].get(j, 0.0)
+                marks.append((i, x, y, ch))
                 x += face[ch].getlength(ch) + track
-        bw_, bh_ = wmax, cap + pitch * (len(lines) - 1) + desc * 0.6
+        lower = _line_tops(lines, marks, ink, LETTER_ROOM * cap)
+        if lower[-1]:
+            marks = [(i, x, y + lower[i], ch) for i, x, y, ch in marks]
+        bw_, bh_ = wmax, cap + pitch * (len(lines) - 1) + lower[-1] + desc * 0.6
+        base = cap + pitch * (len(lines) - 1) + lower[-1]
     else:
         em = max(cap * 1.15, font.getlength("\u56fd") if script_of(text) != "latin" else cap * 1.15)
         step = em + track
@@ -708,39 +821,44 @@ def _set_flat(spec, cap, scale_px):
             cx = (len(lines) - 1 - i) * colw + em / 2.0
             y0 = {"left": 0.0, "right": hmax - heights[i]}.get(spec.get("align"), (hmax - heights[i]) / 2.0)
             for j, ch in enumerate(ln):
-                marks.append((cx - face[ch].getlength(ch) / 2.0, y0 + j * step + cap, ch))
+                marks.append((i, cx - face[ch].getlength(ch) / 2.0, y0 + j * step + cap, ch))
         bw_, bh_ = colw * (len(lines) - 1) + em, hmax + desc * 0.3
-    W, H = int(math.ceil(bw_)) + 2 * pad, int(math.ceil(bh_)) + 2 * pad
+        base = bh_
+    # letters that reach further than the room round them get their own (else the picture's edge cuts their accents off)
+    room = int(math.ceil(cap * 0.35)) + 4
+    tops, lows = [(-y - ink[ch][1], ch) for _i, _x, y, ch in marks if ch in ink], [(y + ink[ch][3], ch) for _i, _x, y, ch in marks if ch in ink]
+    over = [max([0.0] + [v for v, ch in tops if _accented(ch)]), max([0.0] + [v - base for v, ch in lows if _accented(ch)])]
+    more = [int(math.ceil(v)) + 2 - room for v in (max(tops)[0] if tops else 0.0, max(lows)[0] - bh_ if lows else 0.0)]
+    more = [v + int(math.ceil(cap * 0.06)) if v > 0 else 0 for v in more]
+    W, H = int(math.ceil(bw_)) + 2 * pad, int(math.ceil(bh_)) + 2 * pad + sum(more)
     if (max(W, H) > FLAT_MAX_SIDE or W * H > FLAT_MAX_AREA) and cap > 3.0:
+        if any(rooms):   # (not for the room of its commas)
+            return _set_flat(spec, cap, scale_px)
         # an absurd answer (hundreds of letters at a huge height): never build that picture; set it smaller at once
         k = min(FLAT_MAX_SIDE / float(max(W, H)), math.sqrt(FLAT_MAX_AREA / float(W * H))) * 0.9
         return _set_flat(spec, max(3.0, cap * k), scale_px)
     W, H = min(W, FLAT_MAX_SIDE), min(H, FLAT_MAX_SIDE)
     img = Image.new("RGBA", (W, H), (0, 0, 0, 0))
     fill = _rgb(spec.get("fill")) + (255,)
-    out_c = (_rgb(spec["outline"]["color"]) + (255,)) if ow else fill
 
-    def draw_on(target, colour_fill, colour_stroke, dx=0, dy=0):
+    def draw_on(target, colour, wider=0, dx=0, dy=0):
         d = ImageDraw.Draw(target)
-        for x, y, ch in marks:
+        for _i, x, y, ch in marks:
             if ch.strip():
-                d.text((pad + x + dx, pad + y + dy), ch, font=face[ch], fill=colour_fill, anchor="ls",
-                       stroke_width=stroke, stroke_fill=colour_stroke)
+                d.text((pad + x + dx, pad + more[0] + y + dy), ch, font=face[ch], fill=colour, anchor="ls",
+                       stroke_width=bold[ch] + wider, stroke_fill=colour)
 
     if sh:
         shadow = Image.new("RGBA", (W, H), (0, 0, 0, 0))
         sc = _rgb(sh["color"]) + (255,)
-        draw_on(shadow, sc, sc, sdx, sdy)
+        draw_on(shadow, sc, ow, sdx, sdy)
         img.alpha_composite(shadow.filter(ImageFilter.GaussianBlur(max(0.5, cap * 0.02))))
     top = Image.new("RGBA", (W, H), (0, 0, 0, 0))
-    if ow and bw:                                # an outline round a thickened letter: outline first, the fill over it
-        draw_on(top, out_c, out_c)
-        d = ImageDraw.Draw(top)
-        for x, y, ch in marks:
-            if ch.strip():
-                d.text((pad + x, pad + y), ch, font=face[ch], fill=fill, anchor="ls", stroke_width=bw, stroke_fill=fill)
-    else:
-        draw_on(top, fill, out_c if ow else fill)
+    if ow:                                       # all outlines first, the letters over them (never one's outline over the letter before)
+        colour = _rgb(spec["outline"]["color"]) + (255,)
+        draw_on(top, colour, ow)
+        top = _whole(top, colour, draw_on, ow)
+    draw_on(top, fill)
     img.alpha_composite(top)
     if fake_italic:
         k = 0.2
@@ -753,10 +871,10 @@ def _set_flat(spec, cap, scale_px):
     # which is the tallest thing on the line for a single-line spec; a multi-line spec keeps the font's measure.)
     probe_drawn = cap_drawn
     if len(lines) == 1:
-        probe_drawn = _drawn_ink(font, probe, stroke, fake_italic)
+        probe_drawn = _drawn_ink(font, probe, ow + (_bolder(path, index, cap, probe) if thicken else 0), fake_italic)
     return img, {"font_file": os.path.basename(path), "font_index": index, "font_key": key, "font_lang": fontlang,
-                 "cap_drawn_measured": probe_drawn,
-                 "face_fallback": face_fb, "bold_emulated": fake_bold, "italic_emulated": fake_italic, "cap": cap,
+                 "cap_drawn_measured": probe_drawn, "room": any(rooms), "over": over,
+                 "face_fallback": face_fb, "bold_emulated": thicken, "loud": fake_bold and not thicken, "italic_emulated": fake_italic, "cap": cap,
                  "cap_drawn": probe_drawn, "probe": _probe_char(text)}
 
 
@@ -794,10 +912,35 @@ def _coeffs(quad, cw, ch):
 
 def _at_centre(spec, k, w, h, ss=SS):
     """No quad: the text at the letter height asked for, turned by angle_deg, centred on `center`."""
+    cx, cy, turn = float(spec["center"][0]) * k, float(spec["center"][1]) * k, math.radians(float(spec.get("angle_deg") or 0.0))
+    # the longest line that ends inside the picture; and no letter leaves the picture for the room of a comma
+    upto = 2 * min(min(cx, w * ss - cx) / max(1e-6, abs(math.cos(turn))), min(cy, h * ss - cy) / max(1e-6, abs(math.sin(turn))))
+    out, log = _centred(spec, k, w, h, ss, cx, cy, upto)
+    if log.pop("room") and log["lost_sides"]:
+        out, log = _centred(spec, k, w, h, ss, cx, cy, 0.0)
+        del log["room"]
+    return out, log
+
+
+def _moved_in(part, ox, oy, w, h, over, cap, turn):
+    """(x, y): how far a sign at the edge of the picture moves in, so that its accents or lower marks are not cut off there. Only one that
+    would lose little more than those: big letters that run off the page are meant to, and stay."""
+    box = part.split()[3].point(lambda v: 255 if v > 32 else 0).getbbox()
+    if not box or not any(over) or box[2] - box[0] > w or box[3] - box[1] > h:
+        return 0, 0
+    x = max(0, -ox - box[0]) or min(0, w - ox - box[2])
+    y = max(0, -oy - box[1]) or min(0, h - oy - box[3])
+    down = y * math.cos(turn) - x * math.sin(turn)   # along the letters: > 0 = away from their accents' side, < 0 = from their marks below
+    reach = over[0] if down > 0 else over[1]
+    return (x, y) if down and reach > 0.06 * cap and math.hypot(x, y) <= reach + 0.25 * cap else (0, 0)
+
+
+def _centred(spec, k, w, h, ss, cx, cy, upto):
     cap = max(3.0, float(spec["letter_height_px"]) * k)
-    flat, log = _set_flat(spec, cap, k)
+    flat, log = _set_flat(spec, cap, k, upto, ss)
     drawn = log.pop("cap")
     cap_drawn = log.pop("cap_drawn")            # the ink height of the script's full letter, at the size drawn
+    del log["loud"]
     amp = float(spec.get("bend") or 0.0) * flat.size[1] * BEND_SHARE
     if abs(amp) >= 0.5:
         flat = _bend(flat, amp)
@@ -805,8 +948,13 @@ def _at_centre(spec, k, w, h, ss=SS):
     ang = float(spec.get("angle_deg") or 0.0)
     if abs(ang) > 0.05:
         part = part.rotate(-ang, resample=Image.BICUBIC, expand=True)     # PIL turns anticlockwise for a positive angle
-    cx, cy = float(spec["center"][0]) * k, float(spec["center"][1]) * k
     ox, oy = int(round(cx - part.size[0] / 2.0)), int(round(cy - part.size[1] / 2.0))
+    over = log.pop("over")
+    in_x, in_y = _moved_in(part, ox, oy, w * ss, h * ss, over, cap, math.radians(ang))
+    ox, oy = ox + in_x, oy + in_y
+    log["over_px"] = [round(v / k, 1) for v in over]
+    if in_x or in_y:
+        log["moved_px"] = [round(in_x / k, 1), round(in_y / k, 1)]
     big = Image.new("RGBa", (w * ss, h * ss), (0, 0, 0, 0))
     sx, sy = max(0, -ox), max(0, -oy)
     ex, ey = min(part.size[0], w * ss - ox), min(part.size[1], h * ss - oy)
@@ -853,20 +1001,35 @@ def _with_quad(spec, k, w, h, ss=SS):
     cw = max(4.0, (d(quad[0], quad[1]) + d(quad[3], quad[2])) / 2.0)
     ch = max(4.0, (d(quad[0], quad[3]) + d(quad[1], quad[2])) / 2.0)
     cap = max(3.0, float(spec["letter_height_px"]) * k)
-    flat, log = _set_flat(spec, cap, k)
     amp = float(spec.get("bend") or 0.0) * ch * BEND_SHARE
     room_h = max(4.0, ch - 2.0 * abs(amp))
-    fit = min(1.0, cw / flat.size[0], room_h / flat.size[1])
+
+    def fitted(at):   # (the room for a comma never makes the letters smaller: where they would have to be, none is given)
+        for upto in (cw, 0.0):
+            flat, log = _set_flat(spec, at, k, upto, ss)
+            if log["loud"]:
+                fw, fh = flat.size
+                if spec.get("writing") == "vertical":
+                    fh = max(int(fh * SLIM), min(fh, int(room_h)))
+                else:
+                    fw = max(int(fw * SLIM), min(fw, int(cw)))
+                if (fw, fh) != flat.size:
+                    flat = flat.resize((fw, fh), Image.LANCZOS)
+            fit = min(1.0, cw / flat.size[0], room_h / flat.size[1])
+            if fit >= 0.999 or not log["room"]:
+                break
+        return flat, log, fit
+
+    flat, log, fit = fitted(cap)
     drawn, less = log["cap"], 1.0                     # less: how much smaller the set picture itself was made
     if fit < 0.999:                                   # it does not fit at the height asked for: set it smaller
-        flat, log = _set_flat(spec, max(3.0, log["cap"] * fit * 0.98), k)
+        flat, log, fit2 = fitted(max(3.0, log["cap"] * fit * 0.98))
         drawn = log["cap"]
-        fit2 = min(1.0, cw / flat.size[0], room_h / flat.size[1])
         if fit2 < 0.999:
             flat = flat.resize((max(1, int(flat.size[0] * fit2)), max(1, int(flat.size[1] * fit2))), Image.LANCZOS)
             drawn, less = drawn * fit2, fit2
     cap_drawn = log.pop("cap_drawn")                  # the ink height of the script's full letter, at the size drawn
-    del log["cap"]
+    del log["cap"], log["room"], log["loud"], log["over"]
     log["placed"] = "quad"
     log["lost_share"], log["lost_sides"] = 0.0, []    # a quad lies inside the picture and the text is fitted into it
     log["quad_size_px"] = [round(cw / k), round(ch / k)]
@@ -923,7 +1086,8 @@ def render_spec(spec, frame, lang=None, shipped_only=False):
     The log says what was drawn and what did not fit: font_file, font_index, font_key, font_lang, bold_emulated,
     italic_emulated, probe (the letter the size was measured on), placed ("center" / "quad"), shrunk (1.0 = at the size
     asked), letter_height_asked_px / letter_height_drawn_px (the MEASURED ink height of that full letter, in picture
-    pixels), text_size_px, lost_share / lost_sides (ink beyond the picture), quad_fallback.
+    pixels), text_size_px, over_px (how far accents stand above the letters and marks below them), moved_px (how far a sign at the
+    picture's edge was moved in for those), lost_share / lost_sides (ink beyond the picture), quad_fallback.
 
     `shipped_only=True` letters for a machine that sees only the app's bundled `fonts/` (the hosted worker passes True
     from its build flag, as langs.offered_fonts does): a face whose key is a machine font is drawn in its named shipped

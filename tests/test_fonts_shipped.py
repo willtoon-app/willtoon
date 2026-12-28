@@ -12,7 +12,7 @@ import tempfile
 import unicodedata
 
 import numpy as np
-from PIL import Image, ImageDraw
+from PIL import Image, ImageDraw, ImageFont
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from pagekit import Checker  # noqa: E402
@@ -420,6 +420,73 @@ for key in ("ja_antique", "ja_shout", "ja_sfx"):
         letter_v.draw(ImageDraw.Draw(im), {"size": 44, "adv": 48, "cols": [{"x": 8, "y": 8, "cells": [c]}]}, 0, 0, key, "ja", 0, None, 0)
         pics.append((np.asarray(im) < 128).tobytes())
     check(len(set(pics)) == 9 and all(any(p) for p in pics), f"{key}: signs in a column are drawn, each its own picture")
+
+# a comma or full stop is not drawn at the leg of its letter (LÀ, in Comic Neue: two thirds of a pixel): at least a pixel and a half of
+# light, more in a larger size; the letters before it stay where they were; a mark that has its room, and a line without one, as before
+def line_at(text, key, lang, size, x=20.0, ends=None, align="left"):
+    f = fonts.font(key, size, lang)
+    w, (a, b) = f.getlength(text), ends or (0.0, 700.0)
+    im = Image.new("L", (760, 3 * size), 0)
+    letter_h.draw(ImageDraw.Draw(im), {"size": size, "lines": [text], "top": size, "lh": size, "centres": [(a + b) / 2], "lefts": [a], "rights": [b],
+                                       "w": w if align == "left" else b, "h": 3 * size}, x, 0, key, lang, 255, None, 0, align)
+    return np.asarray(im).astype(int)
+
+
+def light(letter, both):
+    """The pixels' worth of ground between a letter and its mark, in the row where the two are nearest."""
+    mark, out = np.where(letter > 0, 0, both), 99.0
+    for r in np.flatnonzero((mark > 128).any(axis=1)):
+        near = letter[max(0, r - 1):r + 2].max(axis=0)
+        if (near > 60).any():
+            i, j = np.flatnonzero(near >= near.max() * 0.9)[-1], np.flatnonzero(mark[r] >= mark[r].max() * 0.9)[0]
+            out = min(out, float((255 - np.minimum(255, near[i:j + 1] + mark[r][i:j + 1])).sum()) / 255 if j > i else 0.0)
+    return out
+
+
+NEAR = (("en_comic", "fr", ("À,", "A.", "Á,", "E.", "L,", "K.")), ("en_comic_light", "es", ("Á,", "K.")), ("en_comic_italic", "pt", ("Ã,", "L.")),
+        ("ru_comic", "ru", ("А,", "Д,", "Щ.", "К,", "Х.")), ("ru_comic_light", "ru", ("А,", "Ц.")), ("en_shout", "en", ("A,", "M.")), ("ru_shout", "ru", ("А,", "Х.")))
+for key, code, pairs in NEAR:
+    low, moved = [], 0
+    for size in (11, 14, 18, 30, 48):
+        for x in (20.0, 20.3, 20.5, 20.8):
+            for p in pairs:
+                letter, both = line_at(p[0], key, code, size, x), line_at(p, key, code, size, x)
+                got, need = light(letter, both), max(1.0, 0.06 * size - 0.35)
+                if got < need:
+                    low.append(f"{p} {size} px: {got:.1f}")
+                moved += bool((both[letter > 128] < letter[letter > 128]).any())
+    check(not low and not moved, f"{key}: a mark at the leg of its letter has room ({len(low)} too near: {', '.join(low[:4])}; {moved} letters moved)")
+
+
+def plain_line(text, key, lang, size):
+    f, im = fonts.font(key, size, lang), Image.new("L", (760, 3 * size), 0)
+    ImageDraw.Draw(im).text((20, size * 1.5), text, font=f, fill=255, anchor="lm")
+    return np.asarray(im).astype(int)
+
+
+same_as = [(k, t, s) for k, c, t in (("en_comic", "fr", "NON. ON EST LIBRES, MAIS"), ("en_comic", "en", "2.5 A.M"), ("ru_comic", "ru", "НО ВОТ И МЫ. ОН"), ("en_comic", "en", "WHAT NOW?"))
+           for s in (27, 40) if (line_at(t, k, c, s) != plain_line(t, k, c, s)).any()]
+check(not same_as, f"a mark that has its room stays, and so does one between two letters it does not touch ({same_as})")
+
+
+def gaps(a, least):   # -> [(start, end)] of the empty columns between words
+    ink = np.flatnonzero((a > 60).any(axis=0))
+    return [(int(i), int(j)) for i, j in zip(ink, ink[1:]) if j - i > least]
+
+
+old, new = plain_line("VIENS LÀ, IL", "en_comic", "fr", 30), line_at("VIENS LÀ, IL", "en_comic", "fr", 30)
+(a, b), (c, d) = gaps(old, 6)[-1], gaps(new, 6)[-1]
+check(c > a and d - c == b - a, f"the word behind the mark moves on with it: the space between them stays ({b - a} and {d - c} px)")
+# in a row that is just as long as the line: nothing passes its ends, the space gives the room
+for key, code, text in (("en_comic", "fr", "VIENS LÀ, IL Y EN A."), ("ru_comic", "ru", "ДА, ТУДА. ТАК, ВОТ"), ("en_shout", "en", "BOOM, STOP. HEY, YOU")):
+    out = []
+    for size in (14, 20, 30):
+        w = fonts.font(key, size, code).getlength(text)
+        ink, was = (np.flatnonzero((x > 60).any(axis=0)) for x in (line_at(text, key, code, size, 20.0, (0.0, w), "center"), plain_line(text, key, code, size)))
+        out.append((int(was[0] - ink[0]), int(ink[-1] - was[-1])))
+    check(all(max(e) <= 2 for e in out), f"{key}: a line in a row of just its length keeps to it (past its ends: {out} px)")
+f = fonts.font("en_comic", 14, "fr")
+check(abs(f.getlength("LÀ, IL") - ImageFont.truetype(f.path, 14).getlength("LÀ, IL")) < 0.01, "a line is measured as before: its breaks and its size stay")
 
 # the picture signs' own font: exactly the signs of art_text, as wide as a Chinese character and at its height; it lends, nobody chooses it
 from fontTools.ttLib import TTFont  # noqa: E402

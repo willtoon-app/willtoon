@@ -1160,4 +1160,36 @@ for _a, _f, _want, _why in (
         ("The harbour is closed.", "ha" * 2000, True, "a second reading far longer than the text")):
     check(checks.doubtful_reading(_a, _f) is _want, f"doubtful_reading: {_why} -> {_want}")
 
+# ---- nothing_lost: words the finder saw and the copy leaves out whole come back in their place. Made-up lines.
+for _c, _f, _parts, _sep, _want, _why in (
+        ("心配しないで。手をつないで。", "心配しないで。手をつないで。えっ？ううん。", ("心配しないで。手をつないで。", "えっ？ううん。"), "", "心配しないで。手をつないで。えっ？ううん。", "the second balloon's words"),
+        ("心配しないで。手をつないで。", "はい。心配しないで。手をつないで。", ("はい。", "心配しないで。手をつないで。"), "", "はい。心配しないで。手をつないで。", "the first balloon's two letters"),
+        ("心配しないで。手をつないで。", "心配しないで。あ。手をつないで。", ("心配しないで。", "あ。", "手をつないで。"), "", "心配しないで。手をつないで。", "one letter is none"),
+        ("걱정하지 마. 손을 잡아.", "걱정하지 마. 손을 잡아. 뭐라고? 언제?", ("걱정하지 마. 손을 잡아.", "뭐라고? 언제?"), " ", "걱정하지 마. 손을 잡아. 뭐라고? 언제?", "Korean"),
+        ("Hold my hand.", "HOLD MY HAND. WHAT? NO!", ("HOLD MY HAND.", "WHAT? NO!"), " ", "Hold my hand. WHAT? NO!", "English"),
+        ("Hold my hand and count to ten.", "HOLD MY HAND AND DO NOT BE AFRAID AND COUNT TO TEN.", (), " ", None, "one block: a long run in the middle"),
+        ("The harbour is closed until noon.", "THE HARBOUR IS CLOSED UNTIL NOON", (), " ", "The harbour is closed until noon.", "the same twice"),
+        ("Do not reuse", "Do not reproduce", (), " ", "Do not reuse", "half a word is none"),
+        ("The harbour is closed until noon.", "Our barber was cross at one moon.", (), " ", "The harbour is closed until noon.", "two other sentences are not mixed"),
+        ("先生は学校へ行った", "先生せんせいは学校がっこうへ行った", (), "", "先生は学校へ行った", "small kana that say how a word is read"),
+        ("先生は学校へ行った", "せんせい先生は学校へ行った", (), "", "先生は学校へ行った", "…also read before the word"),
+        ("先生は学校へ行った", "だからいったのに先生は学校へ行った", (), "", "だからいったのに先生は学校へ行った", "too many kana for that: words"),
+        ("心配しないで", "うん心配しないで", ("うん", "心配しないで"), "", "うん心配しないで", "a block of its own before a kanji"),
+        ("「心配しないで」", "「うん」「心配しないで」", ("「うん」", "「心配しないで」"), "", "「うん」「心配しないで」", "marks"),
+        ("もう帰ろう。", "もう帰ろう。もう帰ろう。", ("もう帰ろう。", "もう帰ろう。"), "", "もう帰ろう。", "a text the finder found twice"),
+        ("ははは、まさか", "はははははははははははははははは、まさか", (), "", "ははは、まさか", "one sound over and over"),
+        ("まさか", "まさか。はははははは", ("まさか。", "はははははは"), "", "まさか。はははははは", "a laugh in a balloon of its own"),
+        ("もう帰るぞ。", "もう帰るぞ。", ("もう帰るぞ。",), "", "もう帰るぞ。", "nothing left out"),
+        ("파티 얘기는 못 들었어.", "어젯밤에 어디 있었어? 쇠티 얘기는 못 들었어.", (), " ", "어젯밤에 어디 있었어? 파티 얘기는 못 들었어.", "the letter behind the gap read otherwise: the word stays whole"),
+        ("戻ったらドアが開いていた。", "鍵をよこせ、何も聞くな。間ったらドアが開いていた。", (), "", "鍵をよこせ、何も聞くな。戻ったらドアが開いていた。", "... also without spaces"),
+        ("昨日の夜はどこにいたの?", "昨日の夜はどこにいたな?鍵をよこせ、何も聞くな。", (), "", "昨日の夜はどこにいたの?鍵をよこせ、何も聞くな。", "... and the letter before the gap"),
+        ("Hm.", "", (), " ", "Hm.", "the finder read nothing"),
+        ("aaaaaaab" * 2500, "aaaaac" * 3300, (), " ", "aaaaaaab" * 2500, "two texts no balloon holds are not compared (it would take hours)"),
+        ("...", "HELLO THERE", (), " ", "...", "a copy without letters stays (another rule's)")):
+    _got = checks.nothing_lost(_c, _f, _parts, _sep)
+    if _want is None:
+        check("NOT BE AFRAID" in _got and _got.startswith("Hold my hand") and _got.endswith("count to ten."), f"nothing_lost: {_why} ({_got})")
+    else:
+        check(_got == _want, f"nothing_lost: {_why} ({_got[:200]})")
+
 check.done()

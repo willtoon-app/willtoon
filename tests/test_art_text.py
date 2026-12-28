@@ -104,9 +104,14 @@ for t in ("💢", "💦💦", " 💤 ", "⚡", "⚡\ufe0f", "😊", "💢\n💢"
           f"only a picture sign, in a balloon or not: {ascii(t)}")
 for t in ("", " ", "\ufe0f", "💢!", "やめて💢", "💤 zzz", "!", "?!", "…", "♥", "♡", "★", "♪", "♫", "→", "=", "Z", "💢♥", "🆗", "🈲", None, 6):
     check(not art_text.sign(dict(SGN, src=t)), f"no mere picture sign: {ascii(t)}")
+for t in ("♪", "♪♫♬", "♪ ♫\n♩", "♥", "♡♡", "★", "♥\ufe0f", "💢♥"):
+    check(art_text.sign(dict(SGN, src=t, bubble=0)) and art_text.same(dict(SGN, src=t, bubble=0)), f"a balloon with only notes, hearts or stars: {ascii(t)}")
+for t in ("ラララ♪", "♪ la la", "♥!", "…♥", "!?", "…", "♪3", "→", ""):
+    check(not art_text.sign(dict(SGN, src=t, bubble=0)), f"words or marks beside them are lettered: {ascii(t)}")
+check(not art_text.sign(dict(SGN, src="♪", bubble=0, hand=True)), "a box a person added is theirs, also with a note")
 check(not art_text.sign(dict(SGN, hand=True)) and not art_text.sign(None) and not art_text.sign({"bubble": None}), "a box a person added is theirs")
 for opts in (NAR, ALL, {}, {**NAR, "sfx": True}, {**ALL, "sfx": True}):
-    for u in (NUM, dict(NUM, ground="plain"), dict(NUM, kind="sfx"), SGN, dict(SGN, bubble=0), dict(SGN, kind="sfx"), ADR, dict(ADR, bubble=0), dict(ADR, kind="sfx"), dict(ADR, src="www.example.com", ground="art")):
+    for u in (NUM, dict(NUM, ground="plain"), dict(NUM, kind="sfx"), SGN, dict(SGN, bubble=0), dict(SGN, src="♪♫", bubble=0), dict(SGN, kind="sfx"), ADR, dict(ADR, bubble=0), dict(ADR, kind="sfx"), dict(ADR, src="www.example.com", ground="art")):
         check(translate.keep_default(u, opts) and keep_of(u, {}, opts) and keep_of(u, None, opts) and art_plan._kept(u, {}, opts),
               f"a number, an address, a sign starts kept in every rule ({u['src']}, {u['kind']}, {u['ground']}, {opts})")
         check(keep_of(u, {"keep": False}, opts) is False and art_plan._kept(u, {"keep": False}, opts) is False,

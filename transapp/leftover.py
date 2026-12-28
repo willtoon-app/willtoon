@@ -237,7 +237,7 @@ def _kind(box, text, src, layout=None, cls=None):
 
     bubbles = layout.get("bubbles") if isinstance(layout, dict) else None
     for bb in bubbles if isinstance(bubbles, list) else ():
-        b = bb.get("bbox") if isinstance(bb, dict) else None
+        b = bb.get("bbox") if isinstance(bb, dict) and not bb.get("drawn") else None   # ("drawn": a face, no balloon)
         try:
             if isinstance(b, (list, tuple)) and len(b) == 4 and _inside(box, [float(v) for v in b]) > 0.5:
                 return "bubble"

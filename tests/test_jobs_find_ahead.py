@@ -144,6 +144,7 @@ check(bool(over) and calls(jobs, jid, "finder_ahead") == [P], "the run starts on
 check(kept(jobs, jid) == P, f"the pass keeps every page's answer while no page is read yet ({kept(jobs, jid)})")
 check([m["laid"] for m in marks(jobs, jid)] == [[], []], "…it needed no reading: none was there at its start or its end")
 check(all(m["env"] for m in marks(jobs, jid)), "…its worker has the finder's settings (TRANSAPP_FINDER), as the stage's has")
+wait_for(lambda: len(calls(jobs, jid, "detect")) >= 2, 60)   # (the pass can be over before both have written their start)
 check(sorted(calls(jobs, jid, "detect")) == [P[0::2], P[1::2]],
       f"the reading runs in ahead_readers = 2 processes meanwhile (gpu.page_slots is 4) ({calls(jobs, jid, 'detect')})")
 check(jobs.gate.holder == "vision:" + jid and jobs.readers == {jid: 2} and calls(jobs, jid, "finder") == [],

@@ -790,14 +790,205 @@ def realign(data, units):
     return len(wrong)
 
 
-def own_only(data, units):
-    """Takes the text out of every line whose copied letters open another piece (`misplaced`, by the copy alone: an open
-    end, `spilled`, is no proof), in place: the line retry puts sentences together and must not take a neighbour's."""
+def _texts(units):
+    out = {}
+    for u in units or []:
+        try:
+            out[int(u["id"])] = u.get("src") or ""
+        except (KeyError, TypeError, ValueError):
+            pass
+    return out
+
+
+def _nearly(start, text):
+    """Do the copied letters read like the first letters of `text` with a letter or two put right (a reading mistake the
+    model corrected as it copied)?"""
+    a, b = _plain(start), _plain(text)
+    return len(a) >= 2 and any(difflib.SequenceMatcher(None, a, b[:n], False).ratio() >= 0.7
+                               for n in (len(a) - 1, len(a), len(a) + 1))
+
+
+def _middle(start, text, sure=False):
+    """Where in `text` the copied letters begin when they stand in its middle: the second half of a piece the model cut in
+    two. 0: not there. In a script written with spaces they begin a word. sure: a letter more is asked for, so that chance
+    (THE, うん) is no proof."""
+    a, letters, at = _plain(start), "", []
+    spaced = not any(ord(c) > 0x2E7F for c in a)
+    if len(a) < 2 + spaced + sure:
+        return 0
+    for n, ch in enumerate(text or ""):
+        for c in _plain(ch):
+            letters += c
+            at.append(n)
+    p = letters.find(a, 1)
+    while p > 0 and (at[p] == 0 or (spaced and text[at[p] - 1].isalnum())):
+        p = letters.find(a, p + 1)
+    return at[p] if p > 0 else 0
+
+
+def _word_in(start, text):
+    """Is the copy (also one of a single letter: 난, 私, I) a whole word in the middle of `text`?"""
+    a = re.sub(r"^\W+|\W+$", "", str(start or ""))
+    return bool(a) and re.search(r"\W" + re.escape(a) + r"(?!\w)", text or "", re.I) is not None
+
+
+def whose(start, i, texts, sure=False):
+    """Whose words did the model copy beside the line it gave piece `i`? texts = {id: source text} of the whole page.
+    -> i (its own), another id (the letters open that piece clearly better, `misplaced`'s rule, or stand in its middle,
+    `_middle`), or None (no copy, or nobody's words: says nothing). The whole copy found in a piece goes before a few letters
+    in common with the beginning of one: those can be chance (THAT'S MY, THE WIND)."""
+    a, own = _plain(start), _plain(texts.get(i))
+    if not a:
+        return i if not own and str(start or "").strip() else None   # ("…" for a piece that is only "…")
+    mine = _start_score(start, texts.get(i))
+    best, other = 0, None
+    for j in sorted(texts, key=lambda j: abs(j - i)):   # (the nearest of several pieces that begin alike)
+        s = _start_score(start, texts[j]) if j != i else 0
+        if s > best:
+            best, other = s, j
+    better = other is not None and best >= 2 and best >= mine + 2
+    if better and best == len(a):
+        return other
+    if mine == len(a) or (len(a) >= 2 and a in own) or _nearly(start, texts.get(i)):
+        return i
+    near = [j for j, t in texts.items() if j != i and _middle(start, t, sure)]
+    if near:
+        return min(near, key=lambda j: abs(j - i))
+    if better:
+        return other
+    before = max((j for j in texts if j < i), default=None)
+    if not (sure or mine) and before is not None and _word_in(start, texts[before]):
+        return before
+    return i if mine >= 2 or (mine and mine * 2 >= len(a) and len(a) <= len(own) + 2) else None
+
+
+def from_line(x):
+    """Are the letters beside a line the first ones of the line itself (the model began its translation there, no copy of the
+    piece)? They tell nothing about whose words it holds: between two languages of one script they open some piece by chance
+    (So … / SORRY), and a right line would be thrown away."""
+    a = _plain(str(x.get("start") or ""))
+    return bool(a) and _plain(str(x.get("text") or "")).startswith(a)
+
+
+def astray(data, units):
+    """{id: other id} for every line that is not on its own piece: `misplaced`, and a line whose letters stand in the middle of
+    another piece (`whose`)."""
+    lines, texts = (data or {}).get("lines") or [], _texts(units)
+    out = misplaced(lines, units)
+    for x in lines:
+        if isinstance(x, dict) and str(x.get("id")).isdigit() and int(x["id"]) in texts:
+            i = int(x["id"])
+            j = whose(x.get("start"), i, texts)
+            if j not in (i, None) and not from_line(x):
+                out.setdefault(i, j)
+    return out
+
+
+def own_line(data, units, i):
+    """The reply's line of piece `i` when its copied letters are the piece's own, else None. The line's text is the whole of
+    what the reply gave the piece (`repair_ids` has put two halves together under the first)."""
+    texts = _texts(units)
+    for x in (data or {}).get("lines") or []:
+        if isinstance(x, dict) and str(x.get("id")) == str(i) and str(x.get("text") or "").strip():
+            return x if whose(x.get("start"), i, texts) == i else None
+    return None
+
+
+def cut_place(start, text):
+    """The place in `text` where the model cut the piece in two, told by the letters it copied for the second half (`_middle`);
+    marks written on to that word (…so) go with it. 0: it did not."""
+    n = 0 if _plain(text).startswith(_plain(start)) else _middle(start, text)
+    while n and not text[n - 1].isalnum() and not text[n - 1].isspace() and " " in text[:n].strip():
+        n -= 1
+    return n if text[:n].strip() else 0
+
+
+def begun_late(start, text):
+    """The place in its own piece where a line begins that left the piece's first part out, told by its copied letters. 0: it
+    begins at the beginning (up to two letters may come first: an OCR speck)."""
+    n = 0 if _start_score(start, text) == len(_plain(start)) else cut_place(start, text)
+    return n if len(_plain((text or "")[:n])) > 2 else 0
+
+
+def doubtful(data, units, around=None, lost=()):
+    """The pieces of a reply whose line is not surely their own, told by the copied letters alone (`whose`), and by `lost`:
+    the ids the reply gave twice or not at all (`id_faults`). around: all pieces of the page, when only some were asked.
+    -> (ids, {id: places where the model cut that piece in two}); (set(), {}) for a clean reply.
+
+    In doubt are: a piece whose line carries another piece's letters; the piece those letters come from (its own line, if it
+    has one, holds only a part of it); a piece whose line begins in its middle (`begun_late`), with every other one that
+    holds those letters too; and, once one line of the reply is off, every line whose copy says nothing, with the piece
+    before it, or fits another piece just as well, and the line before a piece no line speaks for (two pieces in one line)."""
+    texts = _texts(around if around is not None else units)
+    order = list(_texts(units))
+    ids, cuts, silent, alike, spoken = {i for i in lost if i in order}, {}, set(), set(), set()
+    for x in (data or {}).get("lines") or []:
+        try:
+            i, start = int(x.get("id")), str(x.get("start") or "").strip()
+        except (TypeError, ValueError, AttributeError):
+            continue
+        if i not in order or not start:
+            continue
+        j = whose(start, i, texts)
+        if j is None or (j != i and from_line(x)):
+            silent.add(i)
+            continue
+        spoken.add(j)
+        n = begun_late(start, texts[i]) if j == i else cut_place(start, texts[j])
+        if j != i:
+            ids |= {i, j} & set(order)
+        elif n:
+            ids |= {k for k in order if k != i and _middle(start, texts[k])}
+        elif any(_start_score(start, t) == len(_plain(start)) and t != texts[i] for t in texts.values()):
+            alike.add(i)
+        if n and j in order:
+            ids.add(j)
+            cuts.setdefault(j, set()).add(n)
+    if ids:
+        ids |= alike
+        for n, i in enumerate(order):
+            if i in silent:
+                ids |= {i, order[max(0, n - 1)]}
+            elif spoken and i not in spoken and n:
+                ids.add(order[n - 1])
+    return ids, cuts
+
+
+def cut_up(u, places):
+    """A piece the model cut in two, as its parts (`places`: `doubtful`'s), numbered 1, 2 …; [] when it has none, or when a
+    reader's comment is about all of it (as in `by_sentence`)."""
+    text = u.get("src") or ""
+    ends = [0] + sorted(n for n in places or () if 0 < n < len(text)) + [len(text)]
+    parts = [p for p in (text[a:b].strip() for a, b in zip(ends, ends[1:])) if p]
+    if len(parts) < 2 or wishes([u], "", ""):
+        return []
+    return [{**u, "id": n, "src": p, "shown": "", "seams": ""} for n, p in enumerate(parts, 1)]
+
+
+def put_together(texts, dst):
+    """The translations of a piece's parts (`cut_up`) as its one line: where a pause ends one part and begins the next, one
+    pause."""
+    line = ""
+    for t in texts:
+        t = t.strip()
+        if _LINE_TRAILS.search(line):
+            t = re.sub(r"^(?:\.\.+|[…‥⋯]+)\s*", "", t) or t
+        line = _join_text(line, t, dst)
+    return line
+
+
+def own_only(data, units, around=None):
+    """Takes the text out of every line whose copied letters are another piece's (`misplaced` and `whose`, by the copy
+    alone: an open end, `spilled`, is no proof), in place: a line asked again, and a sentence of one, must not be a
+    neighbour's. around: all pieces of the page, when only some were asked."""
     lines = (data or {}).get("lines") or []
+    texts = _texts(around if around is not None else units)
     wrong = misplaced([{**x, "text": ""} for x in lines if isinstance(x, dict)], units)
     for x in lines:
-        if isinstance(x, dict) and str(x.get("id")).isdigit() and int(x["id"]) in wrong:
-            x["text"] = ""
+        if isinstance(x, dict) and str(x.get("id")).isdigit():
+            i, start = int(x["id"]), x.get("start")
+            if i in texts and not _nearly(start, texts[i]) and not from_line(x) and (i in wrong or whose(start, i, texts, True) not in (i, None)):
+                x["text"] = ""
 
 
 def id_faults(data, units):
@@ -1657,8 +1848,9 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     finder placed (found) take it; the others keep the reader's text. A unit's new source = the reading with its line
     breaks folded as apply_reading folds them (the source's joiner); the old one is kept as "src_finder" on the unit, and
     on its block when the unit has one block only (block and unit then agree; a unit of several blocks keeps its blocks
-    as they are). An empty answer, none, or the instructions coming back keep the finder's text. A unit left with stray
-    letters only starts as "keep original". Marks the layout "finder_read" = how. -> number of units changed."""
+    as they are); words the finder saw and the copy leaves out are put back (checks.nothing_lost; "put_back" on the unit).
+    An empty answer, none, or the instructions coming back keep the finder's text. A unit left with stray letters only
+    starts as "keep original". Marks the layout "finder_read" = how. -> number of units changed."""
     sep = langs.source(src).joiner
     blocks = [b for b in _dicts(lay.get("blocks")) if _int(b.get("id")) is not None]
     found = {_int(b["id"]) for b in blocks if b.get("found")}
@@ -1672,7 +1864,11 @@ def apply_piece_reading(lay, texts, src, how="translator"):
         if not new or not_a_reading(new) or not_a_reading(new, _PIECE_INSTRUCTION):
             continue
         old = u.get("src") or ""
+        said, new = new, checks.nothing_lost(new, sep.join(old.split()), [sep.join(str(by[i].get("src") or "").split()) for i in ids if i in by], sep)
         u["src_finder"], u["src"] = old, new
+        u.pop("put_back", None)
+        if new != said:
+            u["put_back"] = True   # (words read once only: the line is marked "Check", jobs.mark_readings)
         if len(ids) == 1 and ids[0] in by:
             b = by[ids[0]]
             b["src_finder"], b["src"] = b.get("src") or "", new

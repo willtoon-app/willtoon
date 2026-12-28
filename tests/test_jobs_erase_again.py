@@ -141,6 +141,18 @@ check(jobs_mod.keep_unerased_art(rp2, lp2, tp2) == [3] and rj(tp2)["units"]["3"]
       and "keep" not in rj(tp2)["units"]["1"] and jobs_mod.keep_unerased_art(rp2, lp2, tp2) == [],
       "keep_unerased_art: a piece on the art left by the erase is kept; a balloon's line, an unmeasured or an empty "
       "piece not; a second call keeps nothing more")
+# a line in a balloon the drawing shines through whose letters could not be told from it (the report's `through`): kept as drawn, in the balloon or
+# with no balloon known; not one a person chose to letter, nor one without a translation
+wj(lp2, {"units": [{"id": 1, "bubble": 0}, {"id": 2, "bubble": None}, {"id": 3, "bubble": 0, "keep": False}, {"id": 4, "bubble": 0}, {"id": 5, "bubble": 0}]})
+wj(tp2, {"units": {"1": {"tr": "a"}, "2": {"tr": "b"}, "3": {"tr": "c"}, "4": {"tr": ""}, "5": {"tr": "e"}}})
+wj(rp2, {"units": {**{str(i): {"ink": 0, "through": True} for i in (1, 2, 3, 4)}, "5": {"ink": 0}}})
+check(jobs_mod.keep_unerased_art(rp2, lp2, tp2) == [1, 2] and [rj(tp2)["units"][str(i)].get("keep_why") for i in range(1, 6)] == ["art", "art", None, None, None]
+      and jobs_mod.keep_unerased_art(rp2, lp2, tp2) == [],
+      f"keep_unerased_art: a line the drawing shines through, its letters not sure, stays as drawn ({rj(tp2)['units']})")
+wj(lp2, {"units": [{"id": 1, "bubble": 0}, {"id": 2, "bubble": None}, {"id": 3, "bubble": None}, {"id": 4, "bubble": None}]})
+wj(tp2, {"units": {"1": {"tr": "a"}, "2": {"tr": "b"}, "3": {"tr": "c"}, "4": {"tr": ""}}})
+wj(rp2, {"units": {"1": {"fault": "not_erased"}, "2": {"fault": "not_measured"}, "3": {"fault": "not_erased"}, "4": {"fault": "not_erased"}}})
+jobs_mod.keep_unerased_art(rp2, lp2, tp2)
 # WHY it was kept is on the piece (MissedText slice 4, the 쾅쾅 case): a kept piece with no reason looks like the person's
 # own choice and nothing says why a sound effect with 🔊 on is still drawn
 check(rj(tp2)["units"]["3"].get("keep_why") == "art",

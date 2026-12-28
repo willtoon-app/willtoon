@@ -343,7 +343,15 @@ stale[10:60, 10:60] = 1
 clean = pb.own_labels(stale, lay1)
 check(set(np.unique(clean)) == {0, 1} and (clean[10:60, 10:60] == 1).all() and clean.dtype == np.uint8 and stale.max() == 7,
       f"labels no balloon stands behind are cleared, the others stay ({np.unique(clean)})")
+_two = np.zeros((300, 300), np.uint8)   # the cut half (3) lies along its balloon (2); another one (1) touches it at a corner, its box round both
+_two[20:120, 20:280], _two[120:260, 60:200], _two[180:190, 200:290] = 2, 3, 1
+check(pb.own_labels(_two, {"bubbles": [{"bbox": [55, 115, 290, 262]}, {"bbox": [20, 20, 280, 260]}]})[200, 100] == 2, "a cut half that touches two balloons goes back to the one it lies along")
 check(pb.own_labels(clean, lay1) is clean and pb.own_labels(None, lay1) is None, "nothing to clear: the same map comes back")
+half = clean.copy()
+half[35:60, 10:60] = 2
+check(np.array_equal(pb.own_labels(half, lay1), clean), "the half of a balloon such a run cut in two goes back to it")
+half[60:90, 10:60] = 2
+check(np.array_equal(np.unique(pb.own_labels(half, lay1)), [0, 1]) and not pb.own_labels(half, lay1)[35:90].any(), "a box that only touches a balloon does not")
 
 # ---- a narration box at a panel's side is told to the translator as a caption, one inside the picture as speech
 im, d = page()

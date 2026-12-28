@@ -8,6 +8,7 @@ import numpy as np
 from PIL import Image
 
 from .. import langs
+from . import see_through
 from .common import (device, dilate, emit, job_options, keep_of, load_rgb, models_dir, pages_of, read_json,
                      save_picture, src_path,
                      trans_text, write_json)
@@ -2377,7 +2378,8 @@ def erase_report(job, page, lay, opts, src, clean, first=False, strays=()):
     share of its letters, taken against their local ground, left as in the source (letters_left).
     {"units": {id: {"ink": px or null, "blobs": n or null, "same": share, "left": share, "fault": "ink_left",
     "not_erased" (same >= SAME_FAULT, or left >= LEFT_FAULT) or "not_measured" (neither ink nor same), else absent;
-    "none": true for an added text box without letters}}}.
+    "none": true for an added text box without letters; "through": true for a line whose letters nobody could tell from the
+    drawing that shines through its balloon (not_sure_through)}}}.
     `first`: keep_choices (the very choices the erase's mask was made with); `strays`: measure."""
     tlab = np.array(Image.open(os.path.join(job, "masks", page + "_text.png"))).astype(np.int32)
     bp = os.path.join(job, "masks", page + "_bubbles.png")
@@ -2404,6 +2406,7 @@ def measure(lay, tlab, blab, gone, kept, src, clean, strays=()):
     if strays:
         alone.update(letters_only(src, lay, tlab, blab, ids, kept, set(strays)))
     words = words_on_art(src, lay, tlab, blab, ids, kept)
+    unsure = not_sure_through(src, lay, tlab, blab, ids, {**words, **alone})
     if words:
         lay, tlab = by_letters(lay, tlab, words)
     if alone:
@@ -2510,6 +2513,8 @@ def measure(lay, tlab, blab, gone, kept, src, clean, strays=()):
             e["left"] = left
             if left >= LEFT_FAULT and e.get("fault") in (None, "not_measured"):
                 e["fault"] = "not_erased"
+        if any(i in unsure for i in u["blocks"]):   # (it stays as drawn, whole: jobs.keep_unerased_art)
+            e["through"] = True
         rep[str(u["id"])] = e
     return rep
 
@@ -3713,7 +3718,7 @@ def small_marks(sub, t, letters, boxes, size, col, text):
     taken letter by letter), or right behind the last (a full stop)."""
     import cv2
     lum, got = sub.mean(axis=2), np.zeros(letters.shape, bool)
-    signs = any(not c.isalnum() and not c.isspace() for c in text or "")
+    signs, asks = any(not c.isalnum() and not c.isspace() for c in text or ""), any(c in "?!？！" for c in text or "")
     rows, cols = np.flatnonzero(t.any(axis=1)), np.flatnonzero(t.any(axis=0))
     upright = np.ptp(rows) > 1.5 * np.ptp(cols) and any(ord(c) > 0x2E80 for c in text or "")
     a, b = (1, 0) if upright else (0, 1)   # (along the line, across it)
@@ -3723,7 +3728,8 @@ def small_marks(sub, t, letters, boxes, size, col, text):
         area, big = np.maximum(st[:, cv2.CC_STAT_AREA], 1), np.maximum(st[:, cv2.CC_STAT_WIDTH], st[:, cv2.CC_STAT_HEIGHT])
         ok = (np.bincount(lab[letters | got], minlength=n) == 0) & (np.bincount(lab[dilate(t, 2)], minlength=n) >= 0.95 * area) & (big <= 0.5 * size)
         ok[0] = False
-        for i in np.flatnonzero(ok):
+        tail = []
+        for i in sorted(np.flatnonzero(ok), key=lambda i: st[i, a]):   # (along the line: the second dot of ... stands behind the first)
             p, q = st[i, :2], st[i, :2] + st[i, 2:4]
             ok[i] = False
             at = np.s_[p[1]:q[1], p[0]:q[0]]
@@ -3737,6 +3743,11 @@ def small_marks(sub, t, letters, boxes, size, col, text):
                 before, behind = p[a] - hi[line, a], lo[line, a] - q[a]
                 before, behind = before[before >= -1], behind[behind >= -1]
                 ok[i] = len(before) and before.min() <= (0.9 if len(behind) and behind.min() <= 0.9 * size else 0.4) * size
+                gap = p[1] - hi[:, 1]   # (under its own ? or !, none beside it as low)
+                ok[i] |= asks and ((lo[:, 0] - room <= p[0]) & (q[0] <= hi[:, 0] + room) & (gap >= 0) & (gap <= 0.4 * size)).any()
+                ok[i] |= any(0 <= p[a] - e[a] <= 0.5 * size and abs(p[b] - f[b]) <= 0.15 * size for f, e in tail)
+            if ok[i]:
+                tail.append((p, q))
         got |= ok[lab]
     return got
 
@@ -3818,6 +3829,10 @@ def letters_on_lines(rest, letters, boxes, size, step, upright):
     return None if got.sum() > 0.5 * letters.sum() else got if got.sum() >= 0.01 * letters.sum() else np.zeros(letters.shape, bool)
 
 
+SLIM_LETTERS = "lI1!¡iíìîïjtfrJ|"   # text_letters: letters that can be one upright stroke in some hand
+STROKES_DENSE = 1.3   # text_letters: ink of a mark over what one stroke of its width and length has (dense Chinese 1.37 to 1.6; strands of hair 1.17 at most)
+
+
 def text_letters(im, tm, text):
     """🔒 Words written on a drawing whose text mask `tm` is their whole box: the letters alone. (One box over two heads went to
     the eraser model whole, and both heads were painted away.) Dark letters, from the marks sfx_strokes finds: of one ink (a
@@ -3853,11 +3868,13 @@ def text_letters(im, tm, text):
         v = lum[y:y + h, x:x + w][c]
         return np.median(sub[y:y + h, x:x + w][c][v <= np.percentile(v, 40)], axis=0)
 
-    def light_round(i):
+    def light_round(i, others=None):   # (`others`: the letters; what of the ring lies on another one says nothing about the ground)
         x, y, w, h = st[i, :4]
         win = np.s_[max(0, y - 5):y + h + 5, max(0, x - 5):x + w + 5]
         c = lab[win] == i
-        return (lum[win][dilate(c, 4) & ~dilate(c, 2)] > 130).mean() >= 0.75
+        ring = dilate(c, 4) & ~dilate(c, 2)
+        bare = ring & ~dilate(others[win] & ~c, 2) if others is not None else ring
+        return (lum[win][bare if bare.sum() >= 0.3 * ring.sum() else ring] > 130).mean() >= 0.75
 
     col = np.median([ink_of(i) for i in np.flatnonzero(main)], axis=0)
     others = []   # (as large as letters, light all round, in another ink: place, ink)
@@ -3894,6 +3911,7 @@ def text_letters(im, tm, text):
     # as dark as the letters counts, then once more only what is just as dark. Letters that touch each other, letters the box cuts,
     # the next word: on the line of the others)
     asia = any(ord(c) > 0x2E80 for c in read)
+    slim = 0 if asia else sum(c in SLIM_LETTERS for c in read)
     step = max(size, 0.9 * float(big[main].max()))   # (a syllable is written in several marks, each smaller than the letter)
     _, lab0, st0, _ = cv2.connectedComponentsWithStats(((np.abs(sub - col).sum(axis=2) <= 150) & (lum < 130)).astype(np.uint8), connectivity=8)
     inside0 = np.bincount(lab0[dilate(t, 2)], minlength=len(st0)) / np.maximum(st0[:, cv2.CC_STAT_AREA], 1)
@@ -3905,6 +3923,15 @@ def text_letters(im, tm, text):
         ok[0] = False
         whole = inside >= 0.98
         flat = whole & asia & (big >= 4 * low) & (big >= 0.4 * size) & (big <= 1.25 * step)   # (the top of 言, 一, a thin ㅡ or ㅣ)
+        if slim:   # (an l of 2 x 21 px stayed on the page, one of a word that went; not more of them than were read: rain, hatching)
+            bar = whole & ~ok & (st[:, 3] >= 4 * st[:, 2]) & (big >= 0.7 * size) & (big <= 1.25 * step) & (area >= 8)
+            bar[[i for i in np.flatnonzero(bar) if not light_round(i) or np.abs(ink_of(i) - col).sum() > 110]] = False
+            flat |= bar & (bar.sum() <= slim)
+        if asia:   # (the ㅣ of 네 is as long as the syllable, the marks `size` comes from are its parts: as long as another letter's stroke)
+            full = whole & (area >= 8) & (st[:, 3] > 1.25 * step) & (st[:, 3] <= 2 * step)
+            long = full & (low >= 0.12 * size)
+            for i in np.flatnonzero(full & (low < 0.12 * size) & (big >= 4 * low)):
+                flat[i] = any(abs(int(st[i, 3]) - int(st[j, 3])) <= 0.1 * st[i, 3] and abs(int(st[i, 1]) - int(st[j, 1])) <= 0.1 * st[i, 3] for j in np.flatnonzero(long))
         more = np.flatnonzero(~ok & (inside >= 0.2) & (area >= 8) & (low <= 1.4 * size) & (flat | (low >= 0.12 * size)) & (big >= np.where(whole, 0.3, 0.5) * size) & (big <= 4 * size))
         more = [i for i in more if i and (big[i] <= 1.6 * size or whole[i]) and np.abs(ink_of(i) - col).sum() <= 110 and (light_round(i) or inside[i] >= 0.9 and apart(i)) and not runs_on(i)]
         for _ in range(12):
@@ -3952,7 +3979,10 @@ def text_letters(im, tm, text):
     # (a drawing's lines, locks of hair or a chin: one of them far wider than most, 2.7 times and more where it was seen. Words: 1.9 at most)
     deep = cv2.distanceTransform(letters.astype(np.uint8), cv2.DIST_L2, 3)
     thick = np.array([deep[lab == i].max() for i in tall])
-    if thick.max() > 2.3 * np.median(thick) or deep.max() > 0.22 * size or np.mean([light_round(i) for i in tall if not flat[i]] or [0]) < 0.8 \
+    # (dense letters stand in each other's ring: that is no dark ground. Letters of several strokes each only, Chinese ones above all: a
+    # strand of hair among others is one stroke)
+    dense = np.median(area[tall] / (2 * thick * big[tall])) >= STROKES_DENSE
+    if thick.max() > 2.3 * np.median(thick) or deep.max() > 0.22 * size or np.mean([light_round(i, letters if dense else None) for i in tall if not flat[i]] or [0]) < 0.8 \
             or letters_missed(sub, t, letters, size, col):
         return None
     hidden = letters_on_lines(black & dilate(t, 2) & ~dilate(letters, 2), letters, st[tall, :4], size, step, asia and np.ptp(ys) > 1.5 * np.ptp(xs))
@@ -3982,21 +4012,45 @@ def text_letters(im, tm, text):
     return z, letters | hidden, go
 
 
-def words_on_art(im, lay, tlab, blab, ids, kept):
-    """The texts off balloons whose text mask is their whole box and which stand on a drawing, not on paper of any kind (those are
-    erased by their paper: ground_box, found_balloon, letters_on_paper, complete_glyphs), with their letters alone (text_letters).
-    -> {block id: text_letters}."""
+def is_box(tm):
+    """Is the text mask `tm` its text's whole box, no letter shapes (a turned box too)?"""
     import cv2
+    pts = np.argwhere(tm)
+    if len(pts) < 30:
+        return False
+    (_, _), (w, h), _ = cv2.minAreaRect(pts[:, ::-1].astype(np.float32))
+    return len(pts) >= BOX_MASK * (w + 1) * (h + 1)
+
+
+def seen_through(im, b, tm, own, others=None, strict=False):
+    """-> (the see-through balloon round the text `b` or None, its letters or None: see_through.balloon, .letters; `strict`: no letters asked).
+    When that look fails, (None, None): the text is erased as ever, and an event names the error (the app logs it)."""
+    try:
+        ball = see_through.balloon(im, tm, own, strict)
+        return ball, None if ball is None or strict else see_through.letters(im, tm, b.get("src"), ball, others)
+    except Exception as e:   # noqa: BLE001 - (it changes nothing of what it is given)
+        emit(through_error=e.__class__.__name__)
+        return None, None
+
+
+def words_on_art(im, lay, tlab, blab, ids, kept):
+    """The texts whose text mask is their whole box and which stand on a drawing, not on paper of any kind (those are erased by their
+    paper: ground_box, found_balloon, letters_on_paper, complete_glyphs), with their letters alone (text_letters). Off balloons, and in a
+    balloon the drawing shines through (see_through: the eraser model got the whole box, and the pale face behind the words was gone or
+    scribbles). A paper that does not hold all the letters is not theirs: the ones beside it stayed on the page under the new words.
+    -> {block id: text_letters}."""
     got = {}
     for b in lay["blocks"]:
-        if b["id"] not in ids or b.get("kind") != "text" or b.get("bubble") is not None and (blab == b["bubble"] + 1).any():
+        if b["id"] not in ids or b.get("kind") != "text":
             continue
-        tm = tlab == b["id"]
-        pts = np.argwhere(tm)
-        if len(pts) < 30:
+        tm, own = tlab == b["id"], balloon_of(b, blab)
+        if not is_box(tm):
             continue
-        (_, _), (w, h), _ = cv2.minAreaRect(pts[:, ::-1].astype(np.float32))
-        if len(pts) < BOX_MASK * (w + 1) * (h + 1):
+        ball, one = seen_through(im, b, tm, own, (tlab > 0) & ~tm)
+        if one is not None and not (one[1] & kept[one[0]]).any():
+            got[b["id"]] = one
+            continue
+        if own is not None and ball is None:
             continue
         one = text_letters(im, tm, b.get("src"))
         if one is None or (one[1] & kept[one[0]]).any():
@@ -4005,10 +4059,25 @@ def words_on_art(im, lay, tlab, blab, ids, kept):
             under = im[one[0]][at[one[0]] & ~dilate(one[2], 1)].astype(np.int32)
             return not len(under) or (np.abs(under - np.median(under, axis=0)).sum(axis=1) > 90).sum() < max(40, 0.01 * len(under))
 
-        inb = None if bare(tm) else found_balloon(im, b["bbox"], blab > 0)
-        if bare(tm) or inb is not None and (inb & tm).sum() >= 0.5 * tm.sum() and bare(inb & tm) \
-                or ground_box(im, b["bbox"], tm, blab > 0, kept) is not None or letters_on_paper(im, b["bbox"], tm, kept) is not None:
-            continue
+        def holds(at):   # (all the letters, but for their soft edge; or others too, which these letters lack: as before then)
+            if (one[1] & ~at[one[0]]).sum() <= 0.01 * one[1].sum():
+                return True
+            col, more = np.median(im[one[0]][one[1]], axis=0), at.copy()
+            more[one[0]] &= ~one[2]
+            return (np.abs(im[more].astype(np.int32) - col).sum(axis=1) <= 110).sum() > 0.05 * one[1].sum()
+
+        if own is None:
+            if bare(tm):
+                continue
+            inb = found_balloon(im, b["bbox"], blab > 0)
+            if inb is not None and (inb & tm).sum() >= 0.5 * tm.sum() and bare(inb & tm) and holds(inb):
+                continue
+            paper = ground_box(im, b["bbox"], tm, blab > 0, kept)
+            if paper is not None and holds(paper[0]):
+                continue
+            paper = letters_on_paper(im, b["bbox"], tm, kept)
+            if paper is not None and holds(paper[0]):
+                continue
         got[b["id"]] = one
     return got
 
@@ -4039,6 +4108,25 @@ def on_even_ground(im, out, z, go):
         pic[win][fill] = np.clip(col[fill] + 0.5, 0, 255).astype(np.uint8)
         left[win] &= ~fill
     return left
+
+
+def balloon_of(b, blab):
+    """The block's balloon on the map (HxW bool), or None: it has none there."""
+    own = blab == b["bubble"] + 1 if b.get("bubble") is not None else None
+    return own if own is not None and own.any() else None
+
+
+def not_sure_through(im, lay, tlab, blab, ids, words):
+    """The texts in a balloon the drawing shines through whose letters nobody is sure of (not in `words`, words_on_art's): the eraser model gets
+    the whole box, and half of the drawing comes back as scribbles. -> [block ids] (their lines stay as drawn: Jobs.keep_unerased_art)."""
+    got = []
+    for b in lay["blocks"]:
+        if b["id"] not in ids or b["id"] in words or b.get("kind") != "text" or b.get("hand"):   # (a person's own box: their word)
+            continue
+        tm = tlab == b["id"]
+        if is_box(tm) and (im[tm].astype(np.int32).mean(axis=1) < 110).sum() >= 30 and seen_through(im, b, tm, balloon_of(b, blab), strict=True)[0] is not None:
+            got.append(b["id"])
+    return got
 
 
 def by_letters(lay, tlab, words):
@@ -4174,6 +4262,7 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
     r = max(2, int(round(0.0035 * max(lay["w"], lay["h"]))))   # erase_mask's growth
     # (`src`: the picture with the words on a drawing painted where their ground is even; `theirs`: what the eraser model gets of them)
     words, src, theirs = words_on_art(im, lay, tlab, blab, ids, kept), im, np.zeros(tlab.shape, bool)
+    paper = blab   # (the balloons as paint_over sees them: without the places it gets, whose paper would wipe the drawing that shines through)
     if words:
         src = im.copy()
         for z, _letters, go in words.values():
@@ -4182,6 +4271,7 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
         tlab = np.where(np.isin(tlab, list(words)), 0, tlab)
         lay, ids = dict(lay, blocks=[b for b in lay["blocks"] if b["id"] not in words]), [i for i in ids if i not in words]
         mask = mask & dilate(np.isin(tlab, ids), r) | theirs
+        paper = np.where(theirs, 0, blab).astype(blab.dtype)
 
     def rest(done):
         """The picture with the pieces `done` painted, and what is left to erase on it."""
@@ -4196,13 +4286,13 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
 
     done = letters_only(im, lay, tlab, blab, ids, kept)
     pic, lay2, tlab2, mask2, left = rest(done)
-    out, lama = paint_over(pic, lay2, tlab2, blab, mask2, left, lama, load)
+    out, lama = paint_over(pic, lay2, tlab2, paper, mask2, left, lama, load)
     bad = strayed(pic, out, lay2, np.where(theirs & (tlab2 == 0), np.iinfo(np.int32).max, tlab2), blab, left)
     if bad:
         more = letters_only(im, lay, tlab, blab, ids, kept, bad)
         if more:
             pic, lay2, tlab2, mask2, left = rest({**done, **more})
-            out, lama = paint_over(pic, lay2, tlab2, blab, mask2, left, lama, load)
+            out, lama = paint_over(pic, lay2, tlab2, paper, mask2, left, lama, load)
             if told is not None:
                 told |= set(more)
         cuts = np.zeros(tlab.shape, bool)
@@ -4218,7 +4308,7 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
                 if told is not None:
                     told.add(b["id"])
         if cuts.any():
-            out, lama = paint_over(pic, lay2, np.where(cuts, 0, tlab2), blab, mask2 & ~(cuts & ~theirs), left, lama, load)
+            out, lama = paint_over(pic, lay2, np.where(cuts, 0, tlab2), paper, mask2 & ~(cuts & ~theirs), left, lama, load)
     return out, lama
 
 

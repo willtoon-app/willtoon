@@ -335,9 +335,36 @@ def lettered(mask, letters, size):
 
 def own_labels(blab, lay):
     """The balloon map without labels no balloon of the layout stands behind: a run stopped after the map was written and
-    before the layout left such labels, and the page is merged again."""
-    n = len(lay.get("bubbles") or [])
-    return blab if blab is None or not (blab > n).any() else np.where(blab > n, 0, blab).astype(blab.dtype)
+    before the layout left such labels, and the page is merged again. The half of a balloon such a run cut in two (qwen_merge.cut_joined)
+    goes back to the balloon it touches and whose box it lies in. A balloon such a run took back (worker/drawn_shape.py) has its box on
+    the map again: it is looked at once more. The same map comes back when nothing was to mend."""
+    bubbles = lay.get("bubbles") or []
+    n = len(bubbles)
+    if blab is None:
+        return None
+    if (blab > n).any():
+        import cv2
+        out = np.where(blab > n, 0, blab).astype(blab.dtype)
+        for k in np.unique(blab[blab > n]):
+            half = blab == k
+            ys, xs = np.nonzero(half)
+            beside = blab[(cv2.dilate(half.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & (blab > 0) & (blab <= n)]
+            near, much = np.unique(beside, return_counts=True)
+            for i in near[np.argsort(-much, kind="stable")]:   # (the one it touches most: the long cut)
+                x0, y0, x1, y1 = bubbles[int(i) - 1]["bbox"]
+                if ((xs >= x0 - 1) & (xs <= x1 + 1) & (ys >= y0 - 1) & (ys <= y1 + 1)).mean() >= 0.95:
+                    out[half] = i
+                    break
+        blab = out
+    seen = np.bincount(blab.ravel(), minlength=n + 1)
+    for i, b in enumerate(bubbles[:250]):
+        if not seen[i + 1] and not b.get("drawn"):
+            x0, y0, x1, y1 = (max(0, int(v)) for v in b["bbox"])
+            z = blab[y0:y1, x0:x1]
+            if (z == 0).mean() > 0.5 if z.size else False:   # (one that lies under others has no room of its own)
+                blab = blab.copy()
+                blab[y0:y1, x0:x1][z == 0] = i + 1
+    return blab
 
 
 def take(lay, im_np, blab, src, letters=None):

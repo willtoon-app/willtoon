@@ -249,14 +249,20 @@ except RuntimeError as e:
     check("four parts" in str(e), "past quarters the page fails (at most one more split after the halves)")
 
 # the dup-id repair (20d640f) inside a part: the first half's reply splits piece 1 over two id-1 lines and gives piece 2
-# none; it is asked again once (same reply) and repaired, then merged with the second half
+# none; it is asked again once (same reply), then the two pieces alone; a piece that gets nothing then keeps its two halves
+# put together, with the mark. Merged with the second half
 SPLIT = [{"id": 1, "start": "これは1番目", "text": "TR1 first half."}, {"id": 1, "start": "皆さんに大事", "text": "TR1 second half."}]
 m = Model(size(UNITS[:2], s=ctx_of(UNITS[:2])) + M, script={(1, 2): SPLIT})
 res = run(m)
 asked = [r["ids"] for r in m.requests]
 check(asked.count((1, 2)) >= 2 and (3, 4) in asked, f"a repeated id inside a part: that part asked again ({asked})")
-check(res["units"]["1"]["tr"] == "TR1 first half. TR1 second half." and "joined" in (res["units"]["1"].get("faults") or []),
-      f"the split piece joined back and marked ({res['units']['1']})")
+check(res["units"]["1"]["tr"] == WANT[0] and res["units"]["2"]["tr"] == WANT[1] and not res["units"]["1"].get("faults"),
+      f"the split piece and the one left out: asked alone, whole ({res['units']['1']})")
+check(all(r["tokens"] + r["max_tokens"] <= m.n_ctx - M for r in m.requests), "… under the limit too")
+m = Model(size(UNITS[:2], s=ctx_of(UNITS[:2])) + M, script={(1, 2): SPLIT, (1,): [{"id": 1, "start": "", "text": ""}]})
+res = run(m)
+check(res["units"]["1"]["tr"] == "TR1 first half. TR1 second half." and res["units"]["1"].get("faults") == ["joined"],
+      f"the split piece, nothing to be had alone: joined back and marked ({res['units']['1']})")
 check(res["units"]["3"]["tr"] == WANT[2] and res["units"]["4"]["tr"] == WANT[3], "the other part's lines are untouched")
 check(sorted(res["units"]) == ["1", "2", "3", "4"], "every id once in the merged page")
 

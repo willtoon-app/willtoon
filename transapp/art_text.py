@@ -84,15 +84,17 @@ def address(u):
 # cuts it): it lends them to a line whose font lacks them (worker/fonts.py).
 SIGNS = "⚡💢💣💤💥💦💧💨💫💡💔🔥💀👀👍👏🙏👊✌🎉😀😂😅😆😉😊😍😘😎😢😭😠😡😤😨😱😳😴😵🤔🥺"
 _JOINS = "\ufe0e\ufe0f\u200d"   # "as text", "as a picture", "one picture with the next"
+SUNG = "♩♪♫♬♭♮♯♥♡❤★☆"   # notes, hearts and stars: a balloon with nothing else in it stays as drawn too; beside words they are lettered
 
 
 def sign(u):
     """True: this piece is only one or more picture signs (💢, 💦💦), in a balloon too: the drawn one stays. Not one with a word or a mark
-    beside it ("💢!"), and not a text box a person added. Hearts, stars and notes of the plain kind (♥ ★ ♪) are lettered as ever."""
+    beside it ("💢!"), and not a text box a person added. Hearts, stars and notes of the plain kind (SUNG: ♥ ★ ♪) stay as drawn when they
+    are all a balloon holds; off balloons they often end a line read in two pieces and are lettered as ever."""
     if not isinstance(u, dict) or u.get("hand") or not isinstance(u.get("src"), str):
         return False
     s = [c for c in u["src"] if not c.isspace() and c not in _JOINS]
-    return bool(s) and all(c in SIGNS or 0x1F300 <= ord(c) <= 0x1FAFF for c in s)
+    return bool(s) and all(c in SIGNS or 0x1F300 <= ord(c) <= 0x1FAFF or u.get("bubble") is not None and c in SUNG for c in s)
 
 
 def same(u):

@@ -214,6 +214,59 @@ for i in range(12):
 cloud |= ((xx - 300) / 125) ** 2 + ((yy - 220) / 80) ** 2 <= 1
 check(lobes(cloud, [[230, 160, 370, 185], [230, 250, 370, 275]])[0] == [0, 0], "a cloud with two texts: one balloon")
 
+# ---- …by the letters' size and ink: columns side by side are no line as thick as all of them, a box's empty corner is no text
+up, low = ((xx - 260) / 130) ** 2 + ((yy - 220) / 110) ** 2 <= 1, ((xx - 440) / 85) ** 2 + ((yy - 390) / 85) ** 2 <= 1
+pair_map = up | low | ((abs((xx - 260) * 170 - (yy - 220) * 180) < 30 * 247) & (xx > 260) & (xx < 440) & (yy > 220) & (yy < 390))
+
+
+def columns(at, size=24, left_out=()):
+    """The pair on paper with columns of letters: at = [(x0, y0, columns, rows)] -> picture, the texts' boxes."""
+    im = np.full((700, 900, 3), 120, np.uint8)
+    im[pair_map] = 250
+    boxes = []
+    for x0, y0, n, m in at:
+        for i in range(n):
+            for j in range(m):
+                if (i, j) not in left_out:
+                    im[y0 + j * size + 3:y0 + (j + 1) * size - 3, x0 + i * size + 3:x0 + (i + 1) * size - 3] = 20
+        boxes.append([x0, y0, x0 + n * size, y0 + m * size])
+    return im, boxes
+
+
+im, two = columns([(190, 150, 6, 6), (404, 354, 3, 3)])
+check(dt.joined_lobes(pair_map, two) is None, "columns by their boxes alone: as far apart as the box is wide is asked, no cut")
+got = dt.joined_lobes(pair_map, two, [24, 24], im)
+check(got is not None and got[1] == [0, 1] and got[0][0][220, 260] and got[0][1][390, 440], "columns by the letters' size: two balloons")
+im, two = columns([(190, 150, 7, 7), (404, 354, 3, 3)], left_out={(6, 6), (6, 5), (5, 6), (6, 4), (4, 6), (5, 5)})
+got = dt.joined_lobes(pair_map, two, [24, 24], im)
+check(got is not None and got[1] == [0, 1], "a box whose empty corner reaches the neck: two balloons")
+im, two = columns([(190, 150, 6, 6), (320, 280, 3, 3)])
+check(dt.joined_lobes(pair_map, two, [24, 24], im) is None, "letters on the neck: one balloon")
+im, two = columns([(190, 150, 3, 5), (266, 150, 3, 5)])
+check(dt.joined_lobes(pair_map, two, [24, 24], im) is None, "two texts in one lobe: one balloon")
+
+# ---- …and two that do not even touch on the map (a spiky shout beside another balloon): each of the two shapes with a text of its own is a balloon
+turn, away = np.arctan2(yy - 430, xx - 520), np.hypot(xx - 520, yy - 430)
+star = away <= 62 + 26 * np.abs(((turn * 9 / np.pi) % 2) - 1)
+flat = ((xx - 260) / 170) ** 2 + ((yy - 220) / 90) ** 2 <= 1
+crumb = (abs(xx - 470) <= 4) & (abs(yy - 340) <= 4)
+pair_map = flat | star | crumb
+im, two = columns([(160, 190, 8, 2), (484, 418, 3, 1)])
+got = dt.joined_lobes(pair_map, two, [24, 24], im)
+check(got is not None and got[1] == [0, 1] and (got[0][0] & flat).sum() == flat.sum() and (got[0][1] & star).sum() == star.sum(), "two separate shapes, a text in each: two balloons")
+if got is not None:
+    check(not (got[0][0] & got[0][1]).any() and ((got[0][0] | got[0][1]) == pair_map).all() and got[0][1][340, 470], "they share nothing and are the whole map, a crumb goes with the nearer one")
+got = dt.joined_lobes(pair_map, two[::-1], [24, 24], im)
+check(got is not None and got[1] == [0, 1] and got[0][0][430, 520], "the texts the other way round: the first text's shape is the first")
+check(lobes(pair_map, two)[0] == [0, 1], "the reader's own texts in two separate shapes: two balloons")
+im, one = columns([(160, 160, 8, 2), (160, 232, 8, 2)])
+check(dt.joined_lobes(pair_map, one, [24, 24], im) is None, "both texts in one of the shapes: one balloon")
+slit = flat & (abs(yy - 220) > 3)
+im, one = columns([(160, 160, 8, 2), (160, 226, 8, 2)])
+check(dt.joined_lobes(slit, one, [24, 24], im) is None, "a line drawn across a balloon between the lines of one text: one balloon")
+im, one = columns([(160, 190, 8, 2), (400, 210, 6, 10)])
+check(dt.joined_lobes(pair_map, one, [24, 24], im) is None, "a text that lies on both shapes, or mostly beside them: one balloon")
+
 # ---- a small text in the corner of a big white panel is not a box (lettering on open paper inside a frame)
 im, d = page()
 d.rectangle((50, 50, 650, 650), fill=255, outline=0, width=4)

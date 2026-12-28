@@ -721,6 +721,7 @@ for what, name, change in (
         ("a page of 1,001 lines", ln, lambda v: v["units"].extend({**v["units"][0], "id": 900 + i} for i in range(1001 - len(v["units"])))),
         ("a column count that is a text", ln, lambda v: put(v, "units", 0, "columns", "3")),
         ("a reader's first reading that is a number", ln, lambda v: put(v, "blocks", 0, "src_ocr", 5)),
+        ("the letters' place with three numbers", ln, lambda v: put(v, "blocks", 0, "letters", [1, 2, 3])),
         ("a tilt that is a text", ln, lambda v: put(v, "blocks", 0, "angle", "x")),
         ("a font name with markup", tn, lambda v: put(v, "units", k1, "font", "<img src=x>")),
         ("a size out of range", tn, lambda v: put(v, "units", k1, "px", 1e9)),

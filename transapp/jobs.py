@@ -684,14 +684,14 @@ LETTERED_FAULTS = ("dropped", "reading")   # ... and those about a line that is 
 
 
 def mark_readings(units, got, opts):
-    """The lines of a page just translated whose two readings differ much (checks.doubtful_reading) get the fault "reading"
-    on their trans entry: "Check" in the lines list. Not a line kept as drawn, a sound effect, or one whose source a person
-    corrected (src_read). A piece the OCR read, or read again because the OCR was unsure (src_ocr), has no second reading
-    to compare: the OCR's was known to be bad."""
+    """The lines of a page just translated whose two readings differ much (checks.doubtful_reading), or whose copy left words out
+    that the finder's gave back (put_back), get the fault "reading" on their trans entry: "Check" in the lines list. Not a line
+    kept as drawn, a sound effect, or one whose source a person corrected (src_read). A piece the OCR read, or read again
+    because the OCR was unsure (src_ocr), has no second reading to compare: the OCR's was known to be bad."""
     for u in units:
         e = (got.get("units") or {}).get(str(u["id"]))
         if not isinstance(e, dict) or e.get("keep", translate.keep_default(u, opts)) or u.get("kind") == "sfx" \
-                or "src_read" in u or not checks.doubtful_reading(u.get("src"), u.get("src_finder")):
+                or "src_read" in u or not (u.get("put_back") or checks.doubtful_reading(u.get("src"), u.get("src_finder"))):
             continue
         e["faults"] = [f for f in (e.get("faults") or []) if f != "reading"] + ["reading"]
 
@@ -757,7 +757,9 @@ def keep_unerased_art(report_path, layout_path, trans_path):
     """A piece outside balloons (a sound effect or lettering drawn over the art) whose source letters the erase left on
     the page (its report's fault "not_erased": the eraser refused to wipe the drawing under them) is kept as drawn: its
     trans entry gets keep true, so it is not lettered over its own letters (a translated sound word on a white patch half
-    over the original one). A piece in a balloon is lettered as before (with the fault). One sound drawn twice is one
+    over the original one). A piece in a balloon is lettered as before (with the fault). So is kept, in a balloon or not, a
+    line in a balloon the drawing shines through whose letters nobody was sure of (the report's `through`): old letters
+    and a face half gone under the new line would be the page; it stays as drawn, whole. One sound drawn twice is one
     decision: a twin of a piece kept so (the same reading, worker detect._sound_key, of two letters or more, also outside
     balloons) is kept as drawn too, even if its own letters went: the page showed the same sound word once lettered and
     once in the source. A twin is a sound effect too (the reader's same_sounds has run: a real twin is one by now) and
@@ -769,16 +771,17 @@ def keep_unerased_art(report_path, layout_path, trans_path):
     if not (isinstance(rep, dict) and isinstance(lay, dict) and isinstance(tr, dict)):
         return []
     faults = {k: v.get("fault") for k, v in (rep.get("units") or {}).items() if isinstance(v, dict)}
+    through = {k for k, v in (rep.get("units") or {}).items() if isinstance(v, dict) and v.get("through")}
     units = tr.get("units") or {}
     kept = []
 
-    def letterable(u):   # outside balloons, lettered now (not kept, with a translation), and nobody chose that
+    def letterable(u):   # outside balloons (or in one the drawing shines through), lettered now (not kept, with a translation), and nobody chose that
         e = units.get(str(u.get("id")))
         if translate.chosen(u) is False or isinstance(e, dict) and e.get("keep_why") == "art" and e.get("keep") is False:
             return False
-        return u.get("bubble") is None and isinstance(e, dict) and not e.get("keep") and (translate.tr_of(e) or "").strip()
+        return (u.get("bubble") is None or str(u.get("id")) in through) and isinstance(e, dict) and not e.get("keep") and (translate.tr_of(e) or "").strip()
     for u in lay.get("units") or []:
-        if letterable(u) and faults.get(str(u.get("id"))) == "not_erased":
+        if letterable(u) and (faults.get(str(u.get("id"))) == "not_erased" or str(u.get("id")) in through):
             units[str(u.get("id"))]["keep"] = True
             # Say WHY it was kept: the erase refused to wipe the drawing under its letters. Without a reason the piece
             # looks like an ordinary "keep original" (the person's own choice) and nothing tells them why a sound effect
@@ -1886,13 +1889,13 @@ class Jobs:
             self.log(f"[transapp] page {page}: kept pieces not checked: {e}")
             return []
         if kept:
-            self.log(f"[transapp] page {page}: kept as drawn (not erased, outside balloons): {kept}")
+            self.log(f"[transapp] page {page}: kept as drawn (not erased, outside balloons or in a see-through one): {kept}")
         return kept
 
     def _erase_likely(self, jid, pages):
         """Before the translation: will one of these pages probably be erased again once it is translated? Its erase
-        report already shows a piece outside balloons whose letters the erase left (kept as drawn as soon as it has a
-        translation: keep_unerased_art), or the erase kept an unsure sound effect with 🔊 on (lettered when the model
+        report already shows a piece outside balloons whose letters the erase left, or a line the drawing shines through
+        (kept as drawn as soon as it has a translation: keep_unerased_art), or the erase kept an unsure sound effect with 🔊 on (lettered when the model
         writes it in the target language: inpaint.unerased); not for a piece a person chose for, which stays as it was
         erased. Only a guess, and only to start the erase worker ahead
         (_Eraser.warm): what is erased again is decided after each page's translation, as before."""
@@ -1907,7 +1910,7 @@ class Jobs:
                     if not isinstance(u, dict) or not u.get("src") or translate.chosen(u) is not None:
                         continue
                     r = done.get(str(u.get("id")))
-                    if u.get("bubble") is None and isinstance(r, dict) and r.get("fault") == "not_erased":
+                    if isinstance(r, dict) and (u.get("bubble") is None and r.get("fault") == "not_erased" or r.get("through")):
                         return True
                     if r is None and u.get("kind") == "sfx" and u.get("low") and opts.get("sfx") \
                             and not u.get("keep_why") and not art_text.left(u, opts):
@@ -3494,8 +3497,14 @@ class Jobs:
             # folder of this computer in the client's answer or the sealed folder
             reason = str(ev.get("reason") or "")
             self._set(jid, finder_stock_failed=True, finder_stock_reason=_plain_error(reason) if reason else "")
+        if ev.get("through_error"):   # (worker/inpaint.py, seen_through; with the page's name worker/see_through.py, look: an error's class name)
+            self.log(f"[transapp] {jid}: " + (f"page {ev['name']}: " if ev.get("name") else "") + "the look for balloons a drawing shines through "
+                     f"ended with {ev['through_error']}; " + ("the page stays as it was found" if ev.get("name") else "the text is erased as in any other balloon"))
         if ev.get("boxed_error"):   # (worker/finder.py: an error's class name)
             self.log(f"[transapp] {jid}: page {ev.get('name')}: the search for drawn boxes ended with {ev['boxed_error']}; "
+                     "the page stays as it was found")
+        if ev.get("drawn_error"):   # (worker/drawn_shape.py, the same)
+            self.log(f"[transapp] {jid}: page {ev.get('name')}: the look for faces taken for balloons ended with {ev['drawn_error']}; "
                      "the page stays as it was found")
         return str(ev["error"]) if ev.get("error") else None
 
@@ -3986,10 +3995,10 @@ class Jobs:
                 e["tr"] = new
                 e.pop("ko", None)
                 # a line redone (by hand or by the model) carries a fresh answer: no stale fault mark from the last one,
-                # except the one this answer earns (a line still short of a sentence keeps its drop mark) and the one about its
-                # source, which is as it was (a corrected source took it off: _edit)
+                # except the ones this answer earns (a line still short of a sentence, a line that may be another piece's)
+                # and the one about its source, which is as it was (a corrected source took it off: _edit)
                 read = [f for f in (e.pop("faults", None) or []) if f == "reading"]
-                fresh = [f for f in ((res["units"].get(k) or {}).get("faults") or []) if f == "dropped"] + read
+                fresh = [f for f in ((res["units"].get(k) or {}).get("faults") or []) if f in ("dropped", "shift")] + read
                 if fresh:
                     e["faults"] = fresh
         for k in marked:
@@ -4019,9 +4028,13 @@ class Jobs:
             return False
         msgs = translate.page_messages(ask, src, dst, opts, plan["glossary"], plan["prev"], "", pic, log=self.log,
                                        retry=True, keep=locked, make=self._pictures(jid))
-        whole = translate.collect(translate.parse_reply(self.chat(jid, msgs, translate.answer_room(ask),
-                                                                  translate.schema_for(len(ask)), "comic_page",
-                                                                  temperature=0.6)), ask, opts, earlier)
+        back = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(ask), translate.schema_for(len(ask)),
+                                               "comic_page", temperature=0.6))
+        rep, miss = translate.id_faults(back, ask)
+        if translate.doubtful(back, ask, lost=rep + miss)[0]:
+            self.log(f"[transapp] page {page}: {what}, the page asked again, its lines not on their own pieces")
+            return False
+        whole = translate.collect(back, ask, opts, earlier)
         whole, _held = _hold_verbatim(whole or {}, ask)
         was = [translate.tr_of(res["units"][str(u["id"])]) for u in ask]
         now = [translate.tr_of((whole or {}).get("units", {}).get(str(u["id"]))) for u in ask]
@@ -4048,6 +4061,93 @@ class Jobs:
         else:
             self.log(f"[transapp] page {page}: {what}, the page asked again, not better")
         return ok
+
+    def _ask_apart(self, jid, page, ask, doubt, cuts, lines, src, dst, opts, glossary, prev, same_page, pic, locked):
+        """The pieces of a page whose line is not surely their own (translate.doubtful: `doubt`, `cuts`), asked again in
+        smaller requests, where the model has fewer numbers to mix up: a half of the page that holds more than two of them
+        as one request, then every piece still in doubt alone (one the model cut in two: as its parts, put together
+        again). The page's other lines go along as context. lines = {id: the line in hand}.
+
+        -> (answers, names, unsure): answers = {id: line} for the pieces whose own line came back; the ids that got none,
+        or one whose copied letters say nothing, are in unsure (the caller marks them for the person to check). A page
+        whose lines are on their pieces never comes here."""
+        doubt, cuts = set(doubt), {k: set(v) for k, v in (cuts or {}).items()}
+        n0, got, names, asked = len(doubt), {}, [], 0
+        texts = {u["id"]: u["src"] for u in ask}
+
+        def request(pieces, retry):
+            nonlocal asked
+            here = {u["id"] for u in pieces}
+            ctx = "\n".join(f"{u['src']} -> {translate.strip_tag(str(lines[u['id']]['text']))}" for u in ask
+                            if u["id"] not in doubt and u["id"] not in here and (lines.get(u["id"]) or {}).get("text"))
+            if same_page:
+                ctx = same_page + ("\n" + ctx if ctx else "")
+            plan = self._fit(jid, page, pieces, src, dst, opts, glossary, prev, ctx, pic, locked, retry=retry)
+            if not plan["fits"]:
+                self.log(f"[transapp] page {page}: {len(pieces)} piece(s) not asked again: about {plan['tokens']} tokens, "
+                         f"{_room(plan)}")
+                return None
+            asked += 1
+            msgs = translate.page_messages(pieces, src, dst, opts, plan["glossary"], plan["prev"], plan["same_page"], pic,
+                                           log=self.log, retry=retry, keep=locked, make=self._pictures(jid))
+            back = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(pieces),
+                                                   translate.schema_for(len(pieces)), "comic_page"))
+            names.extend(x for x in (back or {}).get("names") or [] if isinstance(x, dict))
+            return back
+
+        def line_of(back, i):
+            return next((x for x in (back or {}).get("lines") or [] if isinstance(x, dict) and str(x.get("id")) == str(i)
+                         and str(x.get("text") or "").strip()), None)
+
+        for part in translate.halves(ask, ask):
+            if len(part) < len(ask) and len([u for u in part if u["id"] in doubt]) > 2:
+                back = request(part, False)
+                rep, miss = translate.id_faults(back, part)
+                left, more = translate.doubtful(back, part, ask, rep + miss)
+                for i, at in more.items():
+                    cuts.setdefault(i, set()).update(at)
+                for u in part:
+                    x = line_of(back, u["id"])
+                    if x and u["id"] in doubt and u["id"] not in left:
+                        got[u["id"]] = lines[u["id"]] = x
+                        doubt.discard(u["id"])
+
+        def by_parts(u):
+            """The piece asked as its parts in one request -> its whole line, or None."""
+            parts = translate.cut_up(u, cuts.get(u["id"]))
+            if not parts:
+                return None
+            back = request(parts, True)
+            # (judged against the whole page: its other pieces under numbers no part has)
+            far = parts + [{"id": 10 ** 6 + n, "src": x["src"]} for n, x in enumerate(ask) if x["id"] != u["id"]]
+            each = [translate.own_line(back, far, p["id"]) for p in parts]
+            if not all(each) or translate.id_faults(back, parts)[0]:
+                return None
+            return {"id": u["id"], "text": translate.put_together([str(x["text"]) for x in each], dst),
+                    "start": each[0].get("start") or ""}
+
+        unsure = set()
+        for u in [u for u in ask if u["id"] in doubt]:
+            i, x, sure = u["id"], by_parts(u), True
+            if x is None:
+                back = request([u], True)
+                translate.own_only(back, [u], ask)
+                x = line_of(back, i)
+                start = str((x or {}).get("start") or "").strip()
+                late = translate.begun_late(start, u["src"])
+                sure = x is not None and (not start or (translate.whose(start, i, texts) == i and not late))
+                if late and i not in cuts:   # (its second half only, also when asked alone: its parts, then)
+                    cuts[i] = {late}
+                    whole = by_parts(u)
+                    x, sure = (whole, True) if whole else (x, False)
+            if x is not None:
+                got[i] = lines[i] = x
+                doubt.discard(i)
+            if not sure:
+                unsure.add(i)
+        self.log(f"[transapp] page {page}: {n0} line(s) not surely on their own piece, asked again in {asked} smaller "
+                 f"request(s); {len(unsure)} to check")
+        return got, names, unsure
 
     # ------------------------------------------------------------ the page context guard
     def _fit(self, jid, page, ask, src, dst, opts, glossary, prev, same_page, pic, locked, retry=False):
@@ -4167,7 +4267,8 @@ class Jobs:
         # a reply short of lines is the count re-ask's case above (it has just run): asking a second time for it would be
         # two extra requests for one fault. Only a reply with the right COUNT can reach the id repair as a new fault.
         short = len((data or {}).get("lines") or []) < len(ask)
-        if (rep or miss) and not redo and not short:
+        twice = (rep or miss) and not redo and not short
+        if twice:
             again = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(ask), schema, "comic_page"))
             if again is not None and len(again.get("lines") or []) >= len(ask):
                 arep, amiss = translate.id_faults(again, ask)
@@ -4179,17 +4280,36 @@ class Jobs:
             fixed = translate.repair_ids(data, ask, opts)
             if fixed:
                 self.log(f"[transapp] page {page}: {fixed} line(s) joined back onto their own piece")
-        # a line whose copied start opens another piece's text: the model gave that id a neighbour's line. Asked once more;
-        # the reply with fewer misplaced lines is kept, and lines that only traded places are put back on their own pieces
-        wrong = translate.misplaced((data or {}).get("lines"), ask)
+        # a line whose copied start opens another piece's text, or comes from the middle of one: the model gave that id a
+        # neighbour's line. Asked once more; the reply with fewer misplaced lines is kept, and lines that only traded places
+        # are put back on their own pieces. A page asked again a moment ago for its ids is not asked the same a third time.
+        wrong = translate.astray(data, ask)
         if wrong:
-            again = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(ask), schema, "comic_page"))
-            left = translate.misplaced((again or {}).get("lines"), ask) if again else wrong
-            if again is not None and len(again.get("lines") or []) >= len(ask) and len(left) < len(wrong):
-                data = again
+            once_more = not twice or wrong == translate.spilled((data or {}).get("lines"), ask)
+            if once_more:
+                again = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(ask), schema, "comic_page"))
+                if (again is not None and len(again.get("lines") or []) >= len(ask)
+                        and len(translate.astray(again, ask)) < len(wrong)):
+                    data = again
+                    rep, miss = translate.id_faults(data, ask)
             moved = translate.realign(data, ask)
-            self.log(f"[transapp] page {page}: {len(wrong)} line(s) on the wrong piece, asked again; "
-                     f"{len(translate.misplaced(data.get('lines'), ask))} left, {moved} put back")
+            self.log(f"[transapp] page {page}: {len(wrong)} line(s) on the wrong piece{', asked again' if once_more else ''}; "
+                     f"{len(translate.astray(data, ask))} left, {moved} put back")
+        # What is left then is never set as it stands: a line with another piece's words, a piece whose number came twice or
+        # not at all. Those pieces are asked again in smaller requests (_ask_apart); one that stays unsure is marked. (A reply
+        # short of lines lost them at its end: the line retry below asks for them.)
+        unsure = set()
+        doubt, cuts = translate.doubtful(data, ask, lost=() if short else rep + miss)
+        if doubt:
+            own = {u["id"]: x for u in ask for x in [translate.own_line(data, ask, u["id"])] if x}
+            got, more, unsure = self._ask_apart(jid, page, ask, doubt, cuts, dict(own), src, dst, opts, plan["glossary"],
+                                                plan["prev"], plan["same_page"], pic, locked)
+            # (no own answer even alone: the line in hand when its letters are the piece's own, else none)
+            keep = [x for x in data["lines"] if isinstance(x, dict) and str(x.get("id")).isdigit() and int(x["id"]) not in doubt]
+            data = {**data, "lines": keep + [got.get(i) or own[i] for i in sorted(doubt) if i in got or i in own],
+                    "names": more + (data.get("names") or []),
+                    "_repaired": [i for i in data.get("_repaired") or [] if i in own and i not in got]}
+            unsure -= set(data["_repaired"])   # (its two halves put together: marked "joined" below)
         res = translate.collect(data, units, opts, earlier)
         # a line the id repair joined back onto its piece: the piece reads whole now, but the reply was ill-formed, so the
         # mark says so on the line (a person can look) — a piece the repair could not fill stays "" and the line retry below
@@ -4219,19 +4339,20 @@ class Jobs:
             units are asked again even when kept as drawn; the mark is the line's "faults" in the trans file, which the
             lines list shows. -> the set of their ids."""
             here = {ask[i]["id"] for i in checks.shift_faults(
-                [(u["src"], translate.tr_of(res["units"][str(u["id"])])) for i, u in enumerate(ask)])}
+                [(u["src"], translate.tr_of(res["units"][str(u["id"])])) for i, u in enumerate(ask)])} if not redo else set()
             for u in ask:
                 e = res["units"][str(u["id"])]
-                marks = [f for f in (e.get("faults") or []) if f != "shift"]
-                if u["id"] in here:
-                    e["faults"] = marks + ["shift"]
+                marks = [f for f in (e.get("faults") or []) if f not in ("shift", "empty")]
+                if u["id"] in here or u["id"] in unsure:   # (in doubt, and no line of its own to be had: nothing is set)
+                    e["faults"] = marks + ["shift" if translate.tr_of(e) else "empty"]
                 elif marks:
                     e["faults"] = marks
                 else:
                     e.pop("faults", None)
             return here
-        # a page of the lines redone by hand is no page to read a shift from: its neighbours are context, not answers
-        shifted = mark_shift() if not redo else set()
+        # a page of the lines redone by hand is no page to read a shift from: its neighbours are context, not answers (only
+        # a line still in doubt is marked there)
+        shifted = mark_shift()
         # a clock whose own line lost its digits is a fault of the page in the same way (the model wrote the time as words)
         def mark_clock():
             here = set()
@@ -4287,6 +4408,24 @@ class Jobs:
         if (shifted or clocked) and not redo:
             why = "a shifted line" if shifted else "a lost clock"
             if self._retry_page(jid, page, ask, res, src, dst, opts, names, prev, pic, locked, earlier, why, hon):
+                unsure = set()   # (every line of the new answer is on its own piece)
+                shifted, clocked = mark_shift(), mark_clock()
+            if shifted:
+                # still a number on the neighbour's line: the pieces in question alone, as above. An answer is taken when it
+                # is no worse a line; one that still lacks its number keeps the mark.
+                order = [u["id"] for u in ask]
+                doubt = shifted | {order[n] for i in shifted for n in (order.index(i) - 1, order.index(i) + 1)
+                                   if 0 <= n < len(order)}
+                now = {u["id"]: {"id": u["id"], "text": translate.tr_of(res["units"][str(u["id"])])} for u in ask}
+                got, more, _open = self._ask_apart(jid, page, ask, doubt, {}, now, src, dst, opts, names, prev, same_page,
+                                                   pic, locked)
+                new = translate.collect({"lines": [x for i, x in got.items() if i not in _open], "names": more},
+                                        [u for u in ask if u["id"] in got and u["id"] not in _open], opts, earlier)
+                new, _held = _hold_verbatim(new, ask)
+                for u in ask:
+                    e, x = res["units"][str(u["id"])], new["units"].get(str(u["id"]))
+                    if x and translate.tr_of(x) and len(hard(u, x)) <= len(hard(u, e)):
+                        e["tr"] = translate.tr_of(x)
                 shifted, clocked = mark_shift(), mark_clock()
         # A kept line starts as "keep original" (an unsure piece, a sound effect while the option is off) and is not asked
         # again for the faults the other lines are (a kept line has nothing to re-translate, and a page of them would cost
@@ -4328,15 +4467,16 @@ class Jobs:
                 {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src)
             parts = self._fit_parts(jid, page, pieces, src, dst, opts, glossary, prev, ctx, pic, locked)
         if parts:
-            more = {"units": {}, "names": {}}
+            more, proven = {"units": {}, "names": {}}, set()
             for part, rplan in parts:
                 msgs = translate.page_messages(part, src, dst, opts, rplan["glossary"], rplan["prev"], rplan["same_page"],
                                                pic, log=self.log, retry=True, keep=locked, make=self._pictures(jid))
                 back = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(part),
                                                        translate.schema_for(len(part)), "comic_page", temperature=0.6))
                 translate.realign(back, part)   # (two sentences that traded places)
-                if whose:   # (one that slid onto another piece is no answer: a line is only put together from its own)
-                    translate.own_only(back, part)
+                # (a line that slid onto another piece is no answer, whole or a sentence of it)
+                translate.own_only(back, part, None if whose else ask)
+                proven |= {i for i in unsure if not whose and translate.own_line(back, ask, i)}
                 got = translate.collect(back, part, opts, earlier)
                 got, _held = _hold_verbatim(got or {}, part)
                 more["units"].update(got.get("units") or {})
@@ -4369,12 +4509,13 @@ class Jobs:
                 if better:
                     res["units"][k]["tr"] = new_tr
                     fixed += 1
+                    unsure -= {u["id"]} & proven
             res["names"].update({a: b for a, b in (more.get("names") or {}).items() if a not in res["names"]})
             self.log(f"[transapp] page {page}: {len(bad)} line(s) asked again, {fixed} better")
             # the page as it now stands: no stale mark on a line the retry put right, and a clock the retry answered in
             # words gets its mark now
+            mark_shift()
             if not redo:
-                mark_shift()
                 mark_clock()
         mark_dropped()
         # T-TINYBOX: a page-wide shift the tiny-box guard can see (a sentence tail moved into a 1-character piece, and

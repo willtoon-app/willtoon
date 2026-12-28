@@ -254,7 +254,8 @@ def values(s, d, i, tr):
         "pairs": both, "pieces": TEXTS[s], "script": langs.target(d).script, "c": checks.counts(tr), "faults": ["dropped"],
         "u": u, "entry": {"src": src, "tr": tr, "keep": kind == "sfx"}, "opts": {"src": s, "dst": d, "sfx": True},
         "finder": src, "big": src, "small": src[:4], "where": None, "inner": [0, 0, 9, 9], "outer": [0, 0, 99, 99], "vertical": False,
-        "rows": [], "key": "h", "but": None,
+        "rows": [], "key": "h", "but": None, "copy": src[:len(src) // 2], "parts": [src[:len(src) // 2], src[len(src) // 2:]],
+        "sep": langs.source(s).joiner,
     }
 
 
@@ -277,6 +278,17 @@ for name, f in mine:
                  else [(s, "ko" if s != "ko" else "en", i) for s in langs.LANGS for i in range(len(KINDS))]
                  + [("en" if d != "en" else "ko", d, i) for d in langs.LANGS for i in range(len(KINDS))])
     check(not out, f"checks.{name}: every language {said(out)}")
+
+# (two texts in one balloon: a copy that holds both stays as it is, one that holds only one of them gets the other back)
+wrong = []
+for s in langs.LANGS:
+    one, two, sep = TEXTS[s][1], TEXTS[s][5], langs.source(s).joiner
+    whole = sep.join((one, two))
+    for copy in (whole, one, two):
+        got = checks.nothing_lost(copy, whole, [one, two], sep)
+        if got.split() != whole.split():
+            wrong.append((s, copy == whole, got))
+check(not wrong, f"checks.nothing_lost: every language: the text left out comes back, nothing else is touched {wrong[:3] or ''}")
 
 # ---- 3. what the line check says: nothing hard about an honest line, "source_lang" or "echo" about the source given back
 wrong, missed = [], []

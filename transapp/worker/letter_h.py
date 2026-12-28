@@ -567,7 +567,8 @@ def draw(d, fit, x0, y0, font_key, lang, fill, outline, stroke_width, align="cen
         lx = max(min(fit["lefts"]), (fit["w"] - max(f.getlength(x) for x in lines)) / 2)
     for k, line in enumerate(lines):
         cyl = y0 + top + k * lh + lh / 2
+        ends = (x0 + fit["lefts"][k], x0 + fit["rights"][k])
         if align == "left":
-            fonts.write(d, (x0 + lx, cyl), line, f, fill, "lm", stroke_width, outline)
+            fonts.write(d, (x0 + lx, cyl), line, f, fill, "lm", stroke_width, outline, ends)
         else:
-            fonts.write(d, (x0 + fit["centres"][k], cyl), line, f, fill, "mm", stroke_width, outline)
+            fonts.write(d, (x0 + fit["centres"][k], cyl), line, f, fill, "mm", stroke_width, outline, ends)

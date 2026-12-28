@@ -29,7 +29,9 @@ a font's sake. A sign is no letter: a note, a star, a heart or an arrow the line
 (`lender`), and the line stays in its own. The picture signs (an anger mark, sweat drops, a sleep sign, a face) come from a font that has
 nothing else: WilltoonSigns, cut out of Noto Emoji by tools/signs_font.py. It only lends (`signs`): no language offers it.
 """
+import math
 import os
+import re
 import unicodedata
 
 # the app's own fonts folder: $TRANSAPP_FONTS (set by the server from the config), else <repo>/fonts
@@ -328,20 +330,112 @@ def _lending(f, key, size, lang):
     return f
 
 
-def write(d, xy, text, f, fill, anchor="mm", stroke_width=0, stroke_fill=None):
-    """d.text for a line in a font of `font()`, its middle at `xy` (anchor "mm") or its left end ("lm"): the signs the font lacks come
-    from the font that lends them, on the same baseline."""
-    p = f.parts(text)
-    if len(p) == 1 and p[0][1] is f:
-        d.text(xy, text, font=f, fill=fill, anchor=anchor, stroke_width=stroke_width, stroke_fill=stroke_fill)
-        return
-    up, down = f.getmetrics()
-    x0, y = xy[0] - (f.getlength(text) / 2 if anchor == "mm" else 0), xy[1] + (up - down) / 2
-    for ink, w in ((stroke_fill or fill, stroke_width), (fill, 0)) if stroke_width else ((fill, 0),):   # (every outline, then every fill)
-        x = x0
+# A comma or full stop right at the leg of its letter cannot be seen (LÀ, in Comic Neue; А, and Д, in Balsamiq Sans; most letters of
+# Bangers): one nearer than ROOM of the letter size (and than a third of the font's space, or it would stand between two words) gets that
+# much, and at least ROOM_PX pixels; half of both where a letter follows the mark at once (A.K., 2.5), or it would stand nearer to that
+# one. Letters stand at whole pixels, so up to ROOM_LESS of one less is let be. Only what draws knows of it (`write`, and
+# letter_spec for a sign in the picture): `getlength`, so every line break and size, stays as it is.
+ROOM, ROOM_PX, ROOM_LESS = 0.08, 1.5, 0.35
+_LETTER = "[0-9A-Za-z\u00aa-\u024f\u0400-\u052f\u1e00-\u1eff]"
+STOP = re.compile(_LETTER + "(?=[,.\u2026](" + _LETTER + ")?)|[ \u00a0\u202f]")
+_GUIDE = 200     # the letter size the shapes are measured at
+_guides, _sides, _rooms = {}, {}, {}
+
+
+def _side(f, c, right):
+    """The ends of the ink of `c`, row by row, from the point the letter is set at: the right ones of a letter (of a row and those just
+    above and below it), the left ones of a mark."""
+    import numpy as np
+    from PIL import Image, ImageDraw, ImageFont
+    k = (f.path, f.index, c, right)
+    if k not in _sides:
+        if k[:2] not in _guides:
+            _guides[k[:2]] = ImageFont.truetype(f.path, _GUIDE, index=f.index)
+        im = Image.new("L", (5 * _GUIDE, 3 * _GUIDE))
+        ImageDraw.Draw(im).text((_GUIDE, 2 * _GUIDE), c, font=_guides[k[:2]], fill=255, anchor="ls")
+        a = np.asarray(im) > 127
+        if right:
+            e = np.where(a.any(axis=1), a.shape[1] - a[:, ::-1].argmax(axis=1) - _GUIDE, -10 ** 6)
+            _sides[k] = np.max([np.roll(e, j) for j in range(-6, 7)], axis=0)
+        else:
+            _sides[k] = np.where(a.any(axis=1), a.argmax(axis=1) - _GUIDE, 10 ** 6)
+    return _sides[k]
+
+
+def _room(f, a, b):
+    """The room between the letter `a` and the mark `b` when both are set at the same point (so under 0), as a share of the letter size."""
+    k = (f.path, f.index, a, b)
+    if k not in _rooms:
+        _rooms[k] = float((_side(f, b, False) - _side(f, a, True)).min()) / _GUIDE
+    return _rooms[k]
+
+
+def short(f, a, b, step, at, mark, inside, unit=1.0, less=0.0):
+    """How many pixels of room the mark `b` lacks behind the letter `a` (0 = it has its room), `less` of them let be: `step` px on by the
+    font's measure, really set at `at` and `mark`. inside: a letter follows the mark at once. unit: the pixels drawn for one of the page."""
+    part, room = 0.5 if inside else 1, _room(f, a, b)
+    want, seen = min(ROOM, f.getlength(" ") / f.size / 3), room * f.size + mark - at
+    if room + step / f.size >= want * part and seen >= ROOM_PX / 2 * part * unit:   # (else too near in the font, or by the whole pixels)
+        return 0
+    return max(ROOM_PX * unit, want * f.size) * part - less - seen
+
+
+def _pieces(text, f, x, push, give):
+    """A piece of a line in one font, its first letter set at x, cut where a mark needs more room -> ([(text, x)], push). push: how many
+    pixels the line has moved to the right so far. give: a space takes up to a third of itself back."""
+    cuts, length = [(0, push)], f.getlength
+    for m in STOP.finditer(text):
+        i, c = m.start(), m.group()
+        if c.isspace():
+            if give and push:
+                push = max(0, push - round(length(c) / 3))
+                cuts.append((i + 1, push))
+            continue
+        at, mark = length(text[:i + 1]) - length(c), length(text[:i + 2]) - length(text[i + 1])
+        more = math.ceil(short(f, c, text[i + 1], mark - at, math.floor(x + at + 0.5), math.floor(x + mark + 0.5), m.group(1), less=ROOM_LESS))
+        if more > 0:
+            push += more
+            cuts.append((i + 1, push))
+    ends = [i for i, _p in cuts[1:]] + [len(text)]
+    return [(text[i:j], x + (length(text[:i + 1]) - length(text[i]) if i else 0) + p) for (i, p), j in zip(cuts, ends) if j > i], push
+
+
+def _set(xy, text, f, anchor="mm", ends=None):
+    """How `write` sets a line -> ([(text, PIL font, x)], y, anchor)."""
+    p, w = f.parts(text), f.getlength(text)
+    if len(p) == 1 and p[0][1] is f:   # (a centred line begins half its length to the left, in whole pixels: as PIL does it)
+        x0, y, base = xy[0] - (math.floor(w / 2 + 0.5) if anchor == "mm" else 0), xy[1], "lm"
+    else:
+        up, down = f.getmetrics()
+        x0, y, base = xy[0] - (w / 2 if anchor == "mm" else 0), xy[1] + (up - down) / 2, "ls"
+    for give in (False, True):   # the words behind the mark move on with it; where the line has no room for that, its spaces give some
+        out, push, x = [], 0, x0
         for t, g in p:
-            d.text((x, y), t, font=g, fill=ink, anchor="ls", stroke_width=w, stroke_fill=ink)
+            got, push = _pieces(t, g, x, push, give)
+            out += [(s, g, at) for s, at in got]
             x += g.getlength(t)
+        if not ends or w + push <= ends[1] - (ends[0] if anchor == "mm" else x0):
+            break
+    if push and anchor == "mm":   # centred with what it has grown, inside its ends as far as they go
+        left = push // 2
+        if ends:
+            left = max(0, min(max(left, math.ceil(x0 + w + push - ends[1])), math.floor(x0 - ends[0])))
+        out = [(s, g, at - left) for s, g, at in out]
+    return out, y, base
+
+
+def write(d, xy, text, f, fill, anchor="mm", stroke_width=0, stroke_fill=None, ends=None):
+    """d.text for a line in a font of `font()`, its middle at `xy` (anchor "mm") or its left end ("lm"): the signs the font lacks come
+    from the font that lends them, on the same baseline, and a comma or full stop at the leg of its letter gets more room. ends: from
+    where to where the line may reach."""
+    out, y, anchor = _set(xy, text, f, anchor, ends)
+    if len(out) == 1:
+        t, g, x = out[0]
+        d.text((x, y), t, font=g, fill=fill, anchor=anchor, stroke_width=stroke_width, stroke_fill=stroke_fill)
+        return
+    for ink, w in ((stroke_fill or fill, stroke_width), (fill, 0)) if stroke_width else ((fill, 0),):   # (every outline, then every fill)
+        for t, g, x in out:
+            d.text((x, y), t, font=g, fill=ink, anchor=anchor, stroke_width=w, stroke_fill=ink)
 
 
 # look-alikes for characters a font cannot draw (empty boxes otherwise); tried in order, the first the font has wins

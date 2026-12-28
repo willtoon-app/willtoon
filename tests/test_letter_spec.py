@@ -721,7 +721,7 @@ def test_r3p_ink_measured():
     cap = 360.0
     check("r3': the stroke the renderer draws is fixed for the cap",
           L._stroke_px(cap) == max(1, int(round(cap * 0.035))), L._stroke_px(cap))
-    p_i = L._font_path_and_flags({"face": "shout"}, "H", "en")
+    p_i = L._font_path_and_flags({"face": "handwritten"}, "H", "en")
     path, index = p_i[0], p_i[1]
     check("r3': and it is really drawn (the stroked measure is taller than the bare one)",
           L._ink_height(path, index, 200, "H", L._stroke_px(cap)) > L._ink_height(path, index, 200, "H"),
@@ -822,9 +822,9 @@ def test_r3_emulated_bold_size():
                     bad.append((face, lang, asked, round(ratio, 3), log["bold_emulated"]))
     check("r3: every face, at 40 and 120 px, is within 5 % (emulated bold included)", not bad, bad[:4])
     # and an emulated-bold face is really the case being covered: it must be bold-emulated somewhere
-    _l, log = L.render_spec({"lines": ["Hello"], "face": "shout", "letter_height_px": 120, "center": [200, 200]},
+    _l, log = L.render_spec({"lines": ["Hello"], "face": "handwritten", "letter_height_px": 120, "center": [200, 200]},
                             f, "en")
-    check("r3: 'shout' really is an emulated-bold case", log["bold_emulated"] is True, log["bold_emulated"])
+    check("r3: 'handwritten' really is an emulated-bold case", log["bold_emulated"] is True, log["bold_emulated"])
     check("r3: and its drawn height is the ask, not 5 - 8 % over",
           abs(log["letter_height_drawn_px"] - 120) <= 0.05 * 120, log["letter_height_drawn_px"])
     # at 14 px the font's own whole-pixel steps may not reach the ask; the log must still be the best reachable
@@ -978,6 +978,244 @@ def test_r6_nits():
     check("r6: the docstring names 国 as the full-height letter", "\u56fd" in doc, None)
 
 
+def _mark_gap(text, face, lang, cap, **more):
+    """The clear pixels between the last mark of a sign and what stands before it, in the row where they are nearest; -1 = one piece."""
+    n = len(text)
+    layer, _log = L.render_spec(dict({"lines": [text], "face": face, "letter_height_px": cap, "center": [cap * n, cap * 2]}, **more),
+                                (cap * n * 2, cap * 4), lang, True)
+    ink = alpha(layer) > 110
+    labels, count = L._label(ink)
+    last = labels[:, np.nonzero(ink.any(axis=0))[0][-1]].max()          # the piece at the right end: the mark, when it stands alone
+    ys, xs = np.nonzero(labels == last)
+    if ys.max() - ys.min() > 0.6 * cap:
+        return -1
+    rest = ink & (labels != last)
+    gaps = [int(xs[ys == y].min() - np.nonzero(near)[0][-1] - 1) for y in range(ys.min(), ys.max() + 1)
+            for near in [rest[max(0, y - 1):y + 2].any(axis=0)] if near.any()]
+    return min(gaps) if gaps else 99
+
+
+def test_marks_have_room():
+    """A comma or full stop of a sign does not touch its letter, in the plain and the loud faces; what is measured stays as it was."""
+    for face in ("comic", "handwritten", "shout", "brush"):
+        for lang, ends in (("fr", ("LÀ,", "MER.", "OK.")), ("ru", ("ДА,", "ТАК,", "ОТЕЦ.", "вода,"))):
+            low = [(t, cap, g) for t in ends for cap in (12, 16, 28, 44) for g in [_mark_gap(t, face, lang, cap)] if g < max(1, 0.05 * cap)]
+            check("marks: %s %s: a mark stands off its letter" % (face, lang), not low, low)
+    low = [(g, more) for more in ({"angle_deg": 0, "tracking": -0.05}, {"weight": 4}, {"outline": {"color": "#ffffff", "width_px": 2}})
+           for g in [_mark_gap("LÀ,", "comic", "fr", 28, **more)] if g < 1 and not more.get("outline")]
+    check("marks: also set tight or black", not low, low)
+    # Korean marks have their room: nothing moves; nor does a line without a mark
+    f = (600, 120)
+    for face, lang, text in (("comic", "ko", "여기, 문 닫음."), ("shout", "ko", "그래... 알았다."), ("comic", "fr", "OUI ET NON"), ("shout", "ru", "ВОТ ОН")):
+        s = L._norm_spec({"lines": [text], "face": face, "letter_height_px": 30, "center": [300, 60]}, lang)
+        plain, log = L._set_flat(s, 90.0, 3.0)
+        w, h = plain.size
+        layer, log = L.render_spec({"lines": [text], "face": face, "letter_height_px": 30, "center": [300, 60]}, f, lang)
+        check("marks: %s %s %s is as wide as its letters" % (face, lang, text), abs(log["text_size_px"][0] - w / 3.0) <= 1, (log["text_size_px"], w / 3.0))
+    # a text is measured without it (the guides and the captions measure in a small frame), so line breaks and sizes stay
+    for face, lang, text in (("comic", "fr", "VIENS LÀ, IL Y EN A."), ("shout", "ru", "ДА, ТУДА. ТАК, ВОТ.")):
+        spec = {"lines": [text], "face": face, "letter_height_px": 40, "center": [4, 4]}
+        s = L._norm_spec(spec, lang)
+        bare = L._set_flat(s, 120.0, 3.0)[0].size
+        _im, log = L.render_spec(spec, (8, 8), lang)
+        check("marks: %s measures as its letters are wide" % face, log["text_size_px"] == [round(v / 3.0) for v in bare], (log["text_size_px"], bare))
+        # in a frame of its own (a quad) it is never made smaller for a mark: at just its size, a little over it, and too long for it
+        for wide in (1.0, 1.01, 1.03, 0.8):
+            w, h = bare[0] / 3.0 * wide, bare[1] / 3.0 + 6
+            q = [[10, 10], [10 + w, 10], [10 + w, 10 + h], [10, 10 + h]]
+            _im, a = L.render_spec(dict(spec, quad=q), (900, 200), lang)
+            least, most = (1.0, 1.0) if wide >= 1 else (0.75, 0.8 / (L.SLIM if face == "shout" else 1.0))   # (a loud line closes up a little)
+            check("marks: %s in a frame %.2f of its width keeps its size" % (face, wide), least <= a["shrunk"] <= most, a["shrunk"])
+    # nor at the largest size a line is drawn at
+    s = L._norm_spec({"lines": ["LÀ, LÀ, LÀ, LÀ, LÀ."], "face": "comic", "letter_height_px": 200, "center": [4, 4]}, "fr")
+    cap = 500.0
+    bare, roomy = L._set_flat(s, cap, 3.0)[1], L._set_flat(s, cap, 3.0, 99999.0, 3.0)[1]
+    check("marks: the longest line there is keeps its size", bare["cap"] == cap == roomy["cap"], (cap, bare["cap"], roomy["cap"]))
+
+
+def _asked(text, key, lang, cap, weight, **more):
+    """A line in one of the app's fonts, alone in its picture, and the renderer's log."""
+    n = max(4, len(text))
+    return L.render_spec(dict({"lines": [text], "font": key, "letter_height_px": cap, "center": [cap * n, cap * 2], "weight": weight}, **more),
+                         (cap * n * 2, cap * 4), lang)
+
+
+def _count(ink):
+    return L._label(ink)[1]
+
+
+def test_bold_stays_readable():
+    """Asked for bold, a font heavy by itself is not thickened, a dense character keeps its openings, no letters run together; and an outline
+    lies under every letter and all round it. In every font the app offers."""
+    from transapp import langs
+    text = {"ko": "이리와닫", "ja": "国音へ来", "zh-hans": "国音来过", "zh-hant": "國音來過", "ru": "ИДИНАМ", "uk": "ИДИНАМ", "vi": "VIENAM"}
+    dense = {"ja": "轟", "zh-hans": "隆", "zh-hant": "轟", "ko": "뿔"}
+    seen, close, sizes, holes, under, between, heavy, one = set(), [], [], [], [], [], set(), {}
+    for dst, t in langs.TARGETS.items():
+        for key in t.fonts:
+            line = text.get(dst, "VIENAM")
+            if (key, line) in seen or not L.font_path(key, dst):
+                continue
+            seen.add((key, line))
+            (a, la), (b, lb) = (_asked(line, key, dst, 48, w) for w in (2, 4))
+            if la["font_key"] != key:
+                continue
+            # as many pieces of ink as its letters have one by one: none has grown together with the next
+            if key not in one:
+                one[key] = {}
+            for ch in line:
+                if ch not in one[key]:
+                    one[key][ch] = _count(alpha(_asked(ch, key, dst, 48, 4)[0]) > 110)
+            if _count(alpha(b) > 110) < sum(one[key][ch] for ch in line):
+                close.append((key, dst, _count(alpha(b) > 110), sum(one[key][ch] for ch in line)))
+            if abs(lb["letter_height_drawn_px"] - 48) > 2.5:
+                sizes.append((key, dst, lb["letter_height_drawn_px"]))
+            path, index, _k, bolder = L._font_path_and_flags({"font": key, "weight": 4, "lines": [line]}, line, dst)[:4]
+            if bolder:
+                stem = [L._strokes(path, index, ch)[0] for ch in L._STEMS[next(k for k, v in L.PROBE.items() if v == L._probe_char(line))]]
+                stem = float(np.median(stem))
+                if L.HEAVY - 0.02 < stem < L.HEAVY + 0.015:
+                    between.append((key, round(stem, 3)))
+                if stem >= L.HEAVY:
+                    heavy.add(key)
+                check("bold: %s (%s) is thickened only when it is not heavy itself" % (key, dst), lb["bold_emulated"] == (stem < L.HEAVY), (stem, lb))
+            if dst in dense:
+                open_ = []
+                for w in (2, 4):
+                    ink = alpha(_asked(dense[dst], key, dst, 96, w)[0]) > 127
+                    ys, xs = np.nonzero(ink)
+                    open_.append(float((~ink[ys.min():ys.max() + 1, xs.min():xs.max() + 1]).mean()))
+                if open_[1] < 0.5 * open_[0]:
+                    holes.append((key, dst, [round(v, 3) for v in open_]))
+            # the letters lie over all the outlines: as much of their colour as without one
+            c, _log = _asked(line, key, dst, 48, 2, fill="#00ff00", outline={"color": "#ff0000", "width_px": 6})
+            c = np.asarray(c).astype(int)
+            green = ((c[:, :, 1] > 128) & (c[:, :, 0] < 128) & (c[:, :, 3] > 127)).sum()
+            if green < 0.97 * (alpha(a) > 127).sum():
+                under.append((key, dst, int(green), int((alpha(a) > 127).sum())))
+    check("bold: the fonts heavy by themselves are the loud ones and the narrow one",
+          heavy == {k for k in ("en_shout", "vi_shout", "ru_shout", "ja_shout", "en_condensed") if any(k == s[0] for s in seen)}, heavy)
+    check("bold: no font is near the line between the two", not between, between)
+    check("bold: letters do not run together, in any font", not close, close)
+    check("bold: the letters keep the height asked for, in any font", not sizes, sizes)
+    check("bold: a dense character keeps its openings, in any font", not holes, holes)
+    check("outline: no letter lies under the next one's outline, in any font", not under, under)
+    path, index = L.font_path("ja_antique", "ja")[:2]
+    check("bold: a dense character gets a thinner stroke than a plain one", 0 < L._bolder(path, index, 200, "轟") < L._bolder(path, index, 200, "こ") == L._stroke_px(200),
+          (L._bolder(path, index, 200, "轟"), L._bolder(path, index, 200, "こ")))
+    path, index = L.font_path("en_comic_light", "en")[:2]
+    low = [ch for ch in "ABCDEGHKMNORSWabcdeghkmnosw0689" if L._bolder(path, index, 200, ch) != L._stroke_px(200)]
+    check("bold: the light comic font is thickened as before", not low, low)
+    # in a frame too narrow for it a loud line closes up a little before its letters are made smaller; one that fits is left alone
+    for key, lang, line, more in (("en_shout", "en", "SPLASH!", {}), ("ru_shout", "ru", "\u0425\u041b\u041e\u041f!", {}),
+                                  ("ja_shout", "ja", "\u30ac\u30d6\u30c3", {"writing": "vertical"})):
+        high = []
+        for w in (2, 4):
+            quad = [[20, 20], [110, 20], [110, 140], [20, 140]] if more else [[20, 20], [160, 20], [160, 110], [20, 110]]
+            _l, log = L.render_spec(dict({"lines": [line], "font": key, "letter_height_px": 60, "weight": w, "quad": quad}, **more), (180, 160), lang)
+            high.append(log["letter_height_drawn_px"])
+        check("bold: a loud line in a narrow frame keeps the height of its letters (%s)" % key, 1.03 * high[0] < high[1] < 59, high)
+        wide = [L.render_spec(dict({"lines": [line], "font": key, "letter_height_px": 30, "weight": w, "quad": [[5, 5], [595, 5], [595, 595], [5, 595]]}, **more),
+                              (600, 600), lang)[1]["text_size_px"] for w in (2, 4)]
+        check("bold: a loud line that fits its frame is not closed up (%s)" % key, wide[1][0] >= wide[0][0] and wide[1][1] >= wide[0][1], wide)
+    # what is one line or one letter stays one: the dashes of a long line, an accent typed as a character of its own
+    for key, lang, line in (("ja_antique", "ja", "\u2015\u2015"), ("zh_comic", "zh-hans", "\u2014\u2014"), ("en_shout", "en", "___"), ("ja_antique", "ja", "\u301c\u301c")):
+        if L.font_path(key, lang):
+            pieces = _count(alpha(_asked(line, key, lang, 48, 3)[0]) > 110)
+            check("bold: a line of dashes stays one line (%s %s)" % (key, line), pieces == 1, pieces)
+    one, two = (_asked(line, "vi_comic_light", "vi", 48, 3) for line in ("D\u1eebng l\u1ea1i", "Du\u031b\u0300ng la\u0323i"))
+    check("letters: an accent that is a character of its own stands on its letter", one[1] == two[1] and (alpha(one[0]) > 0).sum() == (alpha(two[0]) > 0).sum(), (one[1], two[1]))
+    # the font library leaves a piece out of some outlines (this one in Noto Serif, where the machine has it)
+    for key in ("ja_antique", "ja_mincho"):
+        if L.font_path(key, "ja"):
+            whole = []
+            for ch in "こにた":
+                c, _log = _asked(ch, key, "ja", 80, 2, fill="#00ff00", outline={"color": "#ff0000", "width_px": 5})
+                c = np.asarray(c).astype(int)
+                letter = (c[:, :, 1] > 128) & (c[:, :, 3] > 127)
+                near = np.zeros_like(letter)
+                for dy in range(-3, 4):
+                    for dx in range(-3, 4):
+                        if dx * dx + dy * dy <= 9:
+                            near |= np.roll(np.roll(letter, dy, axis=0), dx, axis=1)
+                whole.append(int((near & (c[:, :, 3] < 127)).sum()))
+            check("outline: it goes all round a letter (%s)" % key, max(whole) == 0, whole)
+
+
+def test_accents_stay_whole():
+    """No sign loses the accents above its letters or the marks below them: in every language and font, turned, outlined, on two lines, at the
+    edge of the page; and a sign without them stands where it stood."""
+    from PIL import ImageFont
+    from transapp import langs
+    texts = {"vi": "\u1ea6M \u1ed4 \u1eb4 \u1ee2", "fr": "\u00c9T\u00c9 \u00c7\u00c0", "de": "\u00c4\u00d6\u00dc", "es": "\u00d1\u00c1", "pt": "\u00c3\u00c7", "it": "\u00c8\u00d9",
+             "ru": "\u0419\u0401", "uk": "\u0407\u0419", "pl": "\u0143\u0118", "tr": "\u0130\u015e", "id": "\u00c9"}
+    cap = 40
+    out = {"outline": {"color": "#101010", "width_px": 3}}
+    def ink(lang, key, lines, size=(600, 300), **more):
+        layer, log = L.render_spec(dict({"lines": lines, "font": key, "letter_height_px": cap, "weight": 2, "center": [300, 150]}, **more), size, lang)
+        return alpha(layer) / 255.0, log
+    def rows(m):
+        ys = np.nonzero((m > 0.5).any(axis=1))[0]
+        return int(ys[-1] - ys[0] + 1)
+    cut, turned, edge, joined, n = [], [], [], [], 0
+    for lang, text in texts.items():
+        if lang not in langs.TARGETS:
+            continue
+        for key in langs.TARGETS[lang].fonts:
+            if not L.font_path(key, lang):
+                continue
+            whole, log = ink(lang, key, [text])
+            if log["font_key"] != key:
+                continue
+            n += 1
+            path, index = L.font_path(key, lang)[:2]
+            f = ImageFont.truetype(path, 400, index=index)
+            boxes = [f.getbbox(ch, anchor="ls") for ch in text if ch != " "]
+            full = -f.getbbox(L._probe_char(text), anchor="ls")[1]
+            up, low = (cap * v / full for v in (-min(b[1] for b in boxes) - full, max(b[3] for b in boxes)))
+            tall = up + cap + low
+            lined, _log = ink(lang, key, [text], **out)
+            if abs(rows(whole) - tall) > 2.5 or abs(rows(lined) - tall - 6) > 2.5:
+                cut.append((lang, key, round(tall, 1), rows(whole), rows(lined)))
+            for deg in (-90.0, 30.0):
+                m, _log = ink(lang, key, [text], angle_deg=deg)
+                if abs(m.sum() - whole.sum()) > 0.02 * whole.sum():
+                    turned.append((lang, key, deg, int(m.sum()), int(whole.sum())))
+            if lang in ("vi", "fr", "de"):
+                # its letters just inside the page, most of its accents or of the marks below them outside
+                a, b = tall / 2.0 - 0.7 * up, tall / 2.0 - 0.7 * low
+                for at, deg in (((300, a), 0.0), ((a, 150), -90.0), ((600 - a, 150), 90.0), ((300, 300 - b), 0.0), ((b, 150), 90.0)):
+                    if at in ((300, 300 - b), (b, 150)) and low < 0.15 * cap:
+                        continue
+                    m, log = ink(lang, key, [text], center=[round(v, 1) for v in at], angle_deg=deg)
+                    if abs(m.sum() - whole.sum()) > 0.02 * whole.sum() or log["lost_share"] > 0.002:
+                        edge.append((lang, key, at, deg, int(m.sum()), int(whole.sum()), log.get("moved_px")))
+                over, under = {"vi": ("\u1ea0 \u1ea0 \u1ea0", "\u1ec2 \u1ec2 \u1ec2"), "fr": ("\u00c7 \u00c7", "\u00c9 \u00c9"), "de": ("JgJg", "\u00c4\u00d6\u00dc")}[lang]
+                parts = [_count(ink(lang, key, v)[0] > 0.4) for v in ([over, under], [over], [under])]
+                if parts[0] < parts[1] + parts[2]:   # (an accent has grown together with a letter of the line above)
+                    joined.append((lang, key, parts))
+    check("accents: a good number of fonts was looked at", n > 60, n)
+    check("accents: whole above and below the letters, also outlined, in any font", not cut, cut)
+    check("accents: whole on a turned sign, in any font", not turned, turned)
+    check("accents: whole at each edge of the page, in any font", not edge, edge)
+    check("accents: clear of the line above, in any font", not joined, joined)
+    # signs without them: at the edge as before, and their lines as far apart as before; big letters that run off the page stay there
+    for lang, key, line in (("en", "en_comic", "Joy, gypsy"), ("en", "en_shout", "BOOM"), ("ko", "round", "\ubb38, \uc544")):
+        moved = [ink(lang, key, [line], center=at)[1].get("moved_px") for at in ([300, 12], [300, 288])]
+        check("accents: a sign without them stays where it is (%s)" % line, moved == [None, None], moved)
+    for text in ("\u00c9T\u00c9", "\u1ea6M"):
+        _m, log = ink("vi", "vi_comic", [text], center=[300, -8])
+        check("accents: a sign that runs off the page stays there (%s)" % ascii(text), log.get("moved_px") is None and "top" in log["lost_sides"], log)
+        _m, log = ink("vi", "vi_comic", [text], center=[8, 150])
+        check("accents: a sign cut off at its side stays there (%s)" % ascii(text), log.get("moved_px") is None and "left" in log["lost_sides"], log)
+    tops = []
+    for a, b in (("BOLD", "BOLD"), ("gypsy", "BOLD")):
+        m, _log = ink("en", "en_comic", [a, b])
+        tops.append(rows(m))
+    one = rows(ink("en", "en_comic", ["BOLD"])[0])
+    check("accents: lines without them stand as far apart as before", abs(tops[0] - one - cap * 1.45) <= 1.5, (tops, one))
+
+
 def test_api_surface():
     """The names other modules call: they must all be there and callable."""
     for name in ("frame_for", "render_spec", "render_page", "render_svg", "render_svg_layer", "sanitize_svg",
@@ -993,7 +1231,8 @@ def main():
                test_svg_available_cached, test_docstring_published, test_spec_refuses_bad,
                test_spec_does_not_change_the_callers_spec, test_faces, test_faces_per_language, test_svg, test_svg_layer, test_describe,
                test_r3p_ink_measured, test_r1_measures_match_harness, test_r2_otsu_whole_numbers, test_r3_emulated_bold_size,
-               test_r4_types_and_quad_cap, test_r5_shipped_only, test_r5b_hosted_table, test_r6_nits, test_measures_ported, test_render_page, test_api_surface):
+               test_r4_types_and_quad_cap, test_r5_shipped_only, test_r5b_hosted_table, test_r6_nits, test_measures_ported, test_render_page, test_marks_have_room,
+               test_bold_stays_readable, test_accents_stay_whole, test_api_surface):
         fn()
     print("%d/%d passed" % (passed, passed + failed))
     return 0 if failed == 0 else 1

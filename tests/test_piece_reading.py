@@ -140,6 +140,13 @@ lay = lay_of()
 translate.apply_piece_reading(lay, {1: "あい\nうえ"}, "ja")
 check(lay["units"][0]["src"] == "あいうえ", "apply: Japanese lines joined without a space (the source's joiner)")
 lay = lay_of()
+lay["blocks"][0]["src"], lay["blocks"][2]["src"], lay["units"][0]["src"] = "心配しないで。", "えっ？ううん。", "心配しないで。えっ？ううん。"
+translate.apply_piece_reading(lay, {1: "心配しないで。"}, "ja")
+check(lay["units"][0]["src"] == "心配しないで。えっ？ううん。", f"apply: a copy without the second block's words: they stay in the line ({lay['units'][0]['src']})")
+check(lay["units"][0].get("put_back") is True and not any("put_back" in x for x in lay["units"][1:]), "apply: …and the line says so")
+translate.apply_piece_reading(lay, {1: "心配しないで。えっ？ううん。"}, "ja")
+check("put_back" not in lay["units"][0], "apply: …until a copy has them itself")
+lay = lay_of()
 translate.apply_piece_reading(lay, {5: "x"}, "en")
 check(lay["units"][4].get("low") is True, "apply: stray letters only start as keep original")
 

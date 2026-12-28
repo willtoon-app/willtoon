@@ -380,8 +380,34 @@ except OSError:
     alive = False
 check(not alive, "nothing listens on the finder's port after a run")
 
-print("— speech in a drawn box no balloon was found for: the box becomes its balloon after the merge")
+print("— words in a balloon the drawing shines through, the whole panel taken for it: it gets its own shape")
+import cv2  # noqa: E402
+from transapp.worker import fonts  # noqa: E402
 SIZES["005"] = (600, 800)
+art = np.zeros((800, 600, 3), np.uint8) + np.array((198, 202, 208), np.uint8)
+for x in range(-800, 600, 60):
+    cv2.line(art, (x, 0), (x + 800, 800), (150, 156, 166), 2, cv2.LINE_AA)
+veil = np.zeros((800, 600), np.uint8)
+cv2.ellipse(veil, (300, 300), (230, 160), 0, 0, 360, 255, -1, cv2.LINE_AA)
+veil = veil[..., None] / 255.0 * 0.72
+through_job = new_job("finder", {"src": "ja", "dst": "en"})
+pg = Page(600, 800, "ja")
+pg.im = Image.fromarray((art * (1 - veil) + np.array((246, 255, 246)) * veil + 0.5).astype(np.uint8))
+pg.dr, pg.panels = __import__("PIL.ImageDraw").ImageDraw.Draw(pg.im), [[0, 0, 600, 800]]
+for i, row in enumerate(("もうかえらなけれ", "ばならないとおもう")):
+    pg.dr.text((300, 280 + 40 * i), row, font=fonts.font("ja_gothic", 30, "ja"), fill=(17, 17, 17), anchor="mm")
+pg.caption([160, 260, 440, 340], src="もうかえらなければならないとおもう", vertical=False)
+pg.blab[2:798, 2:598] = 1
+pg.bubbles.append({"bbox": [2, 2, 598, 798], "score": 0.5, "paper": True})
+pg.blocks[0]["bubble"] = pg.units[0]["bubble"] = 0
+pg.write(through_job, "005", clean=False)
+run(through_job, cfg_of("through", fast={"die_on_start": True}, stock={"die_on_start": True}))
+L, m = lay(through_job, "005"), np.asarray(Image.open(os.path.join(through_job, "masks", "005_bubbles.png")))
+check(rec(through_job, "005").get("through") == 1 and L["units"][0]["bubble"] == L["blocks"][0]["bubble"] == 1 and L["bubbles"][1].get("through") is True,
+      f"the piece's balloon is the see-through one, finder/005.json counts it ({L['units']})")
+check(boxes_near(L["units"][0]["bbox"], [70, 140, 530, 460], 8) and m[300, 300] == 2 and m[700, 300] == 1, "… its shape on the map on disk, the panel round it stays")
+
+print("— speech in a drawn box no balloon was found for: the box becomes its balloon after the merge")
 BOX, IN, SAID = [100, 480, 360, 640], [120, 500, 340, 620], "もうかえらなければならないとおもう"
 
 
@@ -445,6 +471,53 @@ L = lay(job, "005")
 check(any(e.get("done") == "finder" for e in evs) and L.get("finder") == "fast" and len(L["bubbles"]) == 1 and any(u["src"] == SAID and u["bubble"] is None for u in L["units"]),
       f"the search for drawn boxes fails: the stage goes on and the page is as it was found ({evs[-1:]})")
 check(rec(job, "005").get("boxed_error") == "ZeroDivisionError" and "boxed" not in rec(job, "005") and {"boxed_error": "ZeroDivisionError", "name": "005"} in evs, "…its page log and an event name the error")
+
+print("— two joined balloons found as one, a text of columns in each: two balloons, a line in each")
+
+
+def joined_project():
+    job = new_job("finder", {"src": "ja", "dst": "en"})
+    pg = Page(600, 800, "ja")
+    pg.panels = [[0, 0, 600, 800]]
+    pg.write(job, "005", clean=False)
+    yy, xx = np.mgrid[0:800, 0:600]
+    m = (((xx - 190) / 130) ** 2 + ((yy - 210) / 110) ** 2 <= 1) | (((xx - 370) / 85) ** 2 + ((yy - 380) / 85) ** 2 <= 1)
+    m |= (abs((xx - 190) * 170 - (yy - 210) * 180) < 28 * 247) & (xx > 190) & (xx < 370) & (yy > 210) & (yy < 380)
+    src = [f for f in os.listdir(os.path.join(job, "src")) if f.startswith("005")][0]
+    im = np.full((800, 600, 3), 110, np.uint8)
+    im[m] = 250
+    for x0, y0, x1, y1 in (JA, JB):
+        for x in range(x0, x1, 24):
+            for y in range(y0, y1, 24):
+                im[y + 3:y + 21, x + 3:x + 21] = 20
+    Image.fromarray(im).save(os.path.join(job, "src", src))
+    Image.fromarray(m.astype(np.uint8)).save(os.path.join(job, "masks", "005_bubbles.png"))
+    L = lay(job, "005")
+    L["bubbles"] = [{"bbox": [60, 100, 455, 465], "score": 0.9}]
+    with open(os.path.join(job, "layout", "005.json"), "w", encoding="utf-8") as f:
+        json.dump(L, f)
+    return job
+
+
+JA, JB = [118, 138, 262, 282], [334, 344, 406, 416]
+S1, S2 = "しんぱいしないでマッチはもっているからてをつないで", "えっどこいつの"
+job = joined_project()
+cfg = cfg_of("joined", fast={"answers": {key("005"): ans("005", (JA, S1, "bubble"), (JB, S2, "bubble"))}}, stock={"answers": {}})
+run(job, cfg)
+L, m = lay(job, "005"), bmask(job)
+check([(u["src"], u["bubble"]) for u in L["units"]] == [(S1, 0), (S2, 1)] and len(L["bubbles"]) == 2, f"two lines, each in its own balloon ({[(u['src'], u['bubble']) for u in L['units']]})")
+check(m[210, 190] == 1 and m[380, 370] == 2 and rec(job, "005").get("cut") == 1, "…the map on disk holds both, finder/005.json counts the cut")
+job = joined_project()
+Image.fromarray(m).save(os.path.join(job, "masks", "005_bubbles.png"))   # stopped after the map, before the layout
+run(job, cfg)
+check(lay(job, "005") == L and np.array_equal(bmask(job), m), "stopped between its map and its layout: it comes out the same")
+
+for how, fast, stock in (("no answer", {"answers": {}}, {"answers": {}}), ("both models down", {"die_on_start": True}, {"die_on_start": True}),
+                         ("a text in one half only", {"answers": {key("005"): ans("005", (JA, S1, "bubble"))}}, {"answers": {}})):
+    job = joined_project()
+    Image.fromarray(m).save(os.path.join(job, "masks", "005_bubbles.png"))
+    run(job, cfg_of("mended" + how[:4].strip(), fast=fast, stock=stock))
+    check(len(lay(job, "005")["bubbles"]) == 1 and np.array_equal(bmask(job), np.minimum(m, 1)), f"stopped there, and the next run cuts nothing ({how}): the balloon is whole on the disk again")
 
 print("— the command line: python -m transapp.worker finder <project> [page]")
 job = project()

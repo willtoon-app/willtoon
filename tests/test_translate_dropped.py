@@ -200,7 +200,7 @@ jobs._translate_page("x", "001", units, {}, "", opts)
 check(any("left out" in str(mm).lower() for mm in seen), "the retry tells the model a sentence may have been left out")
 
 # ---- a page whose lines moved is a shift, not a drop: the piece that reads short there carries no drop mark (the page
-# re-ask is the repair, and a second line retry for the same disorder would answer the wrong piece)
+# re-ask is the repair, then the pieces in question alone; a line retry for the same disorder would answer the wrong piece)
 two = [{"id": 1, "kind": "text", "bubble": 0, "src": "오후 2:15"},
        {"id": 2, "kind": "text", "bubble": 1, "src": src_kr}]
 # each line copies its own piece's start (so the neighbour check sees nothing) but holds the other piece's words
@@ -211,7 +211,7 @@ marks = {k: (res["units"][k].get("faults") or []) for k in ("1", "2")}
 check("shift" in marks["1"], f"a line holding a neighbour's words carries the shift mark ({marks})")
 check(not any("dropped" in v for v in marks.values()),
       f"…and a page that moved carries no drop mark on its short pieces ({marks})")
-check(asked == 2, f"…and the page re-ask is its repair, not a line retry per piece ({asked})")
+check(asked == 4, f"…and its repair is the page re-ask, then each of the two pieces alone, once ({asked})")
 
 # ---- the redo path: a line redone by hand is asked again on its own; a whole answer clears its mark, a short one keeps it
 from tests.fake_llm import page_png  # noqa: E402
