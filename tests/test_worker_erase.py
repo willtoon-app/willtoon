@@ -3286,6 +3286,83 @@ im[196:200, 482:486] = 16   # (a dot of the drawing, off the letters)
 tm[b[1]:b[3], b[0]:500] = True
 got = text_letters(im, tm, "SIZE: 172 cm. 163 cm.") if text_letters else None
 check(got is not None and not got[1][196 - got[0][0].start, 482 - got[0][1].start], "... a dot farther off is the drawing's")
+# (small print: the dots of i, j and the umlauts are a few px each, no letters by their size; they stayed on the page, all of them. The reader takes ü for û)
+dotted = "ihr übt sie für mich,\njede Reise ist kühn."
+for read, size in ((dotted, 20), (dotted.replace("ü", "û"), 22), (dotted, 26)):
+    im, on = lettered(ground, dotted, 200, 180, size, (16, 16, 16))
+    b, tm = round_(on), np.zeros((420, 560), bool)
+    tm[b[1]:b[3], b[0]:b[2]] = True
+    got = text_letters(im, tm, read) if text_letters else None
+    left = on[got[0]] & (im[got[0]].mean(axis=2) < 150) & ~got[2] if got else on
+    check(got is not None and not left.any(), f"small letters ({size}) on a drawing go with their dots and accents ({int(left.sum())} px left)")
+# (a name in a white edge, a panel's frame above it and thin lines of the drawing behind: with its dots found, too, nothing but letters stood in its box, so the whole box went)
+sheet = np.zeros((420, 560, 3), np.uint8) + np.array([222, 203, 186], np.uint8)
+for x, c in ((130, (199, 76, 110)), (245, (170, 200, 90)), (330, (150, 90, 170)), (420, (199, 76, 110))):
+    cv2.line(sheet, (x, 100), (x + 90, 300), c, 2, cv2.LINE_AA)
+b = round_(lettered(sheet, "eine Idee in Lila", 200, 180, 22)[1], 1)
+sheet[b[1] - 11:b[1] - 5] = 16
+im, on = lettered(lettered(sheet, "eine Idee in Lila", 200, 180, 22, (255, 255, 255), stroke_width=3)[0], "eine Idee in Lila", 200, 180, 22, (16, 16, 16))
+moved = np.abs(boxes_erased(im, [b], read=["eine Idee in Lila"]).astype(int) - im).sum(axis=2)
+n, left = int(((moved > 60) & ~ip.dilate(on, 8)).sum()), int((on & (im.mean(axis=2) < 150) & (moved < 60)).sum())
+check(n == 0 and left == 0, f"a name in a white edge over thin lines: it goes whole, by its letters, the lines stay ({n} px of them changed, {left} px of the name left)")
+# (the two lines read as two texts, on a white balloon without an outline that has no place on the map, a hand beside it. Where their boxes lie
+# over each other the map has the upper one: the dots of the lower one's letters were neither's. And a line done by its paper took the other's
+# letters beside it for done: their feet stayed)
+lines = dotted.split("\n")
+for size, rx, ry, read, name in ((26, 224, 87, lines, "both by their letters"), (26, 224, 87, [lines[0], "je"], "the lower one, read wrong, by its box"), (22, 128, 52, lines, "the upper one by its paper")):
+    sheet = np.zeros((420, 560, 3), np.uint8) + np.array([120, 84, 60], np.uint8)
+    b = round_(lettered(sheet, dotted, 200, 180, size)[1])
+    cv2.ellipse(sheet, ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2), (rx, ry), 0, 0, 360, (253, 253, 253), -1)
+    cv2.ellipse(sheet, (b[2] + 10, b[3] + 14), (42, 30), 20, 0, 360, (250, 214, 190), -1)
+    im, on = lettered(sheet, dotted, 200, 180, size, (16, 16, 16))
+    y = int((np.flatnonzero(~on[b[1] + 8:b[3] - 8].any(axis=1)) + b[1] + 8).max())
+    out = boxes_erased(im, [[b[0] - 4, b[1] - 6, b[2] + 4, y + 7], [b[0] - 4, y - 1, b[2] + 4, b[3] + 6]], read=read)
+    left = on & (im.mean(axis=2) < 150) & (np.abs(out.astype(int) - im).sum(axis=2) < 60)
+    check(not left.any(), f"two lines whose boxes lie over each other, {name}: no dot and no foot of a letter stays ({int(left.sum())} px left)")
+said = "...our third comes\nfrom the far land\n...and he calls..."   # (they stayed beside the new words, too: a sign had to stand behind a letter)
+for size in (20, 26):
+    im, on = lettered(ground, said, 200, 180, size, (16, 16, 16))
+    b, tm = round_(on), np.zeros((420, 560), bool)
+    tm[b[1]:b[3], b[0]:b[2]] = True
+    got = text_letters(im, tm, said) if text_letters else None
+    left = on[got[0]] & (im[got[0]].mean(axis=2) < 150) & ~got[2] if got else on
+    check(got is not None and not left.any(), f"the dots of ... before a line's first letter and behind its last go with it ({size}: {int(left.sum())} px left)")
+im[b[3] - 11:b[3] - 9, b[0] - 15:b[0] - 13] = 16   # (a dot of the drawing on that line, farther off)
+tm[b[1]:b[3], b[0] - 20:b[2]] = True
+got = text_letters(im, tm, said) if text_letters else None
+check(got is not None and not got[1][:, :max(0, b[0] - 12 - got[0][1].start)].any(), "... a dot farther before them is the drawing's")
+words = "wer sucht am Morgen\nden lohnt es mit Ruhm"   # (one i; a row of small marks of the drawing over the lower line)
+im, on = lettered(ground, words, 200, 180, 22, (16, 16, 16), spacing=8)
+b, tm = round_(on), np.zeros((420, 560), bool)
+tm[b[1]:b[3], b[0]:b[2]] = True
+alone, rows = text_letters(im, tm, words) if text_letters else None, np.flatnonzero(~on[b[1] + 8:b[3] - 8].any(axis=1)) + b[1] + 8
+y, dots = int(rows.max()) - 2, np.zeros((420, 560), bool)
+for x in range(b[0] + 6, b[2] - 6, 8):
+    dots[y:y + 2, x:x + 2] = True
+im[dots] = 16
+got = text_letters(im, tm, words) if text_letters else None
+check(alone is not None and got is not None and (got[1] & dots[got[0]]).sum() <= 4, "... a row of marks over letters that have none is the drawing's (but one within the g)")
+# (apostrophes and quotes stand higher than a small letter, or longer than its dot; of "......" three dots went)
+for said in ("It's Tom's shop,\nso it isn't Ann's", "\u201cCome over here\nright now\u201d he said", "\u201c...and then he\nran back home\u201d", "......and then he\nran back home", "\u2026\u2026and then he\nran back home"):
+    for size in (20, 26):
+        im, on = lettered(ground, said, 200, 180, size, (16, 16, 16))
+        b, tm = round_(on), np.zeros((420, 560), bool)
+        tm[b[1]:b[3], b[0]:b[2]] = True
+        got = text_letters(im, tm, said) if text_letters else None
+        left = on[got[0]] & (im[got[0]].mean(axis=2) < 150) & ~got[2] if got else on
+        check(got is not None and not left.any(), f"apostrophes, quotes and all the dots before a line go with the letters ({said[:9]!r}, {size}: {int(left.sum())} px left)")
+said = "It's Tom's shop,\nso it isn't here"   # (all of them are among the letters already: small strokes of the drawing as high beside the last letter are no more of them)
+im, on = lettered(ground, said, 200, 180, 26, (16, 16, 16))
+b, tm, strokes = round_(on), np.zeros((420, 560), bool), np.zeros((420, 560), bool)
+low = on[(b[1] + b[3]) // 2 + 6:]
+x = int(np.flatnonzero(low.any(axis=0)).max())
+y = (b[1] + b[3]) // 2 + 6 + int(np.flatnonzero(low[:, x - 5:x + 1].any(axis=1)).min()) - 5
+for i in range(2):
+    strokes[y:y + 3, x + 6 + 4 * i:x + 8 + 4 * i] = True
+im[strokes] = 16
+tm[b[1]:b[3], b[0]:max(b[2], x + 16)] = True
+got = text_letters(im, tm, said) if text_letters else None
+check(got is not None and not (got[1] & strokes[got[0]]).any(), "... small strokes beside the words, as high as an apostrophe, are the drawing's")
 
 for name, ground, edge in (("in a white outline on a dark wall", np.array([70, 60, 90], np.uint8), 21), ("in a thin white outline on a hand", np.array([253, 208, 187], np.uint8), 6),
                            ("without one on a white face", np.array([253, 253, 253], np.uint8), 0)):
