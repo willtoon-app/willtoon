@@ -602,6 +602,19 @@
    "source_check": "pinned to the google/fonts commit 8ccda7bf73 (2015-08-06); its file at that commit has this size and SHA-256, so the pin does not move with main; its cmap holds all 66 Russian letters"
   },
   {
+   "name": "willtoon-signs",
+   "kind": "font",
+   "dest": "fonts/WilltoonSigns-Bold.ttf",
+   "shipped_only": "cut out of Noto Emoji by tools/signs_font.py, so no other place has it; the app ships the file in fonts/ and deploy copies that folder",
+   "page": "https://github.com/google/fonts/tree/main/ofl/notoemoji",
+   "size": 20976,
+   "sha256": "9044eea0fc8d5ed4f844d244e3fa810d0d325a34be60b00b9f3785d56e11a24f",
+   "licence": "SIL Open Font License 1.1",
+   "licence_read": "2026-12-28",
+   "needed_for": "every language: the picture signs of a line (an anger mark, sweat drops, a sleep sign, faces), lent to its font",
+   "source_check": "python tools/signs_font.py <NotoEmoji[wght].ttf> makes this very file again (same size and SHA-256); the source is pinned there by its SHA-256"
+  },
+  {
    "name": "resource-han-rounded-cn",
    "kind": "font",
    "dest": "fonts/ResourceHanRoundedCN-Bold.ttf",

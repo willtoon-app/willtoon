@@ -3121,4 +3121,274 @@ if hasattr(ip, "letters_only"):
         leaves[180 + x % 7 * 8:192 + x % 7 * 8, x:x + 12] = (90, 155, 160)
     check(one_box(leaves, [40, 40, 520, 380]) == [{}, {}], "faint marks on a dark ground are a drawing's, no letters")
 
+
+# ---- letters of an old title stay under the new one, marks the eraser model invents, a see-through balloon painted away
+def lettered(im, words, x, y, size, fill=INK, glow=0.0, **more):
+    """`words` on the picture with soft edges (drawn three times as large), `glow` = the share of a faint wide one round them -> picture, where they stand"""
+    H, W = im.shape[:2]
+    m = Image.new("L", (W * 3, H * 3))
+    font = ImageFont.truetype(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", "ComicNeue-Bold.ttf"), size * 3)
+    ImageDraw.Draw(m).text((x * 3, y * 3), words, font=font, fill=255, **more)
+    a = np.asarray(m.resize((W, H), Image.LANCZOS), np.float32) / 255
+    on = a > 0.1
+    a = np.maximum(a, glow * cv2.GaussianBlur(on.astype(np.float32), (0, 0), 4))[..., None]
+    return (im * (1 - a) + np.array(fill, np.float32) * a + 0.5).astype(np.uint8), on
+
+
+def boxes_erased(im, boxes, inb=None, read=None, report=False):
+    """one piece for each of `boxes`, its text mask the whole box; `inb`: the balloon's map they stand in; `read`: the words the reader read there.
+    The eraser model's place: cv2.inpaint. `report`: with the erase report's faults"""
+    H, W = im.shape[:2]
+    tl, bl = np.zeros((H, W), np.int32), np.zeros((H, W), np.int32)
+    for i, b in enumerate(boxes):
+        part = tl[b[1]:b[3], b[0]:b[2]]
+        part[part == 0] = i + 1
+    if inb is not None:
+        bl[inb] = 1
+    blocks = [{"id": i + 1, "bbox": b, "bubble": None if inb is None else 0, "kind": "text", "lines": [b], **({"src": read[i]} if read else {})} for i, b in enumerate(boxes)]
+    lay = {"w": W, "h": H, "src": "en", "blocks": blocks, "bubbles": [] if inb is None else [{"bbox": boxes[0], "score": 0.9}],
+           "units": [{"id": b["id"], "blocks": [b["id"]], "bubble": b["bubble"], "kind": "text", "bbox": b["bbox"]} for b in blocks]}
+    out = ip.erase_picture(im, lay, tl, bl, ip.dilate(tl > 0, 2), [b["id"] for b in blocks], lambda c, k: cv2.inpaint(c, k.astype(np.uint8), 5, cv2.INPAINT_TELEA))[0]
+    if report:
+        return out, [[e.get("fault") for e in ip.measure(lay, tl, bl, lay["units"], np.zeros(tl.shape, bool), im, p).values()] for p in (out, im)]
+    return out
+
+
+def round_(m, by=4):
+    b = bbox_of(m)
+    return [int(b[0]) - by, int(b[1]) - by, int(b[2]) + by, int(b[3]) + by]
+
+
+yy, xx = np.mgrid[:420, :560]
+PATCH, PAPER_ = np.array([236, 230, 210], np.uint8), np.array([250, 246, 238], np.uint8)
+art = cv2.resize(np.random.default_rng(3).integers(40, 200, (30, 40, 3)).astype(np.uint8), (560, 420), interpolation=cv2.INTER_CUBIC)
+top = round_(lettered(art, "LONGEST NIGHT", 24, 72, 58)[1])
+for name, x0, y0 in (("under two letters", 245, 172), ("under its last word", 225, 172)):
+    bare = art.copy()   # (a title on a light patch; a stain in the patch under the lower line's end)
+    bare[top[1] - 1:206, :top[2] + 9] = PATCH
+    bare[y0:201, x0:291] = PATCH - 17
+    im, first = lettered(bare, "LONGEST NIGHT", 24, 72, 58)
+    im, second = lettered(im, "of the light", 60, 150, 40)
+    out = boxes_erased(im, [round_(first), round_(second)])
+    left = ((np.abs(im.astype(int) - bare).sum(axis=2) > 200) & (np.abs(out.astype(int) - im).sum(axis=2) < 30)).sum()
+    check(left == 0, f"the lower line of a title on the patch that is the first line's ground, a stain {name}: no letter stays ({left} px of the old letters)")
+
+paper = np.zeros((420, 560, 3), np.uint8) + PAPER_
+im, on = lettered(paper, "WHERE IS HE", 60, 120, 60, (150, 60, 40), glow=0.12)
+b, tm = round_(on), np.zeros((420, 560), bool)
+tm[b[1]:b[3], b[0]:b[2]] = True
+got = ip.letters_on_paper(im, b, tm, None)
+ghost = None if got is None else int(np.abs(got[1].astype(int) - PAPER_).sum())
+check(ghost is not None and ghost < 12, f"letters with a faint glow are filled with the paper's colour, not with their glow's ({ghost} off)")
+
+region = (abs(xx - 250) < 130) & (abs(yy - 200) < 40)
+drawn = paper.copy()
+drawn[(yy > 214) & (yy < 218)] = (60, 60, 60)      # (a drawn line that runs through where the letters stood ...
+drawn[(xx > 299) & (xx < 303)] = (225, 220, 210)   # ... and a pale one)
+made = drawn.copy()
+cv2.line(made, (180, 175), (215, 190), (40, 40, 40), 4)
+cv2.circle(made, (260, 185), 5, (90, 60, 50), -1)
+invented = getattr(ip, "invented_ink", lambda out, todo: None)
+out = made.copy()
+invented(out, region)
+check(off(out, drawn) == 0 and (out[~region] == made[~region]).all(), f"marks the eraser model drew on plain paper go, the drawn lines that run on stay ({off(out, drawn)} px)")
+made = art.copy()
+cv2.line(made, (180, 175), (215, 190), (0, 0, 0), 4)
+out = made.copy()
+invented(out, region)
+check((out == made).all(), "... on a painting nobody can tell: it stays as the model painted it")
+
+oval = ((xx - 280) / 200) ** 2 + ((yy - 200) / 110) ** 2 <= 1
+scene_ = np.zeros((420, 560, 3), np.uint8) + np.array([30, 110, 80], np.uint8)
+scene_[(xx - 160) ** 2 + (yy - 300) ** 2 < 170 ** 2] = (250, 235, 170)
+scene_[(xx - 100) ** 2 + (yy - 110) ** 2 < 70 ** 2] = (60, 30, 90)
+for share in (0.6, 0.85):
+    bare = scene_.copy()
+    bare[oval] = (share * np.array([225, 250, 225]) + (1 - share) * scene_[oval]).astype(np.uint8)
+    im, _ = lettered(bare, "TOO LITTLE SALT", 160, 180, 30)
+    n = off(boxes_erased(im, [[78, 88, 482, 312]], oval), bare)
+    check(n < 300, f"a balloon the painting shows through ({share:.0%} paper), the mask a box over it: the words go, the balloon and the painting stay ({n} px)")
+
+bare = np.zeros((420, 560, 3), np.uint8) + np.array([250, 236, 226], np.uint8)
+hair = (xx - 430) ** 2 + (yy - 260) ** 2 < 120 ** 2
+bare[hair] = (20, 18, 24)
+inb = ((xx - 220) / 177) ** 2 + ((yy - 180) / 87) ** 2 <= 1
+bare[((xx - 220) / 182) ** 2 + ((yy - 180) / 92) ** 2 <= 1] = INK
+bare[inb] = 255
+im, _ = lettered(bare, "he must play guitar", 230, 205, 26, (255, 255, 255), stroke_width=12)
+im, on = lettered(im, "he must play guitar", 230, 205, 26)
+b, tm = round_(on), np.zeros((420, 560), bool)
+tm[b[1]:b[3], b[0]:b[2]] = True
+got = getattr(ip, "single_letters", lambda *a: None)(im, tm, inb, 2)
+past = on & ~ip.dilate(inb, 6)
+check(got is not None and (got & past).sum() >= 0.95 * past.sum() > 0 and (got & hair & ~ip.dilate(on, 6)).sum() == 0,
+      f"letters that run on over the outline and dark hair: they are found, the hair is none of them ({None if got is None else (int((got & past).sum()), int(past.sum()), int((got & hair & ~ip.dilate(on, 6)).sum()))})")
+
+# ---- words on a drawing: the letters go, never a face; the end of a line that the box cuts off goes with it
+heads = np.zeros((420, 560, 3), np.uint8) + np.array([255, 170, 210], np.uint8)
+BROWN = (90, 40, 25)
+for cx, cy, rx, ry in ((180, 230, 95, 110), (375, 220, 105, 125)):
+    for grow, c in ((0, BROWN), (-6, (255, 255, 255))):
+        cv2.ellipse(heads, (cx, cy), (rx + grow, ry + grow), 0, 0, 360, c, -1)
+    cv2.ellipse(heads, (cx, cy + 45), (38, 34), 0, 0, 360, BROWN, -1)
+    cv2.ellipse(heads, (cx, cy + 45), (33, 29), 0, 0, 360, (230, 100, 110), -1)
+    cv2.line(heads, (cx - 30, cy - 60), (cx + 45, cy - 82), BROWN, 3)
+im, _ = lettered(heads, "EXTRA", 125, 188, 36, (0, 0, 0))
+im, _ = lettered(im, "EXTRA", 318, 170, 42, (0, 0, 0))
+two = [[95, 130, 300, 300], [262, 110, 470, 300]]
+out, (well, none) = boxes_erased(im, two, read=["EXTRA", "EXTRA"], report=True)
+n = off(out, heads)
+check(n < 150, f"words on two heads, each under a box as large as the head: the words go, the faces stay ({n} px)")
+check(well == [None, None] and all(none), f"... and the report measures them by their letters: no fault, and one where they were left ({well}, {none})")
+
+sky = np.zeros((420, 560, 3), np.uint8) + np.array([255, 170, 210], np.uint8)
+cv2.ellipse(sky, (420, 210), (120, 60), 20, 0, 360, BROWN, -1)
+cv2.ellipse(sky, (420, 210), (116, 56), 20, 0, 360, (255, 255, 255), -1)
+cv2.line(sky, (0, 120), (559, 170), BROWN, 4)
+im, wide = lettered(sky, "I LOVE YOU SIR!", 60, 185, 40, (255, 255, 255), stroke_width=15)
+im, on = lettered(im, "I LOVE YOU SIR!", 60, 185, 40, (0, 0, 0))
+b = round_(on, 14)
+out = boxes_erased(im, [b], read=["I LOVE YOU SIR!"])
+far = ~ip.dilate(wide, 8)
+n, dark = int((np.abs(out.astype(int) - sky).sum(axis=2) > 60)[far].sum()), int((out[on].astype(int).sum(axis=1) < 200).sum())
+check(n < 60 and dark <= 0.02 * on.sum(), f"dark words in a light edge over a drawn arm and a line: they go, the drawing round them stays ({n} px of it, {dark} dark px left)")
+
+text_letters = getattr(ip, "text_letters", None)
+hair, crowd = (np.zeros((420, 560, 3), np.uint8) + np.array([250, 224, 200], np.uint8) for _ in range(2))
+for i, w in enumerate((4, 5, 4, 17, 5)):
+    cv2.ellipse(hair, (125 + 64 * i, 200), (22, 30), 10 * i, 100, 330, (25, 18, 16), w, cv2.LINE_AA)
+for i in range(4):
+    cv2.ellipse(crowd, (135 + 80 * i, 190), (27, 38), 10 * i, 100, 330, (25, 18, 16), 8, cv2.LINE_AA)
+for i in range(20):
+    x, y = 122 + 80 * (i % 4) + 14 * (i // 4 % 2), 172 + 13 * (i // 8)
+    cv2.line(crowd, (x, y), (x + 5, y + 2), (25, 18, 16), 3, cv2.LINE_AA)
+for name, pic, words, text in (("locks of hair, one of them wide", (hair, hair.mean(axis=2) < 200), "HELLO", "hair"),
+                               ("a few long lines and a crowd of short ones", (crowd, crowd.mean(axis=2) < 200), "OHIO", "hair"),
+                               ("light words in a dark edge", lettered(lettered(art, "GOOD BYE", 90, 170, 54, (0, 0, 0), stroke_width=12)[0], "GOOD BYE", 90, 170, 54, (255, 255, 255)), "GOOD BYE", "light"),
+                               ("light words in a thin grey edge on a blue shirt", lettered(lettered(np.zeros((420, 560, 3), np.uint8) + np.array([140, 170, 225], np.uint8), "GOOD BYE", 90, 170, 54, (70, 74, 84), stroke_width=9)[0], "GOOD BYE", 90, 170, 54, (245, 245, 245)), "GOOD BYE", "light"),
+                               ("words of which every second one is thin and faint", lettered(lettered(np.zeros((420, 560, 3), np.uint8) + np.uint8(250), "MAIL TO", 60, 170, 40, (20, 20, 20))[0], "MY HOUSE", 240, 170, 40, (112, 112, 112)), "MAIL TO", "left"),
+                               ("a drawing without the words that were read", (heads, None), "SEVENTEEN LETTERS HERE", "none")):
+    tm = np.zeros((420, 560), bool)
+    b = [56, round_(pic[1])[1], round_(pic[1])[2], round_(pic[1])[3]] if text == "left" else round_(pic[1]) if pic[1] is not None else two[0]
+    tm[b[1]:b[3], b[0]:b[2]] = True
+    got = text_letters(pic[0], tm, words) if text_letters else 0
+    check(got is None, f"{name}: not sure, so the erase stays as it was")
+
+ground = np.zeros((420, 560, 3), np.uint8) + np.array([250, 214, 190], np.uint8)
+cv2.line(ground, (150, 20), (170, 400), (120, 80, 60), 2)
+im, on = lettered(ground, "SIZE: 172 cm. 163 cm.", 60, 180, 40, (16, 16, 16))
+b, tm = round_(on), np.zeros((420, 560), bool)
+tm[b[1]:b[3], b[0]:b[2]] = True
+got = text_letters(im, tm, "SIZE: 172 cm. 163 cm.") if text_letters else None
+left = on[got[0]] & (im[got[0]].mean(axis=2) < 100) & ~got[2] if got else on
+check(got is not None and not left.any(), f"a colon and full stops go with the letters they stand between ({int(left.sum())} px left)")
+im[196:200, 482:486] = 16   # (a dot of the drawing, off the letters)
+tm[b[1]:b[3], b[0]:500] = True
+got = text_letters(im, tm, "SIZE: 172 cm. 163 cm.") if text_letters else None
+check(got is not None and not got[1][196 - got[0][0].start, 482 - got[0][1].start], "... a dot farther off is the drawing's")
+
+for name, ground, edge in (("in a white outline on a dark wall", np.array([70, 60, 90], np.uint8), 21), ("in a thin white outline on a hand", np.array([253, 208, 187], np.uint8), 6),
+                           ("without one on a white face", np.array([253, 253, 253], np.uint8), 0)):
+    bare = np.zeros((420, 560, 3), np.uint8) + ground
+    im = lettered(bare, "COME HOME", 90, 170, 54, (255, 255, 255), stroke_width=edge)[0] if edge else bare   # (three times as large: 7 and 2 px)
+    im, on = lettered(im, "COME HOME", 90, 170, 54, (12, 12, 12))
+    b, tm = round_(on, 14), np.zeros((420, 560), bool)
+    tm[b[1]:b[3], b[0]:b[2]] = True
+    got = text_letters(im, tm, "COME HOME") if text_letters else None
+    rest = (np.abs(im.astype(int) - bare).sum(axis=2) > 24)[got[0]] & ~got[2] if got else on
+    wide = got is None or not edge and (got[2] & ~ip.dilate(got[1], 4)).any()
+    check(not rest.any() and not wide, f"words {name}: all of them goes, soft edge and all, and nothing more ({int(rest.sum())} px left)")
+
+burst = np.zeros((420, 560, 3), np.uint8) + np.array([255, 170, 210], np.uint8)
+cv2.ellipse(burst, (280, 200), (250, 110), 0, 0, 360, (255, 255, 255), -1)
+for k in range(150):
+    c, d = np.cos(k * np.pi / 75), np.sin(k * np.pi / 75)
+    cv2.line(burst, (int(280 + 232 * c), int(200 + 94 * d)), (int(280 + 258 * c), int(200 + 116 * d)), (0, 0, 0), 2)
+im, one = lettered(burst, "AND THERE ARE MANY OF", 74, 165, 32, (0, 0, 0))
+im, other = lettered(im, "THEM RUNNING BEHIND ME", 74, 205, 32, (0, 0, 0))
+b = round_(one | other)
+cut = [b[0], b[1], int(np.nonzero(one.any(axis=0))[0].max()) - 34, b[3]]
+out = boxes_erased(im, [cut], read=["AND THERE ARE MANY THEM RUNNING BEHIND"])
+n = off(out, burst)
+check(n < 60, f"a box that ends before the last word of two lines in a jagged balloon: the whole lines go, the jags stay ({n} px)")
+im2, apart = lettered(im, "X", 454, 185, 32, (0, 0, 0))
+line_ends = getattr(ip, "line_ends", None)
+ends = line_ends(im2, np.array([255, 255, 255]), ip.dilate((one | other) & (np.arange(560) < cut[2]), 2), cut, ip.dilate(apart, 2)) if line_ends else None
+check(ends is not None and not (ends & apart).any(), "... another piece's letters beside them stay")
+
+# (letters that touch a drawn line, or lie on a dark part of the drawing, are one mark with it: they stood on the page beside the new text)
+skin = np.zeros((420, 560, 3), np.uint8) + np.array([236, 206, 170], np.uint8)
+line_, coat = skin.copy(), skin.copy()
+cv2.line(line_, (150, 100), (190, 330), (74, 52, 44), 4, cv2.LINE_AA)
+cv2.ellipse(coat, (210, 250), (26, 90), 0, 0, 360, (74, 52, 44), -1, cv2.LINE_AA)
+for words, face in (("WAIT FOR ME OVER HERE", "ComicNeue-Bold.ttf"), ("그날은 하루 종일 비가 왔다", "NanumGothic-Bold.ttf")):
+    pil = Image.new("L", (560, 420), 0)
+    ImageDraw.Draw(pil).text((40, 180), words, font=ImageFont.truetype(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", face), 34), fill=255)
+    a = np.asarray(pil, np.float32)[..., None] / 255
+    on, b, tm = a[..., 0] > 0.5, round_(a[..., 0] > 0.5), np.zeros((420, 560), bool)
+    tm[b[1]:b[3], b[0]:b[2]] = True
+    for name, ground in (("a drawn line runs through", line_), ("lie on a dark coat in part", coat)):
+        im = (ground * (1 - a) + np.array([10, 10, 12]) * a + 0.5).astype(np.uint8)
+        got = text_letters(im, tm, words) if text_letters else None
+        left = int((on[got[0]] & ~got[2]).sum()) if got else 0
+        check(text_letters and left <= 0.02 * on.sum(), f"words that {name} ({face[:5]}): every letter goes, or not sure ({'not sure' if got is None else left} px left of {int(on.sum())})")
+
+# (... but a line of the drawing in the very ink of the words, a balloon's outline or a lock of hair beside them, is none of them)
+def in_one_ink(words, face, size, draw, room, ink=(96, 52, 32)):
+    pil, art = Image.new("L", (560, 420), 0), np.zeros((420, 560), np.uint8)
+    ImageDraw.Draw(pil).multiline_text((120, 150), words, font=ImageFont.truetype(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", face), size), fill=255, align="center", spacing=6)
+    on = np.asarray(pil) > 127
+    b = round_(on)
+    draw(art, b)
+    a = np.maximum(np.asarray(pil), art).astype(np.float32)[..., None] / 255
+    im, tm = (255 * (1 - a) + np.array(ink) * a + 0.5).astype(np.uint8), np.zeros((420, 560), bool)
+    tm[max(0, b[1] - room):b[3] + room, max(0, b[0] - room):b[2] + room] = True
+    got, go = text_letters(im, tm, words.replace("\n", " ")) if text_letters else None, np.zeros((420, 560), bool)
+    if got:
+        go[got[0]] = got[2]
+    return got is not None, int((on & ~go).sum()), int((go & (art > 127) & ~ip.dilate(on, 5)).sum()), int(on.sum())
+
+
+def outline(art, b):
+    cv2.ellipse(art, ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2), (int(0.6 * (b[2] - b[0])) + 20, int(0.6 * (b[3] - b[1])) + 20), 0, 0, 360, 255, 4, cv2.LINE_AA)
+
+
+def hair(art, b):
+    for k in range(4):
+        cv2.polylines(art, [np.int32([(b[2] + 20 + 16 * k + 14 * np.sin(q / 14 + k), b[1] - 60 + 3 * q) for q in range(70)])], False, 255, 4, cv2.LINE_AA)
+
+
+for name, draw, room in (("the outline of a balloon round them", outline, 20), ("a lock of hair beside them", hair, 40)):
+    sure, left, took, ink = in_one_ink("여기서 뭐\n하는 거야?", "NanumGothic-Bold.ttf", 40, draw, room)
+    check(sure and left <= 0.02 * ink and took <= 20, f"words in the ink of the drawing: {name} stays, they go ({sure}, {left} px of {ink} left, {took} px of the drawing taken)")
+sure, left, took, ink = in_one_ink("そんなこと\n言ってない！", "GenEiAntiqueNv6-M.ttf", 34, lambda art, b: None, 6)
+check(sure and left <= 0.005 * ink, f"the flat top of a character goes with it ({sure}, {left} px of {ink} left)")
+
+def paler(art, b):   # (the outline of a balloon a little lighter than the letters, but for a few places: each lies there like a letter's stroke)
+    at, ax = ((b[0] + b[2]) // 2, (b[1] + b[3]) // 2), (int(0.6 * (b[2] - b[0])) + 20, int(0.6 * (b[3] - b[1])) + 20)
+    cv2.ellipse(art, at, ax, 0, 0, 360, 228, 5, cv2.LINE_AA)
+    for q in range(10, 360, 40):
+        cv2.ellipse(art, at, ax, 0, q, q + 9, 255, 5, cv2.LINE_AA)
+
+sure, left, took, ink = in_one_ink("여기서 뭐\n하는 거야?", "NanumGothic-Bold.ttf", 40, paler, 30)
+check(sure and left <= 0.02 * ink and took <= 20, f"the outline round them is a little lighter in places: it stays whole ({sure}, {left} px of {ink} left, {took} px of it taken)")
+sure, left, took, ink = in_one_ink("여기 있기\n싫다니까", "NanumGothic-Regular.ttf", 34, lambda art, b: None, 20)
+check(sure and left <= 0.005 * ink, f"a thin upright stroke of a syllable goes with it ({sure}, {left} px of {ink} left)")
+
+two_inks, on = lettered(skin, "NEVER SAY", 40, 180, 34, (16, 16, 16))
+two_inks, red = lettered(two_inks, "NO", round_(on)[2] + 8, 180, 34, (200, 30, 40))
+b, tm = round_(on | red), np.zeros((420, 560), bool)
+tm[b[1]:b[3], b[0]:b[2]] = True
+check(text_letters and text_letters(two_inks, tm, "NEVER SAY NO") is None, "one word of them in red: not sure (it stayed on the page)")
+
+face = np.zeros((420, 560, 3), np.uint8) + np.uint8(255)
+im, on = lettered(face, "COME WITH ME", 60, 180, 40, (16, 16, 16))
+eye = np.zeros((420, 560), np.uint8)
+b = round_(on)
+cv2.ellipse(eye, (b[2] + 22, (b[1] + b[3]) // 2), (11, 15), 0, 0, 360, 1, -1)
+im[eye > 0] = 16
+cv2.circle(im, (b[2] + 25, (b[1] + b[3]) // 2 - 5), 3, (255, 255, 255), -1)
+ends = line_ends(im, np.array([255, 255, 255]), ip.dilate(on, 2), b, np.zeros((420, 560), bool)) if line_ends else None
+check(line_ends and (ends is None or not (ends & (eye > 0)).any()), "an eye beside words on a white face is no cut end of their line")
+
 check.done()

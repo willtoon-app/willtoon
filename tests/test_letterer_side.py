@@ -311,7 +311,7 @@ def all_out(jobs, jid):
 
 
 js, evs, lgs = make("three", False, 3)
-os.environ["FAKE_WORKER_DELAY"] = "0.3"   # (a page takes a while, so the next ones come while it is lettered)
+os.environ["FAKE_WORKER_DELAY"] = "1.5"   # (a page takes a while, so the next ones come while it is lettered)
 ja, ok = run(js, "three")
 names = js.pages(ja)
 calls, sv = typeset_calls(js, ja), served(js, ja)

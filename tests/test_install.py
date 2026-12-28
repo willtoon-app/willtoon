@@ -66,8 +66,8 @@ check(arch_fonts and all(e["archive"].get("type") == "zip" and e["archive"].get(
 check(any(e["name"] == "lxgw-marker-gothic" and e["archive"]["member"].endswith("fonts/ttf/LXGWMarkerGothic-Regular.ttf")
           for e in files),
       "LXGW Marker Gothic names its ttf member (the zip holds two files of that name; the ttf/ one is the shipped one)")
-check({e["name"] for e in shipped_only} == {"resource-han-rounded-cn", "resource-han-rounded-tw"},
-      f"the two .7z fonts are the shipped-only entries ({sorted(e['name'] for e in shipped_only)})")
+check({e["name"] for e in shipped_only} == {"resource-han-rounded-cn", "resource-han-rounded-tw", "willtoon-signs"},
+      f"the two .7z fonts and the font of the picture signs, which is made here, are the shipped-only entries ({sorted(e['name'] for e in shipped_only)})")
 check(len({(e["dest"], e.get("platform")) for e in files}) == len(files), "no dest twice (per platform)")
 check(all(e["dest"].split("/", 1)[0] in ("models", "fonts") and ".." not in e["dest"].split("/") for e in files),
       "every dest is under models/ or fonts/")

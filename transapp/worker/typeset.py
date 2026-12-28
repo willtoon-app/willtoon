@@ -596,6 +596,40 @@ def art_near(clean, own, margin):
     return dilate(art, margin) & ~own
 
 
+SIDE_LEAST = (0.75, 2.5)
+
+
+def side_least(whole, readable):
+    """The smallest letters (px) with which a line keeps to one side of a drawn line (own_side), when they are `whole` px large across it:
+    three quarters of that, but letters 2.5 x as large as the smallest `readable` ones read well however large they would be across; and
+    never less than readable when they are readable across it."""
+    share, well = SIDE_LEAST
+    return max(min(share * whole, well * readable), min(whole, readable))
+
+
+def own_side(clean, own, margin, need):
+    """A piece outside balloons whose own spot (mask crop `own` of the erased page `clean`) a drawn line runs through: the outline of an open
+    balloon, a caption box cut in two. -> the spot's bigger part on one side of the line, `margin` px off it; `own` unchanged when no line runs
+    through it, the ground is not plain, less than half of it would be left, or no row there is `need` px wide (the longest word: on a small
+    label with a line down its middle the words go across it)."""
+    import cv2
+    if not plain_spot(clean, own):
+        return own
+    g = np.median(clean[own].reshape(-1, 3), axis=0)
+    art = (np.abs(clean.astype(np.int32) - g).sum(axis=2) > ART_DIST).astype(np.uint8)
+    n, lab, st, _c = cv2.connectedComponentsWithStats(art, connectivity=8)
+    inside = np.bincount(lab[own], minlength=n)
+    line = (inside >= 15) & (st[:, cv2.CC_STAT_AREA] - inside >= 15)   # (goes on outside the spot: no rest of a letter)
+    line[0] = False
+    if not line.any():
+        return own
+    n, lab = cv2.connectedComponents((own & ~dilate(line[lab], margin)).astype(np.uint8), connectivity=4)
+    px = np.bincount(lab.ravel(), minlength=n)
+    px[0] = 0
+    side = lab == np.argmax(px)
+    return side if px.max() >= 0.5 * own.sum() and side.sum(axis=1).max() >= need else own
+
+
 def plain_spot(clean, own):
     """Is the ground under a piece's own spot plain (crop `clean` of the erased page, `own` = the spot's mask crop)? Only
     then can `same_ground` tell more of that ground from art (art_near's test)."""
@@ -1302,7 +1336,9 @@ def typeset(job, names):
         own_looks, look_notes = agent_letters.letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn,
                                                           lettered, report, tlab, blab, lsrc, look, cpage)
         told = caption.plain(cpage, tr, dst, look, own_looks)   # {a caption lettered below: the look's font, its ink and size}
-        for u in lay["units"]:
+        todo, across = lay["units"][::-1], {}   # `across` = {a line whose spot a drawn line runs through: its size across that line; 0: it stays so}
+        while todo:
+            u = todo.pop()
             t = tr.get(u["id"]) or {}
             text = strip_tag(trans_text(t)).strip()
             if not text or keep_of(u, t, opts) or u["id"] in own_looks:
@@ -1398,6 +1434,7 @@ def typeset(job, names):
             # colour and outline as for any line; report mode "user" ----
             ubox = user_box(t, W, H)
             before, mark, alike = last.get(str(u["id"])) or {}, None, False   # (a line in a hand frame has its own way to keep its size: `px`)
+            split = sided = False   # a drawn line runs through its spot; its words keep to one side of it (own_side)
             if ubox is None:
                 bub = (lay.get("bubbles") or [])[u["bubble"]:u["bubble"] + 1] if u["bubble"] is not None else []
                 mark = line_mark(text, lk, dst, csz, cap and cap["px"], direction, auto, u["kind"], u["bbox"], u.get("columns") or 0,
@@ -1521,6 +1558,14 @@ def typeset(job, names):
                 ownm = np.zeros((H, W), bool)
                 ownm[max(0, int(by0)):int(by1), max(0, int(bx0)):int(bx1)] = True
                 ownm &= ~drawn
+                c0, d0, c1, d1 = max(0, int(bx0) - 40), max(0, int(by0) - 40), int(bx1) + 40, int(by1) + 40
+                low = max(9, int(0.78 * (norm or 20) * csz))   # (about the smallest size a line gets)
+                need = 3 * low if L is not letter_h or T.wrap == "cjk" else max(fonts.font(lk, low, dst).getlength(w) for w in text.split() or [""])
+                if not alike or before.get("side"):   # (an unchanged line that was lettered across the line stays as it is while others change)
+                    part = own_side(clean_np[d0:d1, c0:c1], ownm[d0:d1, c0:c1], max(2, int(0.15 * (norm or 20) * csz)), need)
+                    split = bool((part != ownm[d0:d1, c0:c1]).any())
+                    if split and (alike or across.get(u["id"])):   # (first across the line, to see its size there)
+                        sided, ownm[d0:d1, c0:c1] = True, part
 
                 def edge_box(a0, a1):   # a left-aligned piece: its box starts at the edge its lines start at and gets
                     # on its right what it loses on its left (inside the panel)
@@ -1968,6 +2013,13 @@ def typeset(job, names):
                                or (poor_columns(fit) and hf["size"] >= DIR_RATIO * fit["size"])):
                         L, fit, area, mode = O0, hf, area0, ("small" if hf["size"] < floor else "fit")
                 bw, bh = x1 - x0, y1 - y0
+            if split and not alike and across.get(u["id"]) != 0:   # nothing is drawn yet: the same line once more, on one side of the drawn
+                # line, and again across it when its letters come out too small there
+                size = fit["size"] if fit else 1
+                if not sided or size < side_least(across[u["id"]], readable_floor(dst, W)):
+                    across[u["id"]] = 0 if sided else size
+                    todo.append(u)
+                    continue
             roomy = 0   # (the size its room would give now, when that is more than it keeps)
             if had_px and fit and (fit["size"] < had_px and bound >= 0 or fit["size"] > had_px and bound <= 0):
                 # an unchanged line keeps the size it had: the room its neighbours' letters leave it may be another one now (a line
@@ -2123,6 +2175,7 @@ def typeset(job, names):
                                         **({"font": lk} if lk != fkey else {}),
                                         **({"font_fallback": True} if lk != asked else {}),   # `asked` lacks a character
                                         **({"wide": True} if wide else {}),
+                                        **({"side": True} if sided else {}),
                                         **({"dir_fallback": True} if dir_fb and L is letter_h else {}),
                                         **({"overflow": True} if mode == "below" or "over" in ufault else {}),   # too long
                                         **({"faults": faults} if faults else {})})   # (in the page's line list)

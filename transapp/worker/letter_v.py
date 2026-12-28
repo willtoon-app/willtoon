@@ -453,6 +453,11 @@ def draw(d, fit, x0, y0, font_key, lang, fill, outline, stroke_width, align="cen
     adv = fit["adv"]
     fnt = fonts.font(font_key, size, lang)
     ff = fonts.font_file(font_key, lang)
+    lent = {}   # cell -> the font that lends this sign and its file
+    for cell in {c for col in fit["cols"] for c in col["cells"] if len(c) == 1}:
+        k = fonts.lender(cell, font_key, lang)
+        if k:
+            lent[cell] = fonts.font(k, size, lang), fonts.font_file(k, lang)
     passes = []
     if outline is not None and stroke_width and stroke_width > 0:
         passes.append((outline, int(stroke_width)))
@@ -461,4 +466,4 @@ def draw(d, fit, x0, y0, font_key, lang, fill, outline, stroke_width, align="cen
         for col in fit["cols"]:
             cx = x0 + col["x"] + size / 2
             for i, cell in enumerate(col["cells"]):
-                _glyph(d, fnt, ff, cell, cx, y0 + col["y"] + i * adv, size, colour, sw, lang)
+                _glyph(d, *lent.get(cell, (fnt, ff)), cell, cx, y0 + col["y"] + i * adv, size, colour, sw, lang)

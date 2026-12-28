@@ -353,6 +353,63 @@ for panels, cap, what in (([[196, 100, 800, 650]], True, "at a panel's side: a c
     u = run(im, dict(lay_of({"bbox": list(TEXT)}), panels=panels))[0]["units"][0]
     check(u["bubble"] == 0 and (u.get("caption") is True) == cap and translate.piece_kind(u) == ("caption" if cap else "bubble"), f"a box {what}")
 
+# ---- a box drawn with steps, a line of text in each
+STEPS = ((290, 200), (400, 196), (384, 246), (352, 246), (362, 282), (520, 288), (498, 372), (236, 366), (250, 292), (206, 292), (196, 238), (282, 232))
+SAYS = {"bbox": [214, 210, 494, 354], "src": "MEN, WOMEN... AND EVERYTHING IN BETWEEN."}
+
+
+def said(d):
+    rows(d, (304, 210, 372, 224), n=1)
+    rows(d, (214, 252, 340, 266), n=1)
+    rows(d, (262, 304, 494, 354), n=2)
+
+
+def drawn_box(points, gap=False, line=True, fill=(240, 235, 225)):
+    im, d = page()
+    if not line:
+        d.rectangle((0, 0, W, H), fill=(120, 150, 110))
+    d.polygon(points, fill=fill)
+    if line:
+        d.line(points + points[:1], fill=(20, 20, 20), width=4)
+    if gap:
+        d.rectangle((400, 364, 470, H), fill=fill)
+    said(d)
+    return im
+
+
+new, lab, n = run(drawn_box(STEPS), lay_of(SAYS))
+check(n == 1 and near(new["bubbles"][0]["bbox"], [199, 199, 517, 369], 5), f"a box with steps is the piece's box ({new['bubbles']})")
+got = lab == 1
+check(got[215, 295] and got[285, 215] and got[340, 480] and got[360, 250], "... with each of its steps")
+check(not got[215, 220:270].any() and not got[215:270, 410:].any() and not got[310:, 200:232].any(), "... and nothing beside them")
+check(got[250:290, 330:348].all(), "... up to the line at an inner corner")
+CLOUD = [(358 + (150 + 16 * np.cos(11 * a)) * np.cos(a), 284 + (95 + 14 * np.cos(11 * a)) * np.sin(a)) for a in np.linspace(0, 2 * np.pi, 200, endpoint=False)]
+for what, im in (("its line is open and the paper runs out", drawn_box(STEPS, gap=True)), ("a light patch without a line", drawn_box(STEPS, line=False)),
+                 ("a cloud", drawn_box(tuple(CLOUD))), ("a dark board", drawn_box(STEPS, fill=(120, 110, 100)))):
+    x = pb.stepped(np.asarray(im.convert("L")), SAYS["bbox"])
+    check(x is None, f"no box with steps: {what} ({x and x[1]})")
+
+
+def light(shape, words, more=()):
+    im, d = page()
+    d.rectangle((0, 0, W, H), fill=(120, 150, 110))
+    d.rectangle(shape, fill=(250, 250, 250), outline=(20, 20, 20), width=4)
+    for kind, xy in more:
+        getattr(d, kind)(xy, fill=(20, 20, 20), width=4) if kind == "line" else getattr(d, kind)(xy, outline=(20, 20, 20), width=4)
+    rows(d, words, n=3)
+    return im
+
+
+FIGURE = (("ellipse", (330, 292, 370, 332)), ("line", (350, 332, 350, 385)), ("line", (350, 350, 320, 372)), ("line", (350, 350, 380, 372)),
+          ("line", (350, 385, 325, 412)), ("line", (350, 385, 375, 412)))
+for what, shape, words, more in (("a light panel with a figure under its words", (200, 200, 500, 420), (260, 210, 432, 280), FIGURE),
+                                 ("a light panel, its words at the top", (200, 200, 500, 420), (240, 206, 460, 270), ()),
+                                 ("words across a window's bar", (200, 200, 440, 380), (230, 250, 402, 328), (("line", (320, 200, 320, 380)),))):
+    x = pb.stepped(np.asarray(light(shape, words, more).convert("L")), list(words))
+    check(x is None, f"no box: {what} ({x and x[1]})")
+x = pb.stepped(np.asarray(light((200, 200, 440, 330), (230, 225, 402, 303)).convert("L")), [230, 225, 402, 303])
+check(x is not None and near(x[1], [204, 204, 437, 327], 5), f"(the same box with its words in the middle is one: {x and x[1]})")
+
 # ---- nothing to do: the same objects come back
 im, d = page()
 lay0 = lay_of({"bbox": [10, 10, 60, 40], "kind": "sfx"})

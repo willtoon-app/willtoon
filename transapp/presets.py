@@ -1832,7 +1832,7 @@ def polish(text, dst, honorifics="drop"):
         t = re.sub(r"(?<![A-Za-zＡ-Ｚａ-ｚ])(?:TV|ＴＶ)(?![A-Za-zＡ-Ｚａ-ｚ])", "テレビ", t)   # the Latin letters stay in Korean and English only
         t = re.sub(r"(?<=[%s]),\s*" % _CJK, "、", t)
         t = re.sub(r"(?<=[%s])\.(?=\s|$)" % _CJK, "。", t)
-        t = re.sub(r"(?<=[%s！？。、…])\s+(?=[%s])" % (_CJK, _CJK), "", t)
+        t = re.sub(r"(?<=[%s！？。、…])[^\S\n]+(?=[%s])" % (_CJK, _CJK), "", t)   # (a line break here is a person's or a list's: translate.one_line)
         t = re.sub(r"--+|—{2,}", "――", t)
     else:                                       # ko / en / es / pt / de / ru: words between spaces
         t = t.translate(_FULL_ASCII)
@@ -1950,8 +1950,8 @@ def _cjk_polish(t, dst):
     t = re.sub(r"(?<=[%s]);" % _CJK, "；", t)
     t = re.sub(r"(?<=[%s])\.(?=\s|$)" % _CJK, "。", t)
     # a space between two Chinese characters, or before / after a full-width mark, is not Chinese typesetting
-    t = re.sub(r"(?<=[%s，。！？、：；…])\s+(?=[%s“”「」『』‘’])" % (_CJK, _CJK), "", t)
-    t = re.sub(r"\s+([，。！？、：；…])", r"\1", t)
+    t = re.sub(r"(?<=[%s，。！？、：；…])[^\S\n]+(?=[%s“”「」『』‘’])" % (_CJK, _CJK), "", t)   # (a line break stays, as in Japanese)
+    t = re.sub(r"[^\S\n]+([，。！？、：；…])", r"\1", t)
     t = re.sub(r"([（《「『“‘])\s+", r"\1", t)
     t = re.sub(r"--+|—{2,}", "——", t)
     if dst == "zh-hant":

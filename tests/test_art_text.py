@@ -82,16 +82,41 @@ for t in ("7ー", "ー7", "ーー", "ー"):
     check(not art_text.number(dict(NUM, src=t)), f"a drawn-out sound is none: {t!r}")
 check(not art_text.number(dict(NUM, bubble=0)) and not art_text.number(dict(NUM, hand=True)) and not art_text.number(None)
       and not art_text.number({"bubble": None}), "a number in a balloon is said, a box a person added is theirs: both are lettered")
+# ---------------------------------------------------------------- an address or an @name alone stays as drawn
+ADR = dict(NUM, src="@some_one", ground="plain")
+for t in ("@some_one", "@SOME.ONE", "＠ｓｏｍｅ＿ｏｎｅ", "@b612", "someone@example.com", "SOMEONE@EXAMPLE.CO.KR", "a.b-c+d@mail.example.org", "www.example.com",
+          "WWW.EXAMPLE.COM", "https://example.com/a/b?c=1", "http://example.me", "blog.example.com/someone", "example.co.jp", "EXAMPLE.COM", "www.my-place.de/",
+          "youtu.example/watch", "example.me/some_one", " @some_one ", "(www.example.com)", "example.com.", "@some_one\nwww.example.com", "someone@example.com / @some_one".replace("/ ", "| ")):
+    check(art_text.address(dict(ADR, src=t)) and art_text.same(dict(ADR, src=t)), f"only an address or an @name: {t!r}")
+for t in ("", "@", "@@", "@_@", "@ @", "@!#", "@12", "@a", "@some_one look!", "mail: someone@example.com", "www.example.com を見て", "メール", "tell.me", "STOP.IT", "Mr.Smith",
+          "wait.what", "oh...no", "No.3", "3.14", "example", "com", ".com", "a@b", "#a-tag", "and/or", "24/7", "@あいう", "WHAT.NOW!", "OK.COME", "www", "http://", None, 6):
+    check(not art_text.address(dict(ADR, src=t)), f"no mere address: {t!r}")
+for t in ("SONO.IO", "SOU.EU.", "FUI.EU", "NO.TV", "OK.GG", "MS.LY", "THIS.SITE", "MORE.INFO", "WHAT.APP?", "I.DO/YOU", "ME.YOU/US"):
+    check(not art_text.address(dict(ADR, src=t, bubble=0)), f"words run together in a balloon are said: {t!r}")
+for t in ("someone@example.com", "@some_one", "www.example.tv", "https://example.io/a", "example.com", "EXAMPLE.CO.KR", "example.com/a", "example.gg/some_one"):
+    check(art_text.address(dict(ADR, src=t, bubble=0)), f"an address in a balloon: {t!r}")
+check(not art_text.address(dict(ADR, src="THIS.SITE?")) and art_text.address(dict(ADR, src="example.com?a=1")), "a question mark alone is no path")
+check(art_text.address(dict(ADR, bubble=0)) and not art_text.address(dict(ADR, hand=True)) and not art_text.address(None) and not art_text.address({"bubble": None}),
+      "in a balloon too there is nothing to translate; a box a person added is theirs")
+SGN = dict(NUM, src="💢", ground="plain")
+for t in ("💢", "💦💦", " 💤 ", "⚡", "⚡\ufe0f", "😊", "💢\n💢", "👍\U0001f3fd", "💔", "🍀"):
+    check(art_text.sign(dict(SGN, src=t)) and art_text.same(dict(SGN, src=t)) and art_text.sign(dict(SGN, src=t, bubble=0)),
+          f"only a picture sign, in a balloon or not: {ascii(t)}")
+for t in ("", " ", "\ufe0f", "💢!", "やめて💢", "💤 zzz", "!", "?!", "…", "♥", "♡", "★", "♪", "♫", "→", "=", "Z", "💢♥", "🆗", "🈲", None, 6):
+    check(not art_text.sign(dict(SGN, src=t)), f"no mere picture sign: {ascii(t)}")
+check(not art_text.sign(dict(SGN, hand=True)) and not art_text.sign(None) and not art_text.sign({"bubble": None}), "a box a person added is theirs")
 for opts in (NAR, ALL, {}, {**NAR, "sfx": True}, {**ALL, "sfx": True}):
-    for u in (NUM, dict(NUM, ground="plain"), dict(NUM, kind="sfx")):
+    for u in (NUM, dict(NUM, ground="plain"), dict(NUM, kind="sfx"), SGN, dict(SGN, bubble=0), dict(SGN, kind="sfx"), ADR, dict(ADR, bubble=0), dict(ADR, kind="sfx"), dict(ADR, src="www.example.com", ground="art")):
         check(translate.keep_default(u, opts) and keep_of(u, {}, opts) and keep_of(u, None, opts) and art_plan._kept(u, {}, opts),
-              f"a number starts kept in every rule ({u['kind']}, {u['ground']}, {opts})")
+              f"a number, an address, a sign starts kept in every rule ({u['src']}, {u['kind']}, {u['ground']}, {opts})")
         check(keep_of(u, {"keep": False}, opts) is False and art_plan._kept(u, {"keep": False}, opts) is False,
               "… and the line's own switch letters it after all")
 check(translate.keep_default(dict(NUM, kind="sfx", low=True), {**ALL, "sfx": True, "dst": "en"}, tr="six", dst="en"),
       "a number read as an unsure sound effect stays, whatever the model wrote for it")
-check(not checks.sfx_kept(dict(NUM, kind="sfx", src="17"), {"keep": True}, {**ALL, "sfx": True, "src": "ja"}),
-      "sfx_kept: no suspicion for a number that stays on purpose")
+check(not checks.sfx_kept(dict(NUM, kind="sfx", src="17"), {"keep": True}, {**ALL, "sfx": True, "src": "ja"})
+      and not checks.sfx_kept(dict(ADR, kind="sfx"), {"keep": True}, {**ALL, "sfx": True, "src": "en"})
+      and not checks.sfx_kept(dict(SGN, kind="sfx"), {"keep": True}, {**ALL, "sfx": True, "src": "ja"}),
+      "sfx_kept: no suspicion for a number, an address or a sign that stays on purpose")
 check([w[0] for w in art_plan.wanted({"units": [NUM, dict(ART, bbox=[0, 0, 9, 9])]}, {"7": {"tr": "6"}, "2": {"tr": "B"}}, ALL)] == [2]
       and [w[0] for w in art_plan.wanted({"units": [NUM]}, {"7": {"tr": "6", "keep": False}}, ALL)] == [7],
       "the planner is not asked about a number, unless the person switched it on")

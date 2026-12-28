@@ -222,4 +222,34 @@ far[bT[1] - 12:bT[3] + 12, :] = False
 check(bool(lama_masks) and (clean == 128).sum() > 200, f"screentone balloon: erased by LaMa ({lama_masks} px)")
 check(far.sum() > 1000 and (clean[far] == srcim[far]).all(), "screentone balloon: its tone away from the text untouched")
 
+# ------------------------------------------------------------ a mask grown in its own window (common.dilate): the same pixels as over the whole picture,
+# and one text on a long strip costs its own window, not the strip
+import cv2  # noqa: E402
+
+whole, asked = cv2.dilate, []
+rng, wrong = np.random.default_rng(265), 0
+for n in range(600):
+    m = np.zeros(rng.integers(1, 70, 2), bool)
+    if n % 4 == 1:
+        m[:] = True
+    elif n % 4 > 1:   # (n % 4 == 0: nothing set)
+        part = m[rng.integers(0, m.shape[0]):, rng.integers(0, m.shape[1]):][:rng.integers(1, 30), :rng.integers(1, 30)]
+        part[:] = rng.random(part.shape) > rng.random()
+    if n % 8 > 5:
+        m = m.astype(np.int32) * 300   # (labels, not true and false: 300 counts as 44, 256 would be nothing)
+    r, was = int(rng.integers(1, 40)), m.copy()
+    want = whole(m.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
+    got = dilate(m, r)
+    wrong += got.dtype != bool or got.shape != m.shape or not np.array_equal(got, want) or not np.array_equal(m, was)
+check(wrong == 0, f"a mask grown in its own window: the same pixels as over the whole picture, 600 masks ({wrong} other)")
+long = np.zeros((15000, 800), bool)
+long[7000:7120, 200:560] = True
+cv2.dilate = lambda p, k: asked.append(p.shape) or whole(p, k)
+try:
+    got = dilate(long, 52)
+finally:
+    cv2.dilate = whole
+check(asked == [(120 + 104, 360 + 104)] and got.sum() > long.sum(), f"... one text on a strip of 800 x 15000 costs its own window ({asked})")
+check(dilate(long, 0) is long, "... grown by nothing: the mask itself, as before")
+
 check.done()

@@ -393,7 +393,9 @@ change" of a marked line the agent lettered puts its earlier `look` back (§5 `�
 the tab sends it as `{"restore"}` in the sealed edit, a stale one as null).
 Readers accept the old key `ko` for `tr` (an older project folder can be copied in); writers write `tr`.
 `keep` starts as `translate.keep_default`: the person's choice on the piece (§2.2 `keep`), else true for a piece off a balloon that
-is only a page or panel number (`art_text.number`), for a sound effect while `sfx` is off and for a `low` piece; with `sfx` on, a
+is only a page or panel number (`art_text.number`), for a piece that is only a mail or web address or an @name, also in a balloon
+(`art_text.address`; there not in a form that speech run together has too: `SONO.IO`) or only a picture sign, also in a balloon
+(`art_text.sign`: 💢, 💦💦, 💤; not ♥ ★ ♪, which are lettered), for a sound effect while `sfx` is off and for a `low` piece; with `sfx` on, a
 `low` sfx piece whose line holds target-script letters starts `keep: false`. A piece the worker marked `low` whose second
 reading (§7) gave a real line is no longer `low` (it is erased, translated and lettered). Before the erase, an `sfx` piece
 that reads like speech (`checks.speech_like`: a verb or sentence ending + ! / ?, not a cry or a sound word) becomes kind
@@ -429,12 +431,12 @@ elements (a `font-family` that is not a face becomes `comic`), sanitised by `wor
 
 ### 2.4 out/<page>_fit.json
 `{"<unit id>": {"size": 34, "lines": 3, "mode": "fit", "dir": "h" | "v", "area": [x0, y0, x1, y1], "target": 36,
-"scale": 1.25, "auto": 34, "most": 42, "font": "heavy", "font_fallback": true, "wide": true, "overflow": true, "dir_fallback": true,
+"scale": 1.25, "auto": 34, "most": 42, "font": "heavy", "font_fallback": true, "wide": true, "side": true, "overflow": true, "dir_fallback": true,
 "faults": ["outside", "order"]}}`
 (optional keys only when they apply; `font` = the font the line was drawn in when it is not the project's; `font_fallback` = the
 wanted font lacks a character of the line, so the line is in the language's fallback font; `dir_fallback` = vertical was wanted
 but the vertical letterer is missing, so the line is horizontal; `wide` = a tall narrow source column lettered in a widened
-box; `overflow` = too long: mode `below`, or a hand frame the text does not fit even at the smallest size; `target` = the size
+box; `side` = outside balloons, set on one side of a drawn line that runs through the source lettering's place (not when its letters would come out far smaller there and small to read: `typeset.side_least`); `overflow` = too long: mode `below`, or a hand frame the text does not fit even at the smallest size; `target` = the size
 aimed at; `auto` = beside `scale`: the size of these letters at scale 1; `most` = the size they get at scale 2, so a line whose
 `most` is its `size` is as large as it gets). A `scale` under 1 is x `auto`: the line is laid out as at scale 1 and set smaller
 where it stands, and the lines around it stay. A line with `px` (§2.3) has neither.
@@ -925,6 +927,16 @@ line, ≤ 500>}` (`<` and `>` escaped, so a note cannot close the block). Reply 
 schema): `{"lines": [{"id", "text", "start"}], "names": [{"src", "tr"}]}`; `start` = the first letters of the piece the line
 translates as the model copies them (at most 40 characters), written after `text` (`translate.START`: "after", "before" or
 "none"; written before it, a copy that ended with the piece's first half made the model end the translation there too);
+with `translate.BREAKS` (on) the app knows where two blocks of a Japanese, Korean or Chinese piece meet and nothing is
+printed between them (`translate.with_breaks`; the stored `src` stays one line). A list, and a line asked again whose own line
+breaks a person set, are shown to the model with a line break there; every other piece is sent as one line (`translate.held`),
+and only a line that looks a sentence short at such a place (`translate.seam_lost`: the drop check, given the piece with a full
+stop where a sentence can end there) is asked once more, in the line retry, with the line breaks shown; the new line is taken
+when it no longer looks short, or has more sentences. That is no fault: the line gets no mark for it. Then
+a line break the model writes into `text` becomes a space, nothing in Japanese and Chinese (`translate.one_line`), but a full
+stop where a sentence ends there without a mark: only when the piece as shown has as many rows and the ends of both rows say
+so (`translate._sentence_ends`; in doubt nothing); one a person typed stays, and so do those of a list (two rows or more
+like "Name: 172 cm" or "• Name"); on a page with either the request says so (`BREAKS_KEEP`, `BREAKS_LIST`);
 the schema of a request asks for exactly
 one line per piece (`translate.schema_for(n)`: `minItems` = `maxItems` = n; a reply `"lines": []` was seen). Sampling: temperature 0.3, top_p 0.95, thinking off. Answer room =
 `min(6000, 160 + 105 x pieces + 3 x source letters)`; one retry with 6000 on a short or broken reply; complete lines of a
@@ -1148,6 +1160,9 @@ machine face: their shipped one is what letters them. `SHIPPED[code]` is the fam
 so a machine with neither still ends in a file in `fonts/`: GenEi Antique for ja (it draws all 6,879 characters of JIS X
 0208), Comic Neue for the Latin targets, Nanum Gothic for ko, and the Resource Han / Balsamiq faces for zh and ru. The
 shipped Latin comic face (Comic Neue) lacks `Ā Ğ ğ İ`; a Latin line with one is lettered whole in the shipped Balsamiq Sans
-(`LATIN_EXTRA`, after Comic Neue and before giving up), so it is not lost on a machine without Lato. The Russian and Chinese
+(`LATIN_EXTRA`, after Comic Neue and before giving up), so it is not lost on a machine without Lato. A sign a line's
+font lacks (a music note, a star, a heart, an arrow) is borrowed from a shipped face that has it (`fonts.lender`, `LENDERS`) and the
+line keeps its font; the picture signs of `art_text.SIGNS` come from `WilltoonSigns-Bold.ttf`, which only lends (key `signs`: in no
+language's list, not in `faces`), a near relative as the sign it has (`GLYPH_MAP`), any other picture is left out. A Latin or Cyrillic line with a letter none of these has goes, last of all, to the faces of `NOTED`. The Russian and Chinese
 families are shipped in `fonts/` with their licences (see `THIRD_PARTY.md`); the Latin targets' faces include the accented
 letters (capital `ẞ` is drawn as `SS` where a face lacks it).

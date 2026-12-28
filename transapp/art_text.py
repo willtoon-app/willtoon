@@ -16,9 +16,10 @@ round it to tell) is translated.
 One rule for every place that decides what is kept: translate.keep_default (the server), worker/common.keep_of (the erase
 and the letterer) and art_plan._kept (the artwork planner).
 
-A piece off a balloon that is ONLY a number (a page number, a panel number) stays as printed in both modes (`number`): it reads
-the same in every language, so there is nothing to translate; lettered again it stood in another font, beside its place, or
-as another number when it was misread."""
+A piece off a balloon that is ONLY a number (a page number, a panel number) stays as printed in both modes (`number`), and so does
+a piece that is ONLY an address or an @name (`address`): it reads the same in every language, so there is nothing to translate;
+lettered again it stood in another font, beside its place, or as another number or name when it was misread. So does a piece
+that is ONLY a drawn sign (`sign`: an anger mark, a sweat drop, a sleep sign). `same` = any of these."""
 import re
 
 MODES = ("all", "narration")
@@ -52,6 +53,51 @@ def number(u):
     if len(s) > 2 and s[0] == s[-1] == "ー":   # (the dashes on both sides of a page number, read as the long vowel mark)
         s = s[1:-1]
     return bool(NUMBER.fullmatch(s)) and 1 <= sum(c.isdigit() for c in s) <= NUMBER_DIGITS
+
+
+# one word: a mail address, an @name, a web address. A bare "place.end" only with an ending that is no word of its own ("tell.me",
+# "stop.it" are words run together): the others need www, http or a path. Letters of the Latin script only, as in addresses.
+_PLACE = r"(?:[a-z0-9](?:[a-z0-9\-]*[a-z0-9])?\.)+"
+_PATH = r"(?:/[^\s@]*|[?#][^\s@]+)?"
+_ENDS, _WORDS = "com|net|org|biz|xyz|kr|jp|cn|tw|hk|vn|ru|ua|uk", "info|io|tv|eu|app|dev|blog|shop|site|gg|ly|cc|fm"
+_SURE = (r"(?:mailto:)?[a-z0-9._%+\-]+@" + _PLACE + r"[a-z]{2,}"
+         r"|@(?=[0-9_.]*[a-z])[a-z0-9_.]{2,40}"
+         r"|(?:https?://|www\.)" + _PLACE + r"[a-z]{2,}" + _PATH
+         + "|" + _PLACE + "(?:" + _ENDS + ")" + _PATH + "|" + _PLACE + "(?:" + _WORDS + r")/[^\s@]+")
+ADDRESS = re.compile(_SURE + "|" + _PLACE + "(?:" + _WORDS + ")" + _PATH + "|" + _PLACE + r"[a-z]{2,}/[^\s@]+", re.I)
+# in a balloon somebody speaks, and the reader runs words together ("SONO.IO", "SOU.EU", "NO.TV", "I.DO/YOU"): only the sure forms
+SAID = re.compile(_SURE, re.I)
+WIDE = {c: c - 0xFEE0 for c in range(0xFF01, 0xFF5F)}   # full-width letters and signs -> the plain ones
+
+
+def address(u):
+    """True: this piece is only an address or an @name as printed ("name@example.com", "www.example.com/name", "@name"), or several of
+    them. In a balloon only when its words cannot be speech (SAID); not a text box a person added, and not an address with words beside it."""
+    if not isinstance(u, dict) or u.get("hand") or not isinstance(u.get("src"), str):
+        return False
+    words = [w.strip("()[]<>,;|・·") for w in u["src"].translate(WIDE).split()]
+    words = [w[:-1] if w.endswith((".", ":")) else w for w in words if w]
+    return bool(words) and all((ADDRESS if u.get("bubble") is None else SAID).fullmatch(w) for w in words)
+
+
+# The picture signs comics use beside their words, as the reader writes them. fonts/WilltoonSigns-Bold.ttf has exactly these (tools/signs_font.py
+# cuts it): it lends them to a line whose font lacks them (worker/fonts.py).
+SIGNS = "⚡💢💣💤💥💦💧💨💫💡💔🔥💀👀👍👏🙏👊✌🎉😀😂😅😆😉😊😍😘😎😢😭😠😡😤😨😱😳😴😵🤔🥺"
+_JOINS = "\ufe0e\ufe0f\u200d"   # "as text", "as a picture", "one picture with the next"
+
+
+def sign(u):
+    """True: this piece is only one or more picture signs (💢, 💦💦), in a balloon too: the drawn one stays. Not one with a word or a mark
+    beside it ("💢!"), and not a text box a person added. Hearts, stars and notes of the plain kind (♥ ★ ♪) are lettered as ever."""
+    if not isinstance(u, dict) or u.get("hand") or not isinstance(u.get("src"), str):
+        return False
+    s = [c for c in u["src"] if not c.isspace() and c not in _JOINS]
+    return bool(s) and all(c in SIGNS or 0x1F300 <= ord(c) <= 0x1FAFF for c in s)
+
+
+def same(u):
+    """True: this piece reads the same in every language, so it starts as in the original: only a number, an address or a sign."""
+    return number(u) or address(u) or sign(u)
 
 
 def left(u, opts):

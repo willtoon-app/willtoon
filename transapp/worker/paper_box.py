@@ -13,7 +13,8 @@ hiragana, an amount of money, a closing word of signs. Whatever fails one of the
 Hand-drawn boxes are narrow: letters touch the line and cut the paper, a gap in the line lets the search out, a long tail moves the
 middle it measures. A text the search finds no box for gets a second look (`gathered`), which closes small gaps, takes the pieces of a cut
 paper together and leaves the tail out, and asks for more in return: a box's straight sides with a drawn line all round, and bare paper of
-one colour between the letters (`one_paper`)."""
+one colour between the letters (`one_paper`). A box drawn with steps, a line of text in each, is no rectangle: the last look (`stepped`)
+finds it by its shape: straight sides from corner to corner, a line along each."""
 import re
 
 import numpy as np
@@ -45,6 +46,10 @@ BAR_ON = 12           # … that goes on this far (px) past the box: not its let
 TAIL = 0.3            # what is narrower than this share of the box's short side is its tail
 INNER = 0.7           # a box this much smaller inside a found region: the region is the ground round it
 PLAIN = 0.1           # … at least this share of it is bare paper between the letters …
+STEP_SIDE = 0.012     # last look: corners are what is left when bends up to this share of the outline's length are drawn straight …
+STEP_CORNERS = 20     # … at most so many of them …
+STEP_FITS = 0.98      # … the shape with straight sides between them and the box share at least this much of both …
+STEP_LINE, STEP_DARK = 0.9, 110   # … and a line this much darker than the paper goes along this share of every side
 ONE_PAPER, PAPER_NEAR = 0.8, 90   # … and this share of that lies this near (sum over R, G, B) to the paper's colour
 ASKED = re.compile("[?\uff1f]")
 HIRAGANA = re.compile("[\u3041-\u309f]")
@@ -182,6 +187,67 @@ def gathered(gray, box):
     return None
 
 
+def stepped(gray, box):
+    """The drawn box with steps round the text box `box`, or None -> as `gathered` gives it. It is the one closed piece of paper with the most
+    room for the text. A round balloon, a cloud and paper between drawn things have no straight sides."""
+    import cv2
+    from . import detect
+    H, W = gray.shape
+    x0, y0, x1, y1 = [int(round(float(v))) for v in box]
+    x0, y0, x1, y1 = max(0, x0), max(0, y0), min(W, x1), min(H, y1)
+    w, h = x1 - x0, y1 - y0
+    if w < 8 or h < 8:
+        return None
+    level = int(np.bincount((gray[y0:y1, x0:x1] >> 4).ravel(), minlength=16).argmax()) * 16 + 8
+    if level < LIGHT - 16:
+        return None
+    m = 40 + max(w, h)
+    ox, oy = max(0, x0 - m), max(0, y0 - m)
+    same = (np.abs(gray[oy:y1 + m, ox:x1 + m].astype(np.int16) - level) <= detect.PAPER_TOL).astype(np.uint8)
+    n, lab = cv2.connectedComponents(same, connectivity=4)
+    px = np.bincount(lab[y0 - oy:y1 - oy, x0 - ox:x1 - ox].ravel(), minlength=n)
+    px[0] = 0
+    paper = lab == np.argmax(px)
+    if not px.any() or paper[0].any() or paper[-1].any() or paper[:, 0].any() or paper[:, -1].any():
+        return None
+    cs, _h = cv2.findContours(paper.astype(np.uint8), cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    c = max(cs, key=cv2.contourArea)
+    corners = cv2.approxPolyDP(c, STEP_SIDE * cv2.arcLength(c, True), True)
+    reg, flat = np.zeros_like(same), np.zeros_like(same)
+    cv2.drawContours(reg, [c], -1, 1, -1)   # (its holes filled: letters)
+    cv2.fillPoly(flat, [corners], 1)
+    if len(corners) > STEP_CORNERS or not BOX_HOLDS * w * h <= reg.sum() <= detect.PAPER_MAX * w * h \
+            or (reg & flat).sum() < STEP_FITS * (reg | flat).sum():
+        return None
+    # the box is the text's: the text sits near its middle, no letters lie beside it (words across a window's bar), and nothing but letters
+    # is drawn in it (a light panel with a figure under its words)
+    ys, xs = np.nonzero(reg)
+    if abs(x0 + x1 - 2 * ox - xs.min() - xs.max()) > 2 * detect.PAPER_OFF * (xs.max() - xs.min()) \
+            or abs(y0 + y1 - 2 * oy - ys.min() - ys.max()) > 2 * detect.PAPER_OFF * (ys.max() - ys.min()):
+        return None
+    e = max(4, int(0.25 * min(w, h)))
+    n, dark = cv2.connectedComponents(1 - same, connectivity=8)
+    every = np.bincount(dark.ravel(), minlength=n)
+
+    def within(g):   # the dark shapes that lie wholly in the text's box, g px wider
+        own = np.bincount(dark[max(0, y0 - oy - g):y1 - oy + g, max(0, x0 - ox - g):x1 - ox + g].ravel(), minlength=n) == every
+        own[0] = False
+        return own[dark]
+    text = within(e)
+    ink = (text & (reg > 0)).sum()
+    if (within(0) & (reg == 0)).sum() > LEFT * ink or ((dark > 0) & (reg > 0) & ~text).sum() > LEFT * ink:
+        return None
+    line = cv2.erode(gray[oy:y1 + m, ox:x1 + m], np.ones((5, 5), np.uint8)) <= level - STEP_DARK
+    on = line[c[:, 0, 1], c[:, 0, 0]]
+    ends = sorted(int(np.abs(c[:, 0] - p).sum(axis=1).argmin()) for p in corners[:, 0])
+    if min(np.roll(on, -a)[:(b - a) % len(on) or 1].mean() for a, b in zip(ends, ends[1:] + ends[:1])) < STEP_LINE or _barred(reg > 0, same == 0):
+        return None
+    out = np.zeros((H, W), bool)
+    out[oy:oy + reg.shape[0], ox:ox + reg.shape[1]] = reg > 0
+    ys, xs = np.nonzero(out)
+    return out, [float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)]
+
+
 def _barred(box, dark):
     """A line runs right across the box `box` and on past it: tiles, a window's bars, a shelf. Letters that touch each other and the
     box's line may cut it from side to side too, but they end there."""
@@ -292,9 +358,12 @@ def take(lay, im_np, blab, src, letters=None):
     for t in texts:
         b = first.get(t["unit"]["id"])
         r = gathered(gray, t["bbox"]) if b is None or len(b["texts"]) == 1 else None
+        steps = r is None and b is None
+        if steps:
+            r = stepped(gray, t["bbox"])
         if r is None or not one_paper(im_np, r[0]):
             continue
-        new = {"mask": r[0], "bbox": r[1], "texts": [t], "whole": True}
+        new = {"mask": r[0], "bbox": r[1], "texts": [t], "whole": True, "steps": steps}
         if b is None:
             found.append(new)
         elif r[0].sum() < INNER * b["mask"].sum() and (r[0] & b["mask"]).sum() > 0.9 * r[0].sum():
@@ -310,7 +379,7 @@ def take(lay, im_np, blab, src, letters=None):
         mid = [(min(lay["h"] - 1, max(0, int(o[1] + o[3]) // 2)), min(lay["w"] - 1, max(0, int(o[0] + o[2]) // 2))) for o in others]
         if any(mask[p] for p in mid):                     # another piece stands in it (its own search found no box)
             continue
-        if letters is not None:
+        if letters is not None and not b.get("steps"):    # (an inner corner of a box with steps is no bay a letter cut)
             x0, y0, x1, y1 = box
             n = max(1, len(_letters(u.get("src"))))
             mask = lettered(mask, letters > 0, min(((x1 - x0) * (y1 - y0) / n) ** 0.5, 0.3 * min(x1 - x0, y1 - y0)))

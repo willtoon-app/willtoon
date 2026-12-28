@@ -143,6 +143,13 @@ check(model.got[0].tobytes() == im.tobytes() and model.got[0].size == (400, 300)
 kinds = [(x["cls"], x["score"]) for x in items]
 check([k for k, _ in kinds] == ["text", "bubble", "panel", "text"],
       f"a find under its class's threshold and one under 3 px are left out ({kinds})")
+FINDS.append(((0.10, 0.40, 0.30, 0.55), 2, 0.34))    # a bubble the model is not sure of
+faint = []
+sure = dt.layout_items(StandIn(), im, mp=1, faint=faint)
+check([(x["cls"], x["score"]) for x in sure] == kinds and [(x["cls"], round(x["score"], 2)) for x in faint] == [("bubble", 0.34)]
+      and faint[0]["mask"].shape == (300, 400), f"a bubble under its threshold goes to `faint` only, with its mask ({faint and faint[0]['score']})")
+check([(x["cls"], x["score"]) for x in dt.layout_items(StandIn(), im, mp=1)] == kinds, "...and is left out where nobody asks for it")
+FINDS.pop()
 raw = model.predict(im, threshold=0.25)
 check(items[0]["bbox"] == [float(v) for v in raw.xyxy[0]], "…the boxes are the model's own numbers")
 check(items[3]["bbox"][2] == 400.0, f"a box past the page's edge is cut at it ({items[3]['bbox']})")

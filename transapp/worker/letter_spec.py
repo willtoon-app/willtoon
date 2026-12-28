@@ -672,6 +672,8 @@ def _set_flat(spec, cap, scale_px):
     lines = [fonts.cover(ln, key, fontlang) for ln in lines]   # a character the font lacks: its look-alike, never an empty box
     probe = _probe_char(text)
     font, cap_drawn = _sized(path, cap, index, probe, emulated_bold=fake_bold)
+    lent = {ch: fonts.lender(ch, key, fontlang) for ch in set("".join(lines))}   # a sign the font lacks: from the font that lends it
+    face = {ch: _truetype(font_path(k, fontlang)[0], font.size, font_path(k, fontlang)[1]) if k else font for ch, k in lent.items()}
     track = float(spec.get("tracking") or 0.0) * cap
     ow = 0
     if spec.get("outline"):
@@ -686,7 +688,7 @@ def _set_flat(spec, cap, scale_px):
     vertical = spec.get("writing") == "vertical"
     marks = []                                   # (x, y, letter) with anchor "ls" (left, baseline)
     if not vertical:
-        widths = [sum(font.getlength(ch) for ch in ln) + track * max(0, len(ln) - 1) for ln in lines]
+        widths = [sum(face[ch].getlength(ch) for ch in ln) + track * max(0, len(ln) - 1) for ln in lines]
         wmax = max(widths + [1.0])
         pitch = cap * (1.0 + LINE_GAP)
         for i, ln in enumerate(lines):
@@ -694,7 +696,7 @@ def _set_flat(spec, cap, scale_px):
             y = cap + i * pitch
             for ch in ln:
                 marks.append((x, y, ch))
-                x += font.getlength(ch) + track
+                x += face[ch].getlength(ch) + track
         bw_, bh_ = wmax, cap + pitch * (len(lines) - 1) + desc * 0.6
     else:
         em = max(cap * 1.15, font.getlength("\u56fd") if script_of(text) != "latin" else cap * 1.15)
@@ -706,7 +708,7 @@ def _set_flat(spec, cap, scale_px):
             cx = (len(lines) - 1 - i) * colw + em / 2.0
             y0 = {"left": 0.0, "right": hmax - heights[i]}.get(spec.get("align"), (hmax - heights[i]) / 2.0)
             for j, ch in enumerate(ln):
-                marks.append((cx - font.getlength(ch) / 2.0, y0 + j * step + cap, ch))
+                marks.append((cx - face[ch].getlength(ch) / 2.0, y0 + j * step + cap, ch))
         bw_, bh_ = colw * (len(lines) - 1) + em, hmax + desc * 0.3
     W, H = int(math.ceil(bw_)) + 2 * pad, int(math.ceil(bh_)) + 2 * pad
     if (max(W, H) > FLAT_MAX_SIDE or W * H > FLAT_MAX_AREA) and cap > 3.0:
@@ -722,7 +724,7 @@ def _set_flat(spec, cap, scale_px):
         d = ImageDraw.Draw(target)
         for x, y, ch in marks:
             if ch.strip():
-                d.text((pad + x + dx, pad + y + dy), ch, font=font, fill=colour_fill, anchor="ls",
+                d.text((pad + x + dx, pad + y + dy), ch, font=face[ch], fill=colour_fill, anchor="ls",
                        stroke_width=stroke, stroke_fill=colour_stroke)
 
     if sh:
@@ -736,7 +738,7 @@ def _set_flat(spec, cap, scale_px):
         d = ImageDraw.Draw(top)
         for x, y, ch in marks:
             if ch.strip():
-                d.text((pad + x, pad + y), ch, font=font, fill=fill, anchor="ls", stroke_width=bw, stroke_fill=fill)
+                d.text((pad + x, pad + y), ch, font=face[ch], fill=fill, anchor="ls", stroke_width=bw, stroke_fill=fill)
     else:
         draw_on(top, fill, out_c if ow else fill)
     img.alpha_composite(top)

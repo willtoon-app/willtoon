@@ -1412,11 +1412,11 @@ def sfx_kept(u, entry, opts):
     """True when a sound effect stays in the source language although 🔊 is on (options.sfx): the piece is kind "sfx",
     marked keep, and has real lettering (not one or two stray letters). With 🔊 on, translate.keep_default keeps such a
     piece only when the model gave no line in the target language: a suspicion either way. Not with 🖼 "speech bubbles
-    and narration only" (art_text.left): there every sound word stays as drawn by the person's choice. Nor a number read as
-    a sound effect (art_text.number): it stays as printed on purpose."""
+    and narration only" (art_text.left): there every sound word stays as drawn by the person's choice. Nor a number, an address or
+    a sign read as a sound effect (art_text.same): it stays as printed on purpose."""
     opts = opts or {}
     return bool(opts.get("sfx") and (u or {}).get("kind") == "sfx" and (entry or {}).get("keep") and not art_text.left(u, opts)
-                and not art_text.number(u)
+                and not art_text.same(u)
                 and letters((u or {}).get("src")) and not junk_source((u or {}).get("src")))
 
 

@@ -85,10 +85,13 @@ def overlaps(bx, b):
 
 
 def balloon_of_replaced(bx, blocks, bubbles):
-    """Rule a -> balloon index or None."""
+    """Rule a -> balloon index or None. One find over the texts of two joined balloons (detect.split_joined: "pair") takes the one
+    that holds more of it."""
     from . import detect
     rep = [b for b in blocks if overlaps(bx, b["bbox"])]
     bs = {b.get("bubble") for b in rep}
+    if len(bs) == 2 and None not in bs and max(bs) < len(bubbles) and bubbles[min(bs)].get("pair") == max(bs):
+        bs = {max(sorted(bs), key=lambda i: detect._inside(bx, bubbles[i]["bbox"]))}
     if not rep or len(bs) != 1 or None in bs:
         return None
     bi = bs.pop()

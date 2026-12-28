@@ -4137,6 +4137,9 @@ class Jobs:
         pic = None
         if opts.get("picture", True) and self.llm.vision:
             pic = os.path.join(self.path(jid, "src"), _srcname(self.path(jid, "src"), page))
+        if translate.BREAKS:
+            units = translate.held(translate.with_breaks(
+                units, (_read(self.path(jid, "layout", page + ".json")) or {}).get("blocks"), src))
         # stray letters read from the drawing ("ic") are not sent: the model would put the next line into their id
         # (nor a piece without text: the second reading found a bit of drawing there)
         ask = [u for u in units if translate.asked(u, opts.get("src"))]
@@ -4298,15 +4301,21 @@ class Jobs:
         # the shift's own sign, not a lost sentence, and the whole-page re-ask above is the repair. Only a page with no
         # shift asks a line for its missing sentence (and a page re-ask that leaves a shift mark starts no line retry for
         # the same disorder).
+        # "seam": it looks a sentence short where two blocks meet without a mark (translate.seam_lost). Only a reason to ask
+        # once more, with the line breaks shown: no mark on the line, for a whole line can look like that too.
         def lost(u, e):
-            return [f for f in hard(u, e) if f != "dropped" or not shifted]
+            seam = not shifted and translate.seam_lost(u, translate.tr_of(e), src, dst)
+            return [f for f in hard(u, e) if f != "dropped" or not shifted] + ["seam"] * seam
         # shifted ids are NOT put in bad: the whole-page re-ask above is their repair, and a second one-line retry would be
         # a second extra request on the same page for the same fault. If the page re-ask failed, the first answer and the
         # mark stay, to be seen and fixed by hand.
         bad = [u for u in ask if kept_script(u, res["units"][str(u["id"])])
                or (not res["units"][str(u["id"])]["keep"] and lost(u, res["units"][str(u["id"])]))]
+        seams = {u["id"] for u in bad if "seam" in lost(u, res["units"][str(u["id"])])}
+        if redo:   # (lines asked again by hand: once is enough, but for a sentence that can be lost the same way again)
+            bad = [u for u in bad if u["id"] in seams]
         parts = []
-        if bad and not redo:
+        if bad:
             ctx = "\n".join(f"{u['src']} -> {translate.tr_of(res['units'][str(u['id'])])}" for u in units if u not in bad)
             if same_page:   # the second part of a page asked in parts: the first part's lines are the page's lines too
                 ctx = same_page + ("\n" + ctx if ctx else "")
@@ -4315,7 +4324,8 @@ class Jobs:
             # a part that still does not fit is not asked (its lines keep their first answer and marks, logged)
             # a line that lost a sentence is asked sentence by sentence in that same request (translate.by_sentence)
             pieces, whose = translate.by_sentence(
-                bad, {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src)
+                [{**u, "shown": u["seams"]} if u["id"] in seams else u for u in bad],
+                {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src)
             parts = self._fit_parts(jid, page, pieces, src, dst, opts, glossary, prev, ctx, pic, locked)
         if parts:
             more = {"units": {}, "names": {}}
@@ -4344,7 +4354,13 @@ class Jobs:
                 if not new_tr:
                     continue
                 # a better answer: fewer hard faults, or (for a shifted line) it now carries its own number
-                better = len(lost(u, more["units"][k])) < len(lost(u, res["units"][k]))
+                now, was = lost(u, more["units"][k]), lost(u, res["units"][k])
+                # (the faults first, then the seam: a line that is empty or untranslated is never kept for a short one)
+                better, stood = ((sum(f != "seam" for f in x), "seam" in x) for x in (now, was))
+                better = better < stood
+                if u["id"] in seams and now == was:   # (both look short at a seam: the one with more sentences)
+                    better = (len(checks.sentences(new_tr, dst))
+                              > len(checks.sentences(translate.tr_of(res["units"][k]), dst)))
                 if u["id"] in shifted and not better:
                     _i = next(i for i, x in enumerate(ask) if x["id"] == u["id"])
                     better = _i not in checks.shift_faults(
@@ -4357,8 +4373,9 @@ class Jobs:
             self.log(f"[transapp] page {page}: {len(bad)} line(s) asked again, {fixed} better")
             # the page as it now stands: no stale mark on a line the retry put right, and a clock the retry answered in
             # words gets its mark now
-            mark_shift()
-            mark_clock()
+            if not redo:
+                mark_shift()
+                mark_clock()
         mark_dropped()
         # T-TINYBOX: a page-wide shift the tiny-box guard can see (a sentence tail moved into a 1-character piece, and
         # usually the pieces round it shifted too: three neighbours on bj_en 007). The fault is page-wide, so the repair is a page-wide re-ask, not a join of the one tiny unit: the page is

@@ -151,6 +151,69 @@ if len(found) == 2:
     check(not (fa["mask"] & fb["mask"]).any() and fa["mask"][170, 250] and fb["mask"][355, 400], "the two parts do not overlap; each holds its text")
     check(fa["bbox"][3] < 330 and fb["bbox"][1] > 200, f"each part's box = its lobe ({fa['bbox']}, {fb['bbox']})")
 
+# ---- a balloon the layout model was not sure of (faint_balloons): it counts round a text without one, where the picture shows it
+yy, xx = np.mgrid[:700, :900]
+paint = np.stack([60 + 0.05 * xx, 80 + 0.08 * yy, 70 + 0.03 * (xx + yy)], 2) + 14 * np.sin(xx / 17.0)[..., None] * np.cos(yy / 23.0)[..., None]
+oval = ((xx - 300) / 120) ** 2 + ((yy - 200) / 70) ** 2 <= 1
+tail = (abs(xx - 300 - (yy - 260) * 0.3) < 6) & (yy > 250) & (yy < 330)
+through = paint.copy()
+through[oval | tail] = 0.45 * through[oval | tail] + 0.55 * np.array([170, 230, 170])
+
+
+def faint(picture, mask, texts, bubbles=(), panels=()):
+    ys, xs = np.nonzero(mask)
+    bubbles, texts = list(bubbles), [dict(t) for t in texts]
+    dt.faint_balloons(np.clip(picture, 0, 255).astype(np.uint8), texts, bubbles,
+                      [{"cls": "bubble", "score": 0.34, "bbox": [float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)], "mask": mask}], panels)
+    return [t["bubble"] for t in texts], len(bubbles)
+
+
+word = {"bbox": [225, 165, 375, 235], "bubble": None, "cls": "text"}
+check(faint(through, oval | tail, [word]) == ([0], 1), "a see-through balloon with its tail round a text without one: its balloon")
+check(faint(paint, oval | tail, [word]) == ([None], 0), "the same find where the picture shows no balloon: none")
+half = paint.copy()
+half[oval & (xx < 300)] += 90
+check(faint(half, oval, [word]) == ([None], 0), "an edge along half of it only: none")
+check(faint(through, oval | tail, [dict(word, bubble=0)], [{"bbox": [0, 0, 9, 9], "mask": None}]) == ([0], 1), "a text that has its balloon keeps it")
+check(faint(through, oval | tail, [dict(word, cls="sfx")]) == ([None], 0), "a sound effect gets none")
+check(faint(through, oval | tail, [dict(word, bbox=[225, 165, 520, 235])]) == ([None], 0), "a text that stands out of it: none")
+check(faint(through, oval | tail, [dict(word, bbox=[280, 190, 320, 205])]) == ([None], 0), "a balloon far too large for its text: none")
+check(faint(through, oval | tail, [word], [{"bbox": [300, 100, 500, 300], "mask": (xx > 330) & (xx < 500) & (abs(yy - 200) < 90)}]) == ([None], 1),
+      "one that lies over another balloon: none")
+
+check(faint(through, oval, [word], panels=[[182, 132, 418, 268]]) == ([None], 0), "one that is a panel of the page: none")
+check(faint(through, oval, [word], panels=[[0, 0, 900, 700]]) == ([0], 1), "one inside a panel: its balloon")
+check(faint(through, oval, [word], [{"bbox": [0, 0, 9, 9], "mask": None}] * 250) == ([None], 250), "no more balloons than the map holds")
+
+# ---- two balloons the layout model found as one (joined_lobes, split_joined)
+up, low = ((xx - 300) / 125) ** 2 + ((yy - 200) / 75) ** 2 <= 1, ((xx - 390) / 85) ** 2 + ((yy - 300) / 50) ** 2 <= 1
+
+
+def lobes(mask, boxes, **more):
+    ys, xs = np.nonzero(mask)
+    texts = [{"bbox": b, "bubble": 0, "cls": "text"} for b in boxes]
+    bubbles = [dict({"cls": "bubble", "score": 0.97, "bbox": [float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)], "mask": mask}, **more)]
+    dt.split_joined(texts, bubbles)
+    return [t["bubble"] for t in texts], bubbles
+
+
+a, b = [220, 180, 380, 210], [350, 290, 430, 312]
+on, two = lobes(up | low, [a, b])
+check(on == [0, 1] and len(two) == 2, f"a joined pair with a text in each: two balloons ({on})")
+if len(two) == 2:
+    check(not (two[0]["mask"] & two[1]["mask"]).any() and ((two[0]["mask"] | two[1]["mask"]) == (up | low)).all(), "the two parts share nothing and are the whole map")
+    check(two[0]["mask"][195, 300] and two[1]["mask"][301, 390] and two[0]["bbox"][3] < 285 and two[1]["bbox"][1] > 240, f"each part is its lobe ({two[0]['bbox']}, {two[1]['bbox']})")
+    check(two[0]["pair"] == 1 and two[1]["pair"] == 0, "each knows the other half")
+check(lobes(up | low, [a])[0] == [0], "one text in a joined pair: one balloon")
+check(lobes(up | low, [a, [300, 212, 380, 236]])[0] == [0, 0], "both texts in one lobe: one balloon")
+check(lobes(up | low, [a, [340, 236, 420, 312]])[0] == [0, 0], "a text over the neck: one balloon")
+check(lobes(up, [a, [260, 225, 340, 250]])[0] == [0, 0], "an oval with two texts: one balloon")
+cloud = np.zeros((700, 900), bool)
+for i in range(12):
+    cloud |= (xx - 300 - 120 * np.cos(i * np.pi / 6)) ** 2 + (yy - 220 - 75 * np.sin(i * np.pi / 6)) ** 2 <= 42 ** 2
+cloud |= ((xx - 300) / 125) ** 2 + ((yy - 220) / 80) ** 2 <= 1
+check(lobes(cloud, [[230, 160, 370, 185], [230, 250, 370, 275]])[0] == [0, 0], "a cloud with two texts: one balloon")
+
 # ---- a small text in the corner of a big white panel is not a box (lettering on open paper inside a frame)
 im, d = page()
 d.rectangle((50, 50, 650, 650), fill=255, outline=0, width=4)
@@ -185,7 +248,7 @@ def first_reading(src):
         with open(os.path.join(job, "job.json"), "w", encoding="utf-8") as f:
             json.dump({"options": {"src": src, "dst": "vi"}}, f)
         dt.load_layout = lambda mdir: None
-        dt.layout_items = lambda model, pic: [{"cls": "text", "score": 0.9, "bbox": list(b), "mask": None} for b in (tb, sign)]
+        dt.layout_items = lambda model, pic, **_: [{"cls": "text", "score": 0.9, "bbox": list(b), "mask": None} for b in (tb, sign)]
         dt.ocr_mod.pick = lambda s, wish, mdir: "manga-ocr"
         dt.ocr_mod.load = lambda engine, mdir: lambda crops, info=None: ["\u3042\u3044\u3046"] * len(crops)
         dt.lang_look.Look._reader = lambda self, key: Small()

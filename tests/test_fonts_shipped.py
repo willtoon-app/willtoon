@@ -297,5 +297,152 @@ for code in langs.LANGS:
         check(len(f) == 1 and [f[0]["family"], f[0]["weight"], f[0]["style"]] == fonts.css(k),
               f"{code}: the page shows {k} in the file it is lettered in ({fonts.css(k)})")
 use_dirs(REAL_DIRS)
+# a heart in a line is drawn in every language, on this machine and with the shipped fonts alone: the plain ones and those of a
+# phone's keyboard (with or without the mark "as a picture" behind it), and the line keeps all its letters
+for where, dirs in (("local", REAL_DIRS), ("fontless", ())):
+    use_dirs(dirs)
+    for code in langs.TARGETS:
+        base = langs.default_font(code, not dirs)
+        words = {"ko": "안녕", "ja": "そんな", "zh-hans": "你好", "zh-hant": "你好", "ru": "Привет", "uk": "Їжак", "vi": "Chào bạn", "fr": "Ça, cœur",
+                 "pl": "Zażółć gęślą jaźń", "de": "Grüße", "es": "¡Mañana!", "pt": "Coração", "it": "Perché"}.get(code, "Hello")
+        lost = []
+        for h in ("♥", "♡", "\u2764", "\u2764\ufe0f", "\u2665\ufe0f", "\U0001f495", "\U0001f49c", "\U0001f90d"):
+            key = fonts.covering(f"{words} {h}", base, code)
+            got = fonts.cover(f"{words} {h}", key, code)
+            if not got.startswith(words + " ") or not set(got[len(words) + 1:]) & set("♥♡\u2764") or fonts.missing(f"{words} {h}", key, code):
+                lost.append(ascii(h))
+        check(not lost, f"{where} {code}: a heart in a line is drawn ({lost})")
+        fire = f"{words} \u2764\ufe0f\u200d\U0001f525"   # (two signs joined into one: the heart stays, the joiner is no letter)
+        key = fonts.covering(fire, base, code)
+        check(set(fonts.cover(fire, key, code)[len(words) + 1:]) & set("♥♡\u2764"), f"{where} {code}: the heart of a joined sign is drawn ({key})")
+        check(fonts.covering(words + "\ufe0f", base, code) == fonts.covering(words, base, code), f"{where} {code}: a mark without a shape changes no line's font")
+# music notes in a line are drawn in every language with Latin or Cyrillic letters, and the line keeps all its letters
+LETTERS = {"en": "é’“”", "es": "áéíóúüñÁÉÍÓÚÜÑ¡¿", "pt": "ãõáéíóúâêôàçÃÕÁÉÍÓÚÂÊÔÀÇ", "de": "äöüßÄÖÜ„“", "fr": "àâæçéèêëîïôœùûüÿÀÂÆÇÉÈÊËÎÏÔŒÙÛÜŸ«»", "id": "éÉ",
+           "it": "àèéìîòóùÀÈÉÌÎÒÓÙ", "pl": "ąćęłńóśźżĄĆĘŁŃÓŚŹŻ„”", "ru": "абвгдеёжзийклмнопрстуфхцчшщъыьэюяАБВГДЕЁЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯ«»",
+           "uk": "абвгґдеєжзиіїйклмнопрстуфхцчшщьюяАБВГҐДЕЄЖЗИІЇЙКЛМНОПРСТУФХЦЧШЩЬЮЯ’«»"}
+for where, dirs in (("local", REAL_DIRS), ("fontless", ())):
+    use_dirs(dirs)
+    for code, letters in LETTERS.items():
+        lost = []
+        for k in langs.offered_fonts(code, not dirs):
+            for note in "♪♫♬":
+                line = f"La la {letters}… {note}!"
+                got = fonts.covering(line, k, code)
+                if fonts.cover(line, got, code) != line:
+                    lost.append(f"{k} {note}")
+        check(not lost, f"{where} {code}: a music note in a line is drawn, with every letter beside it, whatever font the line has ({lost[:4]})")
+        check(fonts.covering(f"La la {letters}", langs.default_font(code, not dirs), code) == langs.default_font(code, not dirs), f"{where} {code}: ... and a line without one keeps its font")
+        got = [fonts.covering(f"La la {word}", langs.default_font(code, not dirs), code) for word in ("테스트", "万", "テスト")]
+        check(not set(got) & set(fonts.NOTED), f"{where} {code}: a foreign word left in a line does not change its font to those ({got})")
+
+# ---- 10. the signs comics use, in every font a language offers: nothing of them vanishes from a line, and the line keeps its font
+from transapp import art_text  # noqa: E402
+SIGNS = "♪♫♬♩♭♯★☆♡♥…‥～〜※→←↑↓⇒！？‼⁉⁈⁇●○◎■□◆◇△▲▽▼✿❀❁✨☀☁☂☃☺☹♨♀♂☎✓✔〇①×÷＊＃＆＠％＋＝・「」『』【】《》〈〉（）〝〟“”‘’—―￥、。，．：；" + "\u2b50\U0001f3b5\U0001f3b6"
+SIGNS += art_text.SIGNS + "\u2757\u2753\U0001f603\U0001f642\U0001f923\U0001f5ef"   # the picture signs (anger, sweat, sleep, faces), a few near relatives
+JA_ONLY = "々ゝゞヽヾ"                                      # letters, no signs: they belong to Japanese words
+WORD = {"ko": "안녕", "ja": "そんな", "zh-hans": "你好", "zh-hant": "你好", "ru": "Привет", "uk": "Привіт"}
+for where, dirs in (("local", REAL_DIRS), ("fontless", ())):
+    use_dirs(dirs)
+    for code in langs.TARGETS:
+        w, lost, moved = WORD.get(code, "Hello"), set(), set()
+        for k in langs.offered_fonts(code, not dirs):
+            if fonts.missing(w, k, code):
+                continue
+            for c in SIGNS:
+                got = fonts.cover(w + c, k, code)
+                if not got.startswith(w) or not got[len(w):].strip() or fonts.missing(w + c, k, code):
+                    lost.add(c)
+                elif fonts.covering(w + c, k, code) != k:
+                    moved.add(c)
+        check(not lost, f"{where} {code}: no comic sign vanishes ({''.join(sorted(lost))})")
+        check(not moved, f"{where} {code}: a line with a sign keeps its font ({''.join(sorted(moved))})")
+        k = langs.default_font(code, not dirs)
+        check(all(fonts.cover(w + c, k, code) == w + c for c in art_text.SIGNS), f"{where} {code}: a picture sign is drawn as itself, not as a look-alike")
+        check(fonts.cover(w + "\U0001f44d\U0001f3fd\u26a1\ufe0f", k, code) == w + "\U0001f44d\u26a1" and not fonts.missing(w + "\U0001f3fd\ufe0f", k, code),
+              f"{where} {code}: a sign's skin colour is no sign of its own")
+        check(fonts.cover(w + "\U0001f340", k, code) == w, f"{where} {code}: a picture no font has leaves the line, never an empty box")
+    check(fonts.missing("Hello" + JA_ONLY, "en_comic", "en") == JA_ONLY, f"{where}: a Japanese letter is not put into a word of another font")
+
+# ... and they are really drawn: ink in the sign's own place, no missing-glyph box; the letters before it stay as they were; the line is as
+# wide as it was measured; the outline of the sign does not cover the letter beside it
+from transapp.worker import letter_h, letter_spec, letter_v  # noqa: E402
+use_dirs(())
+
+
+def row(text, key, lang, stroke=0):
+    f = fonts.font(key, 40, lang)
+    w = f.getlength(text)
+    im = Image.new("RGB", (int(w) + 60, 80), "white")
+    letter_h.draw(ImageDraw.Draw(im), {"size": 40, "lines": [text], "top": 16, "lh": 47, "centres": [w / 2], "lefts": [0.0], "rights": [w], "w": w, "h": 80},
+                  20, 0, key, lang, (0, 0, 0), (255, 0, 0) if stroke else None, stroke)
+    return np.asarray(im).astype(int), w
+
+
+def same(a, b):   # (letters are set to whole pixels: up to one apart in a longer line)
+    ink = [np.pad(x < 128, 1) for x in (a, b)]
+    near = [np.logical_or.reduce([np.roll(x, (dy, dx), (0, 1)) for dy in (-1, 0, 1) for dx in (-1, 0, 1)]) for x in ink]
+    return not (ink[0] & ~near[1]).any() and not (ink[1] & ~near[0]).any()
+
+
+for code in langs.TARGETS:
+    key, w = langs.default_font(code, True), WORD.get(code, "Hello")
+    plain, wide = row(w, key, code)
+    end, bad, pictures = 20 + int(wide), [], []
+    for c in "♪♫♬★☆♡♥※→" + art_text.SIGNS:
+        line = fonts.cover(w + c, key, code)
+        im, n = row(line, key, code)
+        sign = im[:, end + 1:, 0] < 128
+        xs = np.nonzero(sign.any(axis=0))[0]
+        if not len(xs) or sign.sum() < 60 or end + 1 + xs.max() > 20 + n + 2 or not same(im[:, :end - 1, 0], plain[:, :end - 1, 0]):
+            bad.append(c)
+        pictures.append(sign[:, :40].tobytes() if sign.shape[1] >= 40 else sign.tobytes())
+    check(not bad and len(set(pictures)) == len(pictures), f"{code}: every sign is drawn beside its word, each its own picture ({''.join(bad)})")
+# whatever sign a line keeps (fonts.cover) is drawn by a font that has it, never as an empty box: every sign there is, in every font
+every = [chr(c) for c in (*range(0x21, 0x3100), *range(0xfe00, 0x10000), *range(0x1f000, 0x1fb00)) if fonts.unicodedata.category(chr(c))[0] in "SPN"]
+for code, key in sorted({(code, k) for code in ("ko", "ja", "en", "ru", "vi", "zh-hans") for k in langs.offered_fonts(code, True)}):
+    own, f, box = fonts.cmap(key, code), fonts.font(key, 30, code), set()
+    for c in {x for c in every for x in fonts.cover(c, key, code) if ord(x) not in own and not x.isspace()}:
+        if any(c in t and g is f for t, g in f.parts("A" + c)):
+            box.add(c)
+    check(not box, f"{code} {key}: no sign is an empty box ({[ascii(c) for c in sorted(box)][:5]}, {len(box)})")
+im, _w = row("I♥I", "en_comic", "en", 4)
+solo, _w = row("I", "en_comic", "en", 4)
+dark = [(a[:, :30].sum(axis=2) < 100).sum() for a in (im, solo)]
+check(dark[0] == dark[1], f"the outline of a borrowed sign does not cover the letter beside it ({dark})")
+f = fonts.font("en_comic", 40, "en")
+b = f.getbbox("I♥", anchor="ls")
+check(b[2] > f.getbbox("I", anchor="ls")[2] + 20 and abs(f.getlength("I♥") - f.getlength("I") - fonts.font("zht_round", 40, "en").getlength("♥")) < 0.01,
+      f"a line is measured as it is drawn ({b})")
+for key in ("ja_antique", "ja_shout", "ja_sfx"):
+    pics = []
+    for c in "♪♫♡✨い💢💤💦⚡":
+        im = Image.new("L", (60, 60), 255)
+        letter_v.draw(ImageDraw.Draw(im), {"size": 44, "adv": 48, "cols": [{"x": 8, "y": 8, "cells": [c]}]}, 0, 0, key, "ja", 0, None, 0)
+        pics.append((np.asarray(im) < 128).tobytes())
+    check(len(set(pics)) == 9 and all(any(p) for p in pics), f"{key}: signs in a column are drawn, each its own picture")
+
+# the picture signs' own font: exactly the signs of art_text, as wide as a Chinese character and at its height; it lends, nobody chooses it
+from fontTools.ttLib import TTFont  # noqa: E402
+sf = TTFont(os.path.join(fonts.APP_FONTS, "WilltoonSigns-Bold.ttf"))
+cm, em = sf.getBestCmap(), sf["head"].unitsPerEm
+check(set(cm) == {ord(c) for c in art_text.SIGNS} and len(set(art_text.SIGNS)) == len(art_text.SIGNS), f"the font has the {len(art_text.SIGNS)} signs of art_text.SIGNS and no other")
+box = [sf["glyf"][n] for n in cm.values()]
+check({sf["hmtx"][n][0] for n in cm.values()} == {em} and min(g.yMin for g in box) > -0.1 * em and max(g.yMax for g in box) < 0.85 * em, "every sign is one em wide and stands as high as the letters")
+nm = {n: sf["name"].getDebugName(n) for n in (0, 1, 13, 14)}
+check(nm[1] == fonts.css("signs")[0] == "Willtoon Signs" and "Google" in nm[0] and "Open Font License" in nm[13] and nm[14], f"a name of its own, the copyright and the licence in it ({nm})")
+check(not any("signs" in langs.TARGETS[c].fonts or "signs" in langs.offered_fonts(c, True) for c in langs.TARGETS)
+      and not any("Signs" in e["file"] for e in fonts.faces() + fonts.faces(["signs"])), "no language offers it, no page is told of it")
+check(fonts.LENDERS[-1] == "signs" and all(fonts.lender(c, "zht_round", "zh-hant") == "signs" for c in "💢💦💤"), "it is the last to lend")
+with open(os.path.join(REPO, "fonts", "licences", "OFL-NotoEmoji.txt"), encoding="utf-8") as fh:
+    check("SIL OPEN FONT LICENSE Version 1.1" in fh.read(), "its licence text is there")
+pics = []
+for c in "♪♥★":
+    im = letter_spec.render_spec({"face": "sans_bold", "weight": 3, "lines": ["I" + c], "letter_height_px": 40, "center": [100, 60], "fill": "#000000"}, (200, 120),
+                                 lang="en", shipped_only=True)[0]
+    pics.append((np.asarray(im)[..., 3] > 128).tobytes())
+box = letter_spec.render_spec({"face": "sans_bold", "weight": 3, "lines": ["I"], "letter_height_px": 40, "center": [100, 60], "fill": "#000000"}, (200, 120),
+                              lang="en", shipped_only=True)[0]
+check(len(set(pics)) == 3 and all(sum(p) > 1.5 * (np.asarray(box)[..., 3] > 128).sum() for p in pics), "the planned lettering borrows signs too")
+use_dirs(REAL_DIRS)
 
 check.done()

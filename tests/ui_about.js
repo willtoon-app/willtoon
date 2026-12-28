@@ -82,7 +82,6 @@ function appPython() {
 }
 
 // what a person sees of the bar and the box (runs in the page)
-const FREE = ["/en/tools/translate-comic-page", "/en/tools/empty-bubbles", "/en/tools/cut-join-webtoons", "/en/tools/text-into-bubbles", "/en/tools/convert-comic-files"];   // our own free tools: first in the window "Useful tools" of the hosted site
 const BAR = () => {
   const vis = (el) => !!el && el.getClientRects().length > 0;
   const top = [...document.querySelectorAll("#legal-foot .ab-top > *")].filter(vis);

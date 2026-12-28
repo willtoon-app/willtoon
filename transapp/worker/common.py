@@ -229,24 +229,33 @@ def device():
 
 
 def dilate(mask, r):
+    """`mask` grown by a disc of `r` px. Only the window round what is set is worked on, r wider: the same pixels (nothing outside a
+    picture counts), and one text on a long strip no longer costs the whole strip (0.86 s a call at 800 x 15000, many calls a text)."""
     import cv2
     if r <= 0:
         return mask
-    k = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))
-    return cv2.dilate(mask.astype(np.uint8), k) > 0
+    k, m = cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1)), mask.astype(np.uint8)
+    if m.ndim != 2:
+        return cv2.dilate(m, k) > 0
+    x, y, w, h = cv2.boundingRect(m)
+    out = np.zeros(m.shape, bool)
+    if w:
+        z = np.s_[max(0, y - r):y + h + r, max(0, x - r):x + w + r]
+        out[z] = cv2.dilate(m[z], k) > 0
+    return out
 
 
 def keep_of(u, t, opts):
     """A piece keeps its original lettering (not erased, not lettered): the page's choice, else the one a person made for
     the piece (translate.chosen: a page whose lines are not there yet), else sound effects while the
     project's `sfx` option is off, unsure pieces (see detect), and with 🖼 "speech bubbles and narration only" every piece
-    off a balloon that is not narration on a plain ground (transapp/art_text.py). A page or panel number stays too."""
+    off a balloon that is not narration on a plain ground (transapp/art_text.py). A number, an address or a sign alone stays too."""
     t = t or {}
     if "keep" in t:
         return bool(t["keep"])
     if isinstance(u.get("keep"), bool):
         return u["keep"]
-    return art_text.number(u) or art_text.left(u, opts) or (u["kind"] == "sfx" and not opts.get("sfx")) or bool(u.get("low"))
+    return art_text.same(u) or art_text.left(u, opts) or (u["kind"] == "sfx" and not opts.get("sfx")) or bool(u.get("low"))
 
 
 def trans_text(t):

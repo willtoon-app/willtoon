@@ -14,7 +14,7 @@ import re
 
 import numpy as np
 
-from .. import langs
+from .. import art_text, langs
 from . import fonts
 
 # kinsoku (fallback chunker): never at a line's start / never at a line's end (the marks of the Chinese scripts too)
@@ -44,15 +44,21 @@ def _cjk_fallback(text):
     return out
 
 
+# before the picture sign close behind a word (STOP!💢, やめてよ！💢)
+_SIGN = rf"(?<=[\w.,!?…~)\]”»。、！？」』）】〉》～〜])(?=[{art_text.SIGNS}])"
+
+
 def _cjk_chunks(text, lang="ja"):
     if importlib.util.find_spec(__package__ + ".cjk_break") is not None:
         mod = importlib.import_module(__package__ + ".cjk_break")
-        return [c for c in mod.chunks(text, lang) if c]
-    return _cjk_fallback(text)
+        chunks = [c for c in mod.chunks(text, lang) if c]
+    else:
+        chunks = _cjk_fallback(text)
+    return [p for c in chunks for p in re.split(_SIGN, c)]
 
 
 GLUE = "\u2060"   # in front of a token: it follows the token before it without a space (the rest of a hyphenated word)
-_HYPHEN = re.compile(r"(?<=[^\W\d_]{2}-)(?=[^\W\d_]{2})")   # after a hyphen with two letters on each side
+_APART = re.compile(r"(?<=[^\W\d_]{2}-)(?=[^\W\d_]{2})|" + _SIGN)   # after a hyphen with two letters on each side
 
 
 HOLD_MAX = 12   # a held pair ("16 HOURS", "A BIT") at most this many characters
@@ -149,7 +155,7 @@ def paragraphs(text):
 def tokens_of(text, lang, hyph=False, hold=True):
     """-> (tokens, joiner): the pieces a line may be broken between, and what joins two pieces on one line.
     "words": a word is never broken, but a word written with a hyphen (DING-DONG, twenty-five) may go on after the
-    hyphen on the next line; a stutter (W-wait) and a name with a digit (U-2) stay whole. hyph=True: long words may also
+    hyphen on the next line, and so may a picture sign close behind a word; a stutter (W-wait) and a name with a digit (U-2) stay whole. hyph=True: long words may also
     break where `hyphenate` allows (a hyphen is added at the line's end), hyph="box": where `between` does. A `\\n` in the text is a
     BREAK token."""
     paras = paragraphs(text)
@@ -175,7 +181,7 @@ def tokens_of(text, lang, hyph=False, hold=True):
         i += 1
     out = []
     for w in held:
-        parts = _HYPHEN.split(w)
+        parts = _APART.split(w)
         out.append(parts[0])
         out += [GLUE + p for p in parts[1:]]
     if hyph:
@@ -188,11 +194,21 @@ def tokens_of(text, lang, hyph=False, hold=True):
     return out, " "
 
 
-def _row_runs(area, cx):
-    """For each row of `area` (bool HxW): (left, right) of the free run that contains column cx (or the widest)."""
+RIM = 3   # rows: a bump this low in the area's top or bottom edge is only the margin kept from what is drawn or lettered there
+SPECK = 0.1   # a spot in the middle no wider and no higher than this share of the area is a speck (a bit of dust, with its margin): the letters go across
+
+
+def _row_runs(area, cx, beside=False):
+    """For each row of `area` (bool HxW): (left, right) of the free run that contains column cx, else of the widest one; -1 = no room.
+    What lies between two runs is taken (the line above, a drawing), and no line of letters goes across it: a row cut like that is
+    room only where one run is at least half of the area wide (a word alone beside what is taken looks lost), and over a low bump in
+    the area's top or bottom edge (RIM) it counts from its first to its last free pixel; so it does over a speck (SPECK). Where that
+    leaves next to no row (a line all the way down the middle), the lines stand beside it, all on the side with the widest row
+    (`beside`: that second look)."""
     H, W = area.shape
     left = np.full(H, -1)
     right = np.full(H, -1)
+    cut, gap = np.zeros(H, bool), np.zeros(H, int)
     for y in range(H):
         row = area[y]
         if not row.any():
@@ -205,9 +221,31 @@ def _row_runs(area, cx):
             while r < W - 1 and row[r + 1]:
                 r += 1
         else:
-            xs = np.flatnonzero(row)
-            l, r = xs[0], xs[-1]
+            ends = np.flatnonzero(np.diff(np.pad(row.astype(np.int8), 1)))   # each run's start and its end, in turn
+            k = 2 * int(np.argmax(ends[1::2] - ends[::2]))
+            l, r = ends[k], ends[k + 1] - 1
+            cut[y] = len(ends) > 2
+            gap[y] = ends[2] - ends[1] if len(ends) == 4 else W
         left[y], right[y] = l, r
+    rows = np.flatnonzero(left >= 0)
+    for side in (rows, rows[::-1]):
+        n = next((i for i, y in enumerate(side) if not cut[y]), len(side))
+        for y in side[:n] if n <= RIM else ():
+            xs = np.flatnonzero(area[y])
+            left[y], right[y] = xs[0], xs[-1]
+            cut[y] = False
+    ends = np.flatnonzero(np.diff(np.pad(cut.astype(np.int8), 1)))
+    for a, b in zip(ends[::2], ends[1::2]):   # each block of rows cut one after the other
+        if b - a <= SPECK * H and gap[a:b].max() <= SPECK * W:
+            for y in range(a, b):
+                xs = np.flatnonzero(area[y])
+                left[y], right[y] = xs[0], xs[-1]
+            cut[a:b] = False
+    lost = cut & (right - left + 1 < W / 2)
+    if not beside and lost.sum() > 0.8 * (left >= 0).sum():
+        y = int(np.argmax(right - left))
+        return _row_runs(area, int(left[y] + right[y]) // 2, True)
+    left[lost] = right[lost] = -1
     return left, right
 
 
@@ -530,7 +568,6 @@ def draw(d, fit, x0, y0, font_key, lang, fill, outline, stroke_width, align="cen
     for k, line in enumerate(lines):
         cyl = y0 + top + k * lh + lh / 2
         if align == "left":
-            d.text((x0 + lx, cyl), line, font=f, fill=fill, anchor="lm", stroke_width=stroke_width, stroke_fill=outline)
+            fonts.write(d, (x0 + lx, cyl), line, f, fill, "lm", stroke_width, outline)
         else:
-            d.text((x0 + fit["centres"][k], cyl), line, font=f, fill=fill, anchor="mm", stroke_width=stroke_width,
-                   stroke_fill=outline)
+            fonts.write(d, (x0 + fit["centres"][k], cyl), line, f, fill, "mm", stroke_width, outline)

@@ -93,6 +93,39 @@ check(pic4 == pic0, "the old words typed again: the first picture")
 empty, _ = letter(job, change(base, a, tr=""))
 check(empty[b]["size"] == first[b]["size"], f"the upper caption taken away: the lower one keeps its size ({empty[b]['size']})")
 
+# ------------------------------------------------------------------ a drawn line runs through a line's place (typeset.own_side)
+def crossed(name, x=340):
+    job = pagekit.new_job(name, {"src": "ko", "dst": "en", "font": "en_comic"})
+    p = pagekit.Page(1000, 900, "ko")
+    p.panels = [[10, 10, 990, 890]]
+    c = p.caption([300, 200, 560, 380], src="가나다라마", vertical=False)
+    p.dr.line((x, 150, x + 20, 440), fill="black", width=4)
+    d = p.balloon(500, 680, 130, 110, src="가나다라마")
+    p.write(job)
+    return job, c, d, {c: {"tr": "PUEDES ENCONTRAR EL VOLUMEN"}, d: {"tr": "HELLO THERE"}}
+
+
+job1, c, d, base1 = crossed("keep_side_old")
+rule, ts.own_side = ts.own_side, lambda clean, own, margin, need: own   # (a page lettered before there was that rule)
+old, _ = letter(job1, base1, edit=False)
+ts.own_side = rule
+now, _ = letter(job1, change(base1, d, tr="GOOD EVENING"))
+check(old[c]["area"][0] < 340 and "side" not in old[c] and now[c] == old[c], f"lettered across the line before: it stays as it is while another line changes ({old[c]} -> {now[c]})")
+new, _ = letter(job1, change(base1, c, tr="PUEDES ENCONTRAR EL LIBRO"))
+check(new[c]["area"][0] > 340 and new[c].get("side") is True, f"its own words changed: they keep to their side of the line ({new[c]})")
+job1, c, d, base1 = crossed("keep_side_new")
+one, _ = letter(job1, base1, edit=False)
+two, _ = letter(job1, change(base1, d, tr="GOOD EVENING"))
+check(one[c]["area"][0] > 340 and one[c].get("side") is True and two[c] == one[c], f"on its side from the start: it stays there ({one[c]} -> {two[c]})")
+for scale in (1.4, 0.8, 1.0):
+    got, _ = letter(job1, change(base1, c, scale=scale))
+    check(got[c].get("side") is True and got[c]["area"][0] > 340, f"... and with another size of its own ({scale}: {got[c]})")
+job1, c, d, said = crossed("keep_side_least", 385)   # (the line nearer to the middle, a long word: small letters beside it)
+said = change(said, c, tr="NOTWITHSTANDING ALL THAT")
+one, _ = letter(job1, said, edit=False)
+two, _ = letter(job1, change(said, d, tr="GOOD EVENING"))
+check(one[c]["area"][0] < 385 and "side" not in one[c] and two[c] == one[c], f"across the line for the size of its letters: it stays there too ({one[c]} -> {two[c]})")
+
 # ------------------------------------------------------------------ what a first lettering does is as before
 job2, a, b, base = two_captions("keep_b")
 fresh, _ = letter(job2, change(base, a, tr=LONG), edit=False)

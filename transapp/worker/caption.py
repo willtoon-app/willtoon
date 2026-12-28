@@ -231,7 +231,7 @@ def room(pc, part=None, others=None):
     """The free paper round a caption -> [x0, y0, x1, y1] (page px): its own box (or this `part` of it), grown sideways and then up and
     down over paper, up to a panel, other lettering, a balloon and the page's margin. The paper between
     it and another piece off the balloons is halved (across their wider gap): each is lettered without knowing the other's new
-    letters. A printed number (art_text.number) stays as it is, so it only keeps its own place. `others`: the boxes nothing is
+    letters. A printed number, address or sign (art_text.same) stays as it is, so it only keeps its own place. `others`: the boxes nothing is
     lettered in, when they are not simply those of the page's other pieces."""
     pg = pc.pg
     paper, inside = paper_of(pg)
@@ -244,7 +244,7 @@ def room(pc, part=None, others=None):
     lim = [min(mx, x0), min(my, y0), max(pg.W - mx, x1), max(pg.H - my, y1)]
 
     for v in pg.units.values():
-        if v["id"] == pc.u["id"] or v.get("bubble") is not None or not v.get("bbox") or art_text.number(v):
+        if v["id"] == pc.u["id"] or v.get("bubble") is not None or not v.get("bbox") or art_text.same(v):
             continue
         ox0, oy0, ox1, oy1 = _box(pg, v)
         gap, side = max((x0 - ox1, 0), (y0 - oy1, 1), (ox0 - x1, 2), (oy0 - y1, 3))

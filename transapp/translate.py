@@ -7,6 +7,7 @@ The rules that depend on one language come from langs.TARGETS[dst] and langs.SOU
 presets.py.
 """
 import base64
+import difflib
 import io
 import json
 import os
@@ -29,6 +30,100 @@ def strip_tag(text):
     return re.sub(r"[ \t]{2,}", " ", t).strip()
 
 
+_BREAK = re.compile(r"\s*[\n\r\v\f\x85\u2028\u2029]\s*")
+# a row of a list as printed (a table of names and heights, a status window): "Name: 172 cm", "• Name"; no time (10:30), no "・・・"
+_ROW = re.compile(r"[-–•・*▪●■](?![-–•・*])\s*\w|[^:：]*[^\s:：]\s*(?!(?<=\d):\d)[:：]\s*[\"“”„«「『(]?\w")
+
+
+def _is_list(rows):
+    return sum(bool(_ROW.match(x)) for x in rows) > 1
+
+
+# ---------------------------------------------------------------- where a sentence ends without a mark
+# A small model that is shown a break between two sentences can write a break there itself and no full stop. In a language
+# written without spaces the two sentences would then stand together as one ("...時計塔があった鐘の音は..."). `one_line` puts
+# the full stop there, but only where a sentence surely ends, and the end of one row alone does not say it: a Japanese た or る
+# also stands before a noun (大きな時計塔があった村), and a Chinese verb has no form for it. So the row of the text the model
+# was shown is asked too: Korean has a form of its own for a verb before a noun. `_end` gives a row 2 (only an end looks
+# like this), 1 (an end can) or 0 (it goes on); `_sentence_ends` puts the two together. In doubt nothing is written.
+_JA_END = re.compile(r"(?:(?:です|(?<!ます)ます|ません|ました|でした|ましょう|でしょう|だろう|ください|下さい|なさい)(?:か|よね?|ね|わ|な)?"
+                     r"|[だたるいうくすむぶぐ](?:よね?|ね|わ[よね]?|ぞ|ぜ|もん|の[よね]|かな|かしら|じゃないか))$")
+_JA_MAY = re.compile(r"(?:[ただるいうくすむぶぐ](?:さ|な|の)?|[たるいうす]の?か|[てで][ねよ])$")
+# words that only look like an end: "at last", "please", "how long", "your", "early" ... (they stand before the rest of their sentence)
+_JA_NO = re.compile(r"(?:いよいよ|どうぞ|どうか|というか|という|(?:みたい|よう|そう)な|(?:あなた|あんた|そなた|うた|ぶた|ふた|はた|かた|なみだ|いす|からす|りす)の?"
+                    r"|また|まだ|ただ|あいだ|もう|ほう|どう|ふう|とうとう|のよう|きのう|きょう|けっこう|くらい|ぐらい|だいたい|たいてい|せいぜい|いったい|すぐ|ぜんぶ|それで[ねさ]"
+                    r"|(?<![話探出返直渡押])そう|(?<![行聞書歩働動置引着開い])こう|(?<![行聞書動泣歩続働着置咲引開焼描抱叩響驚付解磨吹履輝抜招敷除防巻づいつ])く)$")
+_JA_REQUEST = re.compile(r"[てで]$")   # "come in": a request, or the first half of a sentence
+_JA_REASON = re.compile(r"から[ねさな]?$")
+_JA_ON = re.compile(r"と(?!ても|ころ|にかく|りあえず)|って|が(?!んば)|けれ?ど|から(?!だ)|の[でに]|なら|よう[なにだで]|う[なにだで]|まま|はず|わけ|ほど|くらい|ぐらい|ため|こと|もの|とき|時(?![計間代々])|みたい|らし[いく]"
+                    r"|[よねかさわのなぞぜ](?!\w)|よね|あ(?!\w)|な[ぁあ]|ね[ぇえ]|かな(?![りしたら])|かも|かしら|で(?:す|し[たょ])|だ(?:[よねなろ]|った|っけ)|ま(?:す|した|せん)|だけ(?!ど|れど)|まで|の[はがをも]|に[はも]|を|[ぁぃぅぇぉっゃゅょゎんァィゥェォッャュョヮンー]")
+_KO_END = re.compile(r"(?:[이니]다|[어아해여세에예네군까게워와려져돼봐줘대걸든지죠구나래]요|구나|거든|잖아|[거이]야|냐|죠|줘)$")
+_KO_MAY = re.compile(r"[다어아해와워봐돼네지야라니자군래져려]$")
+_KO_NO = re.compile(r"(?:(?:^|\s)(?:다|네|나|이어|따라|올라|판다|바다|(?:[올오방위대통향인의비관새피손이]|지난)해)|[자너동]네|(?:^|\s)(?:그|우리)네|왠지|어쩐지|단지|까지|[편반휴먼돼바잡]지|아버지|[강송망]아지|가지|시지|이미지|페이지"
+                    r"|(?:이|그)제야|[에서해어아]야|[분평]야|[마보]다|드디어|심지어|더불어|[영단언용국본상인문연악]어|[징등붕잉]어"
+                    r"|[여남의모상과혼림글문숫한피부기제왕환각감액전]자|[노미아빨고모원오본]래|나라|콜라|메라|[머언구더으보]니|[장적해육공]군|[누친식입출축야농]구나)$")
+_KO_REQUEST = re.compile(r"(?:세요|줘요?|시오|[아어해거]라|렴)$")
+_KO_REASON = re.compile(r"(?:니까|거든|잖아|테니)$")
+_KO_ON = re.compile(r"않|못|마(?:[라세]|$|\W)|말[아고]|싶|버[렸려리린릴]|있|주[었겠세]|[줘줄준봐볼본봤둬놓]|보[았자여이인일]|죽겠|대니|마자")   # a helping verb after 지 / 어
+_KO_PART = re.compile(r"(?:고|는|며|면|지만|라고|라는|다고|요|서|도)(?!\w)|더[라니군]|던데|길래|야 ?[돼되한하]|네요|말까|졌|보[니면]")   # an ending cut from its verb
+_ZH_END = re.compile(r"(?<![酒网網])吧$|[吗嗎呢啊呀啦嘛哦喔哟喲呗唄]$")
+_ZH_OPEN = re.compile(r"(?:已[经經]|[突忽虽雖果既居仍]然|[之以][后後])$|[于於请請真却卻正刚剛先曾时時候微该該的地得把被和与與跟在从從向对對给給是就也都还還又很不没沒会會能要想让讓一这這那为為以果但而且或到将將才再更最太只个個我你您他她它们們谁誰]$")
+_ZH_ON = re.compile(r"[的吗嗎吧呢啊呀啦嘛都也就才却卻或]|[对對]吧|地(?![上下方面])|得(?!到)|了(?!解)|[着著](?!急)|[过過](?![来來去])")
+
+
+def _final(ch):
+    """The final consonant of a Korean syllable (its number in Unicode's order, 0 = none)."""
+    return (ord(ch) - 0xAC00) % 28 if "가" <= ch <= "힣" else 0
+
+
+def _end(row, after, lang):
+    """2 = only the end of a sentence looks like this row, 1 = the end can, 0 = it goes on in the next row (`after`)."""
+    row, script = row.rstrip("ー"), langs.target(lang).script
+    if script == "kana":
+        return 0 if _JA_ON.match(after) or _JA_NO.search(row) else 2 if _JA_END.search(row) else 1 if _JA_MAY.search(row) else 0
+    if script == "han":
+        return 0 if _ZH_ON.match(after) or _ZH_OPEN.search(row) else 2 if _ZH_END.search(row) else 1
+    if _KO_PART.match(after) or _KO_NO.search(row):
+        return 0
+    a, b, c = _final(row[-2:-1] or " "), row[-1:], _final(row[-3:-2] or " ")
+    if _KO_END.search(row) or b == "다" and a in (4, 6, 18, 20, 25, 27) or b in "까게걸" and a == 8 or row.endswith("니까") and c == 17:
+        return 2   # (...ㄴ다, 않다, 없다, 있다, 같다, 좋다; ㄹ까, ㄹ게, ㄹ걸; ㅂ니까, never the 니까 of a reason)
+    return 1 if (_KO_MAY.search(row) or b == "나" and a in (18, 20)) and not _KO_ON.match(after) else 0
+
+
+def _sentence_ends(row, after, said, said_after, src, dst):
+    """True where a sentence ends between two rows of an answer: both languages have to say so, and one of them surely.
+    Korean and Japanese together are sure enough: what one leaves open (a verb before a noun, 어 / て) the other tells."""
+    if not (row[-1:].isalnum() and after[:1].isalnum() and not row[-1:].isascii()):   # a mark or a quote stands there
+        return False
+    a, b, two = _end(said, said_after, src), _end(row, after, dst), {langs.target(src).script, langs.target(dst).script}
+    if two == {"hangul", "kana"}:
+        if _JA_REQUEST.search(row):   # "Come in. It's cold outside.": a request in Korean too, or its reason follows
+            return bool(_KO_REQUEST.search(said) or a and _JA_REASON.search(after) and _KO_REASON.search(said_after))
+        return a > 0 and b > 0
+    return a > 0 and b > 0 and a + b > 2
+
+
+def one_line(text, dst, said="", src=""):
+    """A line the model answered, without the line breaks it wrote: a space instead, nothing in a language written without
+    spaces (but a space between two Latin letters or digits, and a full stop where a sentence ends without a mark: only
+    when the piece as the model was shown it, `said`, has as many rows). The letterer takes a line break in a translation
+    as a fixed new line, and only a person sets one: never used on a text a person typed. A list (two rows or more, _ROW)
+    keeps its rows."""
+    rows = [x for x in _BREAK.split((text or "").strip()) if x]
+    if _is_list(rows):
+        return "\n".join(rows)
+    if langs.target(dst).spaces:
+        return _BREAK.sub(" ", text or "")
+    was = [x for x in _BREAK.split((said or "").strip()) if x]
+    out = rows[0] if rows else ""
+    for n, (a, b) in enumerate(zip(rows, rows[1:])):
+        latin = a[-1].isascii() and a[-1].isalnum() and b[0].isascii() and b[0].isalnum()
+        full = len(was) == len(rows) and langs.target(src).script in _NO_SPACE_SCRIPTS and _sentence_ends(a, b, was[n], was[n + 1], src, dst)
+        out += (" " if latin else "。" if full else "") + b
+    return out
+
+
 def tr_of(entry):
     """The translation of one trans unit: key "tr", or the older key "ko" (CONTRACT §2.3)."""
     entry = entry or {}
@@ -42,6 +137,16 @@ def tr_of(entry):
 # too: 10 of 90 texts of two halves lost the second half (Korean to Japanese). Written after it: none of 54 (18 Korean to
 # Japanese, 36 Korean to Simplified Chinese), and `misplaced` saw each of six slides forced on made-up pages.
 START = "after"
+# A piece read as several blocks is one text for the model. On a page without punctuation its sentences then run together,
+# and a small model can take two for one and leave the last out. With BREAKS the app knows where two blocks meet and nothing
+# is printed between them (`with_breaks`); the stored text and every check keep reading "src". Shown to the model as line
+# breaks, the last sentence was kept 6 times of 6, and 2 of 6 without (gemma). A line break and no full stop: most blocks end
+# in the middle of a sentence. But a model that sees them follows them: on a page without punctuation it left out most commas
+# and the mark at the end of every line. So the first request goes without them (`held`), only a list and a line whose own
+# breaks a person set are shown with them, and a line that looks a sentence short at one of these places (`seam_lost`) is
+# asked once more with them. The model then likes to write line breaks too: `one_line`.
+BREAKS = True
+BREAKS_MOST = 400   # a longer piece is sent as it is (the two texts are compared letter by letter)
 _COPY = "(as printed, in {src}, untranslated: a few letters or one or two words)"
 _ALONE = ("the whole translation of that piece alone: never a neighbour's words, even when the story would read "
           "better in another order")
@@ -152,7 +257,7 @@ def pieces(units, src=None):
     With src: a kana-only piece holding an ambiguous word gets "notes" with that word's meanings (word_notes)."""
     out = []
     for u in units:
-        p = {"id": u["id"], "kind": piece_kind(u), "text": u["src"]}
+        p = {"id": u["id"], "kind": piece_kind(u), "text": u.get("shown") or u["src"]}
         if u.get("columns"):
             p["columns"] = u["columns"]
         notes = word_notes(u["src"], src) if src else ""
@@ -162,7 +267,80 @@ def pieces(units, src=None):
     return out
 
 
+def _seams(text, parts):
+    """The places [(from, to)] in a piece's text where one block's text (`parts`, in reading order) ends and the next one
+    begins with nothing printed between them (spaces at most). The piece can be a newer reading than its blocks, so only a
+    place whose two letters, the last before it and the first after it, stand side by side in both texts counts."""
+    at = [i for i, c in enumerate(text) if c.isalnum()]
+    parts = [p for p in ("".join(c for c in str(x or "") if c.isalnum()) for x in parts) if p]
+    if len(parts) < 2 or max(len(at), sum(map(len, parts))) > BREAKS_MOST:
+        return []
+    same = {}
+    for m in difflib.SequenceMatcher(None, "".join(parts), "".join(text[i] for i in at), autojunk=False).get_matching_blocks():
+        same.update((m.a + k, m.b + k) for k in range(m.size))
+    out, n = [], 0
+    for p in parts[:-1]:
+        n += len(p)
+        i, j = same.get(n - 1), same.get(n)
+        if i is not None and j is not None and not text[at[i] + 1:at[j]].strip():
+            out.append((at[i] + 1, at[j]))
+    return out
+
+
+def with_breaks(units, blocks, src):
+    """The units as the model is shown them (BREAKS): a piece of several blocks gets "shown", its text with a line break at
+    each of its `_seams`. Only sources often printed without punctuation (Japanese, Korean, both Chinese scripts), no sound
+    effects. Copies: the page's own units are not touched; a piece without such a place is handed on as it is."""
+    if not BREAKS or langs.target(src).script not in _NO_SPACE_SCRIPTS:
+        return units
+    by = {_int(b.get("id")): b.get("src") for b in _dicts(blocks)}
+    out = []
+    for u in units:
+        ids = u.get("blocks") if isinstance(u.get("blocks"), list) else []
+        text = str(u.get("src") or "")
+        for a, b in reversed(_seams(text, [by.get(_int(i)) for i in ids]) if piece_kind(u) != "sfx" else []):
+            text = text[:a] + "\n" + text[b:]
+        out.append({**u, "shown": text} if text != str(u.get("src") or "") else u)
+    return out
+
+
+def held(units):
+    """`with_breaks`' units for the first request: the breaks of a plain piece are kept back under "seams", for `seam_lost`
+    and the second question; a list and a piece whose line has a person's own breaks (`_typed_break`) are shown with them."""
+    return [{**{k: v for k, v in u.items() if k != "shown"}, "seams": u["shown"]}
+            if u.get("shown") and not _is_list(u["shown"].split("\n")) and not _typed_break(u) else u for u in units]
+
+
+def seam_lost(u, line, src, dst):
+    """Does the line look a sentence short, one that ends at a seam of its piece ("seams", `held`)? The drop check reads
+    sentences by their marks, and there is none at a seam: it is given the text with a full stop at each seam where a
+    sentence can end (`_end`), and says yes only when the line has fewer sentences AND is too short to hold them all. A line
+    redone with a reader's comment ("shorter, please") only when the one it had looks short, too."""
+    rows = [x for x in str(u.get("seams") or "").split("\n") if x]
+    if len(rows) < 2 or not line:
+        return False
+    had = str((u.get("wish") or {}).get("now") or "").strip()
+    if had and not seam_lost({**u, "wish": None}, had, src, dst):
+        return False
+    T = langs.target(src)
+    text, ends = rows[0], 0
+    for a, b in zip(rows, rows[1:]):
+        if a[-1].isalnum() and b[0].isalnum() and _end(a, b, src):
+            text, ends = text + ("。" if T.fullwidth_marks else "."), ends + 1
+        text += (" " if T.spaces else "") + b
+    return ends > 0 and checks.dropped(text, line, src, dst, bubble=piece_kind(u) == "bubble")
+
+
 PIECES_HEAD = "Text pieces of this page:\n"
+BREAKS_HEAD = ("Some pieces hold a line break (\\n): there the text stands apart on the page, with no mark between. A new "
+               "sentence can begin there, or the same one goes on: translate what stands before it and what stands after "
+               "it, and write your line without line breaks.\n")
+# ... but a list keeps its rows (`one_line` does), and the breaks of a line asked again with a comment are a person's
+# (`_typed_break`; `collect` keeps them): each said only on a page that has one
+BREAKS_LIST = ("Only a piece whose parts are the rows of a list (\"name: value\", \"• thing\") keeps its line breaks, one "
+               "between two rows. Every other line has none: its sentences end with their marks.\n")
+BREAKS_KEEP = ("Where the \"now\" text of a reader note holds line breaks, a person set them: write that line with its "
+               "line breaks.\n")
 NOTES_HEAD = ("Some pieces come with \"notes\": the possible meanings of kana words in them. Choose the meaning that this "
               "panel's picture and the story show; never translate the notes themselves.\n")
 
@@ -267,6 +445,12 @@ STYLE_HEAD = ("The person's style note for this project (tone, speech, names; it
 STYLE_MAX = 2000
 
 
+def _typed_break(u):
+    """Is the piece asked again with a comment, and does its translation so far hold a line break? (a person set it)"""
+    w = u.get("wish")
+    return isinstance(w, dict) and bool(_BREAK.search(str(w.get("now") or "").strip()))
+
+
 def style_of(opts):
     """The project's style note as sent ("" = none): at most STYLE_MAX characters (who.check_note keeps it so)."""
     v = (opts or {}).get("style_note")
@@ -295,6 +479,12 @@ def user_text(units, src, dst, glossary=None, prev="", same_page="", retry=False
     ps = pieces(units, src)
     if any('"notes"' in p for p in ps):
         text += NOTES_HEAD
+    if any(u.get("shown") for u in units):
+        text += BREAKS_HEAD
+        if any(_is_list(str(u.get("shown") or "").split("\n")) for u in units):
+            text += BREAKS_LIST
+        if any(map(_typed_break, units)):
+            text += BREAKS_KEEP
     return text + PIECES_HEAD + "\n".join(ps)
 
 
@@ -422,7 +612,8 @@ def by_sentence(units, short, src):
     small model that stops after a balloon's first sentence can stop there again when it is asked the same way, and a piece
     of one sentence has no such place. -> (pieces, {id asked: id of the unit}); the pieces are numbered 1, 2, 3 … in
     reading order. Nothing to cut: (units, {}). A piece with a reader's comment stays whole: the comment and the line so
-    far (`wishes`) are about all of it, and would go along with every sentence."""
+    far (`wishes`) are about all of it, and would go along with every sentence. A sentence cut out is shown as it is: the
+    "shown" of its piece (`with_breaks`) holds all of them."""
     cut = {}
     for u in units:
         s = [x.strip() for x in checks.sentences(u.get("src") or "", src)] if u["id"] in short and not wishes([u], "", "") else []
@@ -434,7 +625,7 @@ def by_sentence(units, short, src):
     for u in units:
         for s in cut.get(u["id"]) or [u["src"]]:
             n = len(out) + 1
-            out.append({**u, "id": n, "src": s})
+            out.append({**u, "id": n, "src": s, **({"shown": "", "seams": ""} if u["id"] in cut else {})})
             whose[n] = u["id"]
     return out, whose
 
@@ -461,9 +652,10 @@ def joined(got, whose, dst):
 
 def parse_reply(reply, key="lines"):
     """The JSON answer -> dict, or None. A reply that was cut off or is broken keeps every complete {"id": …, "text": …} entry
-    it holds (marked "partial"), under `key` ("lines" for a page, "blocks" for a vlm reading)."""
+    it holds (marked "partial"), under `key` ("lines" for a page, "blocks" for a vlm reading). A line break written into a
+    text as it is, not escaped, is read too (strict=False): a model that answers without the JSON grammar does that."""
     try:
-        d = json.loads(reply)
+        d = json.loads(reply, strict=False)
         if isinstance(d, dict):
             return d
     except (ValueError, TypeError):
@@ -471,7 +663,7 @@ def parse_reply(reply, key="lines"):
     m = re.search(r"\{.*\}", reply or "", re.S)
     if m:
         try:
-            d = json.loads(m.group(0))
+            d = json.loads(m.group(0), strict=False)
             if isinstance(d, dict):
                 return d
         except ValueError:
@@ -480,9 +672,9 @@ def parse_reply(reply, key="lines"):
     for mm in re.finditer(r'\{\s*"id"\s*:\s*(\d+)\s*,\s*(?:"start"\s*:\s*("(?:[^"\\]|\\.)*")\s*,\s*)?'
                           r'"text"\s*:\s*("(?:[^"\\]|\\.)*")\s*(?:,\s*"start"\s*:\s*("(?:[^"\\]|\\.)*")\s*)?[,}]', reply or ""):
         try:
-            x = {"id": int(mm.group(1)), "text": json.loads(mm.group(3))}
+            x = {"id": int(mm.group(1)), "text": json.loads(mm.group(3), strict=False)}
             if mm.group(2) or mm.group(4):
-                x["start"] = json.loads(mm.group(2) or mm.group(4))
+                x["start"] = json.loads(mm.group(2) or mm.group(4), strict=False)
             if mm.group(2):   # (written before the translation: `begun_early` reads the order of the keys)
                 x = {"id": x["id"], "start": x["start"], "text": x["text"]}
             got.append(x)
@@ -730,12 +922,12 @@ def keep_default(u, opts, tr=None, dst=None):
     letters of dst's script): the user asked for sound effects, and a creak the model wrote as "CREAK" was thrown away.
     Without tr (the lines list's default for a stored line) the old rule holds. With 🖼 "speech bubbles and narration only"
     (options.art_text) every piece off a balloon that is not narration on a plain ground starts kept (art_text.left).
-    A page or panel number starts kept in every mode (art_text.number).
+    A page or panel number, a mere address or @name and a mere picture sign start kept in every mode (art_text.same).
     A person's own choice wins over all of it (chosen)."""
     if chosen(u) is not None:
         return chosen(u)
     opts = opts or {}
-    if art_text.number(u) or art_text.left(u, opts):
+    if art_text.same(u) or art_text.left(u, opts):
         return True
     if u.get("kind") == "sfx":
         if not opts.get("sfx"):
@@ -866,17 +1058,20 @@ def collect(data, units, opts, earlier=None):
     """Parsed reply -> the trans file content for these units: {"units": {id: {src, tr, keep}}, "names": {src: tr}}.
     Only names that pass the glossary rule (checks.glossary_faults, against these units' source texts) and that the
     lines agree with (agreeing_names; earlier = (source, line) pairs of the project's earlier pages) are kept. A lone
-    Latin letter the reading slipped into a Korean / Japanese line is dropped (checks.drop_stray_latin)."""
+    Latin letter the reading slipped into a Korean / Japanese line is dropped (checks.drop_stray_latin). A line break the
+    model wrote goes (`one_line`), but not in a line asked again with a comment whose text so far has one: a person set it."""
     data = data or {"lines": [], "names": []}
     dst = (opts or {}).get("dst") if (opts or {}).get("dst") in langs.LANGS else langs.DEFAULT_DST
     src = (opts or {}).get("src") if (opts or {}).get("src") in langs.SRC_LANGS else langs.DEFAULT_SRC
-    by_id = {}
+    by_id, said = {}, {}
     for u in units:
         try:
             by_id[int(u["id"])] = u.get("src") or ""
+            said[int(u["id"])] = str(u.get("shown") or u.get("seams") or u.get("src") or "")
         except (KeyError, TypeError, ValueError):
             pass
     captions = {int(u["id"]) for u in units if u.get("bubble") is None and str(u.get("id")).isdigit()}
+    broken = {int(u["id"]) for u in units if str(u.get("id")).isdigit() and _typed_break(u)}
     got = {}
     for x in data.get("lines") or []:
         if isinstance(x, dict):
@@ -888,6 +1083,7 @@ def collect(data, units, opts, earlier=None):
                 head = translated_start(x.get("start"), t, src, dst, by_id.get(i, "")) if begun_early(x) else ""
                 if head:   # the model began the translation under "start" and went on under "text"
                     t = head + ("" if dst == "ja" else " ") + t.lstrip()
+                t = t if i in broken else one_line(t, dst, said.get(i, ""), src)
                 t = presets.polish(strip_tag(t), dst, (opts or {}).get("honorifics") or "drop")
                 # A repeated id must never overwrite the line already kept for it (the drop cause: the model split one
                 # piece in two and the later half silently replaced the earlier one). repair_ids has already joined such

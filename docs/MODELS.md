@@ -32,6 +32,7 @@ details and the training data notes: [THIRD_PARTY.md](../THIRD_PARTY.md). Not a 
 | Bangers | English shouts, sound effects | 93 kB | SIL Open Font License 1.1 | [google/fonts ofl/bangers](https://github.com/google/fonts/tree/main/ofl/bangers) |
 | Gaegu (2 files) | Korean handwriting (2,350 syllables) | 6.1 MB | SIL Open Font License 1.1 | [google/fonts ofl/gaegu](https://github.com/google/fonts/tree/main/ofl/gaegu) |
 | Nanum Gothic (Bold, Regular) | Korean: all 11,172 syllables; stands in for a Korean font your PC lacks and for a syllable the chosen font lacks | 4.1 MB | SIL Open Font License 1.1 | [google/fonts ofl/nanumgothic](https://github.com/google/fonts/tree/main/ofl/nanumgothic) |
+| Willtoon Signs (cut from Noto Emoji) | the picture signs in a line, in any language: an anger mark, sweat drops, a sleep sign, faces | 21 kB | SIL Open Font License 1.1 | [google/fonts ofl/notoemoji](https://github.com/google/fonts/tree/main/ofl/notoemoji) |
 
 The app also offers fonts of your PC when they are installed (Nanum, Noto CJK, Lato …); it looks in the font folders of
 Linux, Windows and macOS. Korean needs nothing more: a line with a syllable the chosen font lacks, or a Korean font your PC

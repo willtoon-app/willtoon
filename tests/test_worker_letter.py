@@ -164,6 +164,16 @@ fit, cap = run(job)
 check(fit[col]["size"] >= 14, "no panel found around the piece: lettered as before (the page is the limit)")
 
 # =========================================================================== a hyphenated word may break after its hyphen
+for said, whole in (("그만해!💢", ["그만해!", "💢"]), ("GOOD NIGHT…💤💤", ["GOOD", "NIGHT…", "💤💤"]), ("(💢) 💦 NO♥", ["(💢)", "💦", "NO♥"])):
+    tk = [t.replace(letter_h.GLUE, "") for t in letter_h.tokens_of(said, "ko")[0]]
+    check(tk == whole, f"a picture sign close behind a word may go on the next line, two stay together ({tk})")
+for said, whole in (("もうやめてよ！💢", ["！", "💢"]), ("すごい💦💦ね", ["い", "💦💦ね"]), ("（💢）", ["（💢）"])):
+    tk = letter_h.tokens_of(said, "ja")[0]
+    check("".join(tk) == said and (tk == whole or any(a.endswith(whole[0]) and b == whole[1] for a, b in zip(tk, tk[1:]))), f"a Japanese line may break there too ({tk})")
+_f = [letter_h.fit(t, np.ones((90, 60), bool), "ja_antique", "ja", 40) for t in ("やめてよ", "やめてよ💢")]
+check(_f[0]["size"] == _f[1]["size"] and _f[1]["lines"][-1] == "💢", f"... and its word keeps its size ({[(f['size'], f['lines']) for f in _f]})")
+_f = [letter_h.fit(t, np.ones((90, 100), bool), langs.default_font("ko", shipped_only=True), "ko", 40) for t in ("도착했어요.", "도착했어요.💦😊")]
+check(_f[0]["size"] == _f[1]["size"] and _f[1]["lines"][-1] == "💦😊", f"... so the word keeps its size in a narrow place ({[(f['size'], f['lines']) for f in _f]})")
 tk, _j = letter_h.tokens_of("DING-DONG went the well-known bell, W-wait, a U-2!", "en")
 check([t.lstrip(letter_h.GLUE) for t in tk] == ["DING-", "DONG", "went", "the", "well-", "known", "bell,", "W-wait,", "a U-2!"]
       and [t.startswith(letter_h.GLUE) for t in tk] == [False, True, False, False, False, True, False, False, False],
@@ -761,5 +771,120 @@ _a, _b = _boxed("Ring!", 44, 200, False), _boxed("Ring!", 44, 200, True)
 check(_a == _b and _a["mode"] == "stack", f"'Ring!' is stacked in both ({_a['mode']}, {_b['mode']})")
 _b = _boxed("Eh?", 26, 130, True)
 check(_b["mode"] == "stack", f"... and 'Eh?' where one line would be too small ({_b['mode']} {_b['size']})")
+
+# ---- a drawn line runs through a piece's own spot (a balloon with an open outline): the words keep to their side of it
+white, spot = np.full((60, 90, 3), 255, np.uint8), np.zeros((60, 90), bool)
+white[:, 28:30], spot[22:38, 24:64] = 0, True
+got = ts.own_side(white, spot, 4, 20)
+check(got[22:38, 34:64].all() and got.sum() == 16 * 30, f"the bigger side of the line, a little off it ({got.sum()})")
+check((ts.own_side(white, spot, 4, 40) == spot).all(), "the longest word is wider than that side: the whole spot")
+spot[:, 40:] = False
+check((ts.own_side(white, spot, 12, 5) == spot).all(), "nothing left beside the line: the whole spot, and nothing outside it")
+for said_, at in (("PUEDES ENCONTRAR EL VOLUMEN", "left"), ("YOU CAN FIND IT IN THE BOOK NOW", "right"), ("WE MEET AGAIN IN THE NEXT VOLUME", None), ("SHAMPOO", "middle")):
+    job = pagekit.new_job("letter_open_line", {"src": "ko", "dst": "en"})
+    page = pagekit.Page(900, 1100)
+    page.panels = [[10, 10, 890, 1090]]
+    u = page.caption([300, 300, 560, 520] if at != "middle" else [390, 400, 470, 422], vertical=False)
+    if at == "middle":
+        page.dr.line((426, 300, 424, 520), fill="black", width=3)
+    elif at:
+        x = 330 if at == "left" else 530
+        page.dr.line([(x + (20 if at == "left" else -20) * ((y - 410) / 110.0) ** 2, y) for y in range(240, 581, 4)], fill="black", width=4)
+    page.write(job)
+    pagekit.write_trans(job, {u: {"tr": said_}})
+    ts.typeset(job, [])
+    a = pagekit.read_fit(job)[u]["area"]
+    was, now = (np.asarray(Image.open(os.path.join(job, k, "001.png")).convert("L")).astype(int) for k in ("clean", "out"))
+    ink = now < was - 60
+    xs = np.nonzero(ink.any(axis=0))[0]
+    if at in ("left", "right"):
+        side = xs.min() > x if at == "left" else xs.max() < x
+        check(side, f"the words stand on their side of the line ({at}: line at {x}, words {xs.min()}..{xs.max()}, {a})")
+    else:
+        check(abs((xs.min() + xs.max()) / 2 - 430) <= 6, f"no line near its edge ({at}): the words stay in the middle of their spot ({xs.min()}..{xs.max()})")
+    shutil.rmtree(job, ignore_errors=True)
+# ... but not at any price: letters that would come out far smaller there stay across the line, as large as without that rule
+got = [ts.side_least(whole, 10) for whole in (61, 37, 32, 20, 12, 9)]
+check(got == [25, 25, 24, 15, 10, 9], f"the smallest letters beside the line, for these sizes across it: a share, no more than reads well, never unreadable ({got})")
+one_side = ts.own_side
+for at, stays in ((400, False), (346, True)):   # (where the line runs through 300..530)
+    got = []
+    for rule in (lambda clean, own, margin, need: own, one_side):
+        ts.own_side = rule
+        job = pagekit.new_job("letter_side_least", {"src": "ko", "dst": "en"})
+        page = pagekit.Page(900, 900)
+        page.panels = [[10, 10, 890, 890]]
+        u, v = page.caption([300, 300, 530, 390], vertical=False), page.caption([300, 600, 530, 690], vertical=False)
+        page.dr.line((at - 8, 240, at + 8, 450), fill="black", width=4)
+        page.write(job)
+        pagekit.write_trans(job, {u: {"tr": "NEVERTHELESS WE WENT ON"}, v: {"tr": "SO IT IS"}})
+        ts.typeset(job, [])
+        got.append((pagekit.read_fit(job), open(f"{job}/out/001.png", "rb").read()))
+        shutil.rmtree(job, ignore_errors=True)
+    (whole, pic0), (now, pic1) = got
+    if stays:
+        check(now[u].get("side") is True and now[u]["area"][0] > at - 8 and 0.7 * whole[u]["size"] < now[u]["size"] < whole[u]["size"],
+              f"a little smaller beside the line: the words stay there ({whole[u]['size']} -> {now[u]['size']} px)")
+    else:
+        check(now == whole and pic0 == pic1 and "side" not in now[u], f"far smaller beside the line: across it, the page as without the rule ({whole[u]['size']} -> {now[u]['size']} px)")
+    check(now[v] == whole[v] and list(now) == list(whole), "... and the next line is as it was")
+ts.own_side = one_side
+
+# ---- two lines close under each other, off any balloon: the second is never set across the words of the first
+area = np.ones((40, 200), bool)
+area[:14, 30:150] = False                  # the line above takes the middle of the upper rows: a strip is left at each side
+lft, rgt = letter_h._row_runs(area, 100)
+check((lft[:14] == -1).all() and (rgt[:14] == -1).all() and (lft[14:] == 0).all() and (rgt[14:] == 199).all(),
+      f"a row taken in the middle is no room for a line, neither across nor in a narrow strip beside it ({lft[0]}, {rgt[0]})")
+area = np.ones((40, 200), bool)
+area[:14, 60:110] = False
+lft, rgt = letter_h._row_runs(area, 100)
+check((lft[:14] == -1).all() and (letter_h._row_runs(area[:, 30:], 70)[0][:14] == 80).all(),
+      f"... its widest run counts where it is half of the room or more ({lft[0]})")
+area = np.ones((40, 200), bool)
+area[:3, 30:150] = area[-2:, 60:140] = False
+lft, rgt = letter_h._row_runs(area, 100)
+check((lft == 0).all() and (rgt == 199).all(), "... a low bump in the area's top or bottom edge is no such row: a balloon's rim is never quite even")
+area = np.ones((170, 240), bool)
+area[80:90, 115:125] = False
+lft, rgt = letter_h._row_runs(area, 120)
+check((lft == 0).all() and (rgt == 239).all(), "... nor is a speck in the middle one (a bit of dust the erase left): the letters stay as large as without it")
+area[73:97, 108:132] = False
+lft, rgt = letter_h._row_runs(area, 120)
+check((lft[73:97] == -1).all(), "... a small drawing there (a heart) is: no line goes across it")
+area = np.ones((170, 240), bool)
+area[:, 100:130] = False
+lft, rgt = letter_h._row_runs(area, 120)
+check((lft == 130).all() and (rgt == 239).all(), f"something drawn all the way down the middle: the lines stand beside it, on the wider side ({lft[0]}, {rgt[0]})")
+job = pagekit.new_job("letter_line_down", {"src": "ja", "dst": "en"})
+page = pagekit.Page(900, 700)
+beside = page.balloon(250, 200, 150, 170)
+for i in range(4):
+    page.balloon(170 + 180 * i, 540, 80, 90)
+page.write(job)
+clean = Image.open(f"{job}/clean/001.png")
+clean.paste(0, (248, 35, 253, 366))
+clean.save(f"{job}/clean/001.png")
+pagekit.write_trans(job, {beside: {"tr": "Where have you been all this time, my friend?"}})
+ts.typeset(job, [])
+_f = pagekit.read_fit(job)[beside]
+check(_f["mode"] != "over" and (_f["area"][2] <= 249 or _f["area"][0] >= 252), f"... on a page: the words of a balloon with a line down its middle stay on one side of it ({_f['mode']} {_f['size']} {_f['area']})")
+shutil.rmtree(job, ignore_errors=True)
+for balloons in (0, 6):                    # (a project without balloons sizes each line on its own)
+    for first, second in (("SAID SO?", "BUT THE ONE WHO PLAYS ALONG"), ("NO WAY!", "THAT IS WHAT THE OTHERS SAID"), ("HM", "WHO WOULD EVER HAVE THOUGHT IT")):
+        job = pagekit.new_job("letter_two_lines", {"src": "ja", "dst": "en"})
+        page = pagekit.Page(900, 1100)
+        page.panels = [[10, 10, 890, 420]]
+        one = page.caption([614, 129, 720, 150], vertical=False)
+        two = page.caption([614, 150, 761, 171], vertical=False)
+        tr = {one: {"tr": first}, two: {"tr": second}}
+        for i in range(balloons):
+            tr[page.balloon(170 + 280 * (i % 3), 600 + 300 * (i // 3), 110, 120)] = {"tr": "HELLO THERE"}
+        page.write(job)
+        pagekit.write_trans(job, tr)
+        ts.typeset(job, [])
+        a, b = (pagekit.read_fit(job)[u]["area"] for u in (one, two))
+        check(a[3] <= b[1] + 2, f"two lines close under each other: the second stands under the first ({balloons} balloons, {a}, {b})")
+        shutil.rmtree(job, ignore_errors=True)
 
 check.done()

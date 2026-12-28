@@ -106,12 +106,13 @@ def layout_size(W, H, mp=None):
     return max(1, int(W * k)), max(1, int(H * k))
 
 
-def layout_items(layout, im, mp=None, floor=None):
+def layout_items(layout, im, mp=None, floor=None, faint=None):
     """The layout model's finds on a page: [{"cls", "score", "bbox", "mask"}], boxes and masks in the page's own pixels;
     a find under its class's threshold or under 3 px a side is left out. A page over `mp` megapixels (limits.gpu_page_mp)
     goes to the model scaled down to that size (layout_size): the model looks at 1920 x 1920 whatever it is given, but
     the picture it is given goes to the graphics card first, 12 bytes a pixel; the boxes are scaled back. The masks come
-    at the page's full size either way (page_mask). A page within the size reaches the model as it is."""
+    at the page's full size either way (page_mask). A page within the size reaches the model as it is. `faint`: a list that
+    gets the balloons the model is less sure of (FAINT to its threshold), with their masks (faint_balloons looks at them)."""
     import torch
     W, H = im.size
     w, h = layout_size(W, H, mp)
@@ -131,7 +132,8 @@ def layout_items(layout, im, mp=None, floor=None):
     for i in range(len(det)):
         cls = CLASSES.get(int(det.class_id[i]), "?")
         score = float(det.confidence[i])
-        if cls == "?" or score < (THRESH[cls] if floor is None else min(THRESH[cls], float(floor))):
+        weak = faint is not None and cls == "bubble" and FAINT <= score < THRESH[cls] and masks is not None
+        if cls == "?" or score < (THRESH[cls] if floor is None else min(THRESH[cls], float(floor))) and not weak:
             continue
         box = [float(v) for v in det.xyxy[i]]
         if work is not im:
@@ -139,7 +141,7 @@ def layout_items(layout, im, mp=None, floor=None):
         box = [max(0.0, box[0]), max(0.0, box[1]), min(float(W), box[2]), min(float(H), box[3])]
         if box[2] - box[0] < 3 or box[3] - box[1] < 3:
             continue
-        items.append({"cls": cls, "score": score, "bbox": box, "mask": None if masks is None else page_mask(masks[i], W, H)})
+        (faint if weak else items).append({"cls": cls, "score": score, "bbox": box, "mask": None if masks is None else page_mask(masks[i], W, H)})
     return items
 
 
@@ -167,6 +169,12 @@ PAPER_MAX = 6.0       # a paper box is at most this many times the area of the t
 PAPER_OFF = 0.25      # the text sits near the middle of its box: centre offset at most this share of the box
 PAPER_SOLID = 0.8     # the region fills at least this share of its convex hull (a balloon, a box; not a leak)
 PAPER_FILLS = 0.8     # the region is at least this share of the text box it was found from (a caller may ask for less)
+FAINT = 0.3           # faint_balloons: the least score of a balloon the layout model is not sure of (THRESH: 0.5)
+FAINT_STEP = 40       # ... and the least step of colour (sum over R, G, B) at its edge
+FAINT_EDGE = 0.85     # ... along this share of the edge
+LOBE_NECK = 0.7       # joined_lobes: the neck is at most this share of the narrower balloon's width along it
+LOBE_SOLID = 0.93     # joined_lobes: a map that fills this share of its hull is one balloon
+LOBE_MORE = 0.03      # ... each of the two fills so much more of its own than the pair, and 0.9 at least
 PAPER_JOINED = 0.9    # a region with several texts that fills less of its hull than this = joined balloons: one per text
 
 
@@ -1352,6 +1360,141 @@ def _mark_partial(arr, found, groups, unread, bubbles):
 DETACH_SMALL = 0.7    # an inner box's own closed balloon holds at most this share of its big box: another balloon
 
 
+def faint_balloons(arr, texts, bubbles, faint, panels=()):
+    """A balloon the layout model was not sure of (`faint`: layout_items) that stands round a text without one: a see-through
+    balloon on a painting, without an outline, had 0.34 and its neighbour 0.51. Without a map it was painted away with its words,
+    and they were lettered on the painting. It counts where the picture shows it: its ground is another one than what lies right
+    outside it, nearly all along its edge; it is a balloon's shape (its tail apart), clear of the other balloons, and no
+    larger round its text than a paper box is (PAPER_MAX). One that is a panel of the page (`panels`) is none: a panel filled by
+    the letters on a building passed all of it. `arr` HxWx3 uint8. Adds to `bubbles`, sets the texts' "bubble"."""
+    import cv2
+    H, W = arr.shape[:2]
+    for b in sorted(faint, key=lambda b: -b["score"]):
+        if len(bubbles) >= 250 or any(_iou(b["bbox"], p) > 0.7 for p in panels):   # (250: what the balloon map holds)
+            continue
+        m = np.asarray(b["mask"], bool)
+        x0, y0, x1, y1 = int(b["bbox"][0]), int(b["bbox"][1]), int(b["bbox"][2]) + 1, int(b["bbox"][3]) + 1
+        z = np.s_[max(0, y0 - 12):min(H, y1 + 12), max(0, x0 - 12):min(W, x1 + 12)]
+        w = m[z]
+        if w.sum() < 400 or w.sum() < 0.98 * m.sum():
+            continue
+        shut = cv2.morphologyEx(w.astype(np.uint8), cv2.MORPH_CLOSE, np.ones((9, 9), np.uint8))   # (letters cut out of the map)
+        mine = []
+        for t in texts:
+            tx0, ty0, tx1, ty1 = [int(v) for v in t["bbox"]]
+            on = shut[max(0, ty0 - z[0].start):max(0, ty1 - z[0].start), max(0, tx0 - z[1].start):max(0, tx1 - z[1].start)]
+            if t.get("bubble") is None and t.get("cls", "text") == "text" and on.sum() >= 0.9 * _area(t["bbox"]):
+                mine.append(t)
+        if not mine or w.sum() > PAPER_MAX * sum(_area(t["bbox"]) for t in mine):
+            continue
+        if any(k.get("mask") is not None and (np.asarray(k["mask"], bool)[z] & w).sum() > 0.02 * w.sum() for k in bubbles):
+            continue
+        r = max(3, int(0.12 * min(x1 - x0, y1 - y0)))
+        body = cv2.morphologyEx(shut, cv2.MORPH_OPEN, cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (2 * r + 1, 2 * r + 1))) > 0
+        if body.sum() < 0.6 * w.sum() or _solidity(body) < PAPER_JOINED:
+            continue
+        # the picture's step at its edge: the mean colour 2 to 6 px inside against the one 2 to 6 px outside, at each place of the edge
+        k3, k13 = np.ones((5, 5), np.uint8), np.ones((13, 13), np.uint8)
+        inner = body & ~(cv2.erode(body.astype(np.uint8), k13) > 0) & (cv2.erode(body.astype(np.uint8), k3) > 0)
+        outer = (cv2.dilate(shut, k13) > 0) & ~(cv2.dilate(shut, k3) > 0)
+        px = arr[z].astype(np.float32)
+        mean = []
+        for part in (inner, outer):
+            n = cv2.boxFilter(part.astype(np.float32), -1, (13, 13), normalize=False, borderType=cv2.BORDER_CONSTANT)
+            mean.append((cv2.boxFilter(px * part[..., None], -1, (13, 13), normalize=False, borderType=cv2.BORDER_CONSTANT) / np.maximum(n, 1)[..., None], n >= 8))
+        rim = body & ~(cv2.erode(body.astype(np.uint8), np.ones((3, 3), np.uint8)) > 0) & mean[0][1] & mean[1][1]
+        if rim.sum() < 40 or (np.abs(mean[0][0] - mean[1][0]).sum(axis=2)[rim] >= FAINT_STEP).mean() < FAINT_EDGE:
+            continue
+        bubbles.append({"cls": "bubble", "score": b["score"], "bbox": b["bbox"], "mask": m})
+        for t in mine:
+            t["bubble"] = len(bubbles) - 1
+            t.pop("partial", None)
+
+
+def joined_lobes(mask, boxes):
+    """Two balloons grown together that the layout model found as one: its map `mask` has a neck between two notches of its outline,
+    each side is a balloon's shape of its own with texts of its own (`boxes`), no text stands on the neck, and the texts are farther
+    apart than the lines of one text. (Two speakers' or two moments' words became one piece, and one of the balloons stayed empty.)
+    -> (the maps of the two, for each box 0 or 1), or None."""
+    import cv2
+    ys, xs = np.nonzero(mask)
+    if len(boxes) < 2 or len(ys) < 400:
+        return None
+    x0, y0 = int(xs.min()) - 1, int(ys.min()) - 1
+    m = np.pad(mask[y0 + 1:ys.max() + 1, x0 + 1:xs.max() + 1], 1).astype(np.uint8)
+    c = max(cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)
+    full = np.zeros(m.shape, np.uint8)
+    cv2.drawContours(full, [c], -1, 1, -1)
+    whole = _solidity(full)
+    if whole >= LOBE_SOLID or len(c) < 8:
+        return None
+    try:
+        notches = cv2.convexityDefects(c, cv2.convexHull(c, returnPoints=False))
+    except cv2.error:   # (an outline that crosses itself)
+        return None
+    at = [c[int(d[2])].reshape(-1).astype(float) for d in (notches.reshape(-1, 4) if notches is not None else ()) if d[3] / 256 >= 0.05 * min(m.shape)]
+    line = max(min(b[2] - b[0], b[3] - b[1]) for b in boxes)
+    best = None
+    for i, a in enumerate(at):
+        for b in at[i + 1:]:
+            neck = float(np.hypot(*(b - a)))
+            if neck < 4 or best is not None and neck >= best[0]:
+                continue
+            u = (b - a) / neck
+            far = [[u[0] * (y - y0 - a[1]) - u[1] * (x - x0 - a[0]) for x in (q[0], q[2]) for y in (q[1], q[3])] for q in boxes]   # (the corners' way off the cut, + on one side)
+            side = [int(min(f) > 0) for f in far]
+            if any(min(f) <= 0 <= max(f) for f in far) or len(set(side)) < 2:
+                continue
+            if sum(min(min(abs(v) for v in f) for f, k in zip(far, side) if k == s) for s in (0, 1)) < line:
+                continue
+            cut = full.copy()
+            cv2.line(cut, tuple(int(v) for v in a), tuple(int(v) for v in b), 0, 2)
+            n, lab, st, _ = cv2.connectedComponentsWithStats(cut, connectivity=4)
+            big = [k for k in range(1, n) if st[k, cv2.CC_STAT_AREA] >= 0.15 * full.sum()]
+            if len(big) != 2:
+                continue
+            wide = []
+            for k in big:
+                yy, xx = np.nonzero(lab == k)
+                t = xx * u[0] + yy * u[1]
+                wide.append(float(t.max() - t.min()))
+            if neck > LOBE_NECK * min(wide) or min(_solidity(lab == k) for k in big) < max(0.9, whole + LOBE_MORE):
+                continue
+            best = (neck, a, u, side)
+    if best is None:
+        return None
+    _n, a, u, side = best
+    one = u[0] * (ys - y0 - a[1]) - u[1] * (xs - x0 - a[0]) > 0
+    maps = []
+    for k in (0, 1):
+        p = np.zeros(mask.shape, bool)
+        p[ys[one == bool(k)], xs[one == bool(k)]] = True
+        maps.append(p)
+    return maps, side
+
+
+def split_joined(texts, bubbles):
+    """joined_lobes for each balloon the layout model found with two texts or more: the second lobe is a balloon of its own."""
+    for bi in range(len(bubbles)):
+        mine = [t for t in texts if t.get("bubble") == bi and t.get("parent") is None]
+        if len(mine) < 2 or bubbles[bi].get("mask") is None or len(bubbles) >= 250:
+            continue
+        got = joined_lobes(np.asarray(bubbles[bi]["mask"], bool), [t["bbox"] for t in mine])
+        if got is None:
+            continue
+        new = len(bubbles)
+        bubbles.append(dict(bubbles[bi]))
+        for k, i in ((0, bi), (1, new)):
+            ys, xs = np.nonzero(got[0][k])
+            bubbles[i].update(mask=got[0][k], bbox=[float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)])
+        bubbles[bi]["pair"], bubbles[new]["pair"] = new, bi   # (for qwen_merge: one find over both)
+        for t in texts:   # (a box inside a bigger one goes with it)
+            if t.get("bubble") == bi:
+                own = next((x for x in mine if x is t or x is t.get("parent")), None)
+                if own is not None and got[1][next(i for i, x in enumerate(mine) if x is own)]:
+                    t["bubble"] = new
+
+
 def detach_inner(gray, texts, bubbles):
     """Horizontal-script pages (ko / en): a box the layout model found inside a bigger box is its own piece when it sits
     in a closed balloon of its own (paper_region) that holds clearly less than the big box (the big box ran
@@ -2046,7 +2189,8 @@ def detect(job, names):
         emit(stage="reading", page=n, of=len(pages), name=page)
         im = load_rgb(src_path(job, page))
         W, H = im.size
-        items = layout_items(layout, im)
+        faint = []
+        items = layout_items(layout, im, faint=faint)
         panels = [it["bbox"] for it in items if it["cls"] == "panel"]
         bubbles = [it for it in items if it["cls"] == "bubble"]
         texts = [it for it in items if it["cls"] in ("text", "sfx")]
@@ -2099,6 +2243,8 @@ def detect(job, names):
                     if _inside(t["bbox"], bubbles[i]["bbox"]) > 0.6:
                         t["bubble"], t["cls"] = i, "text"
                         t.pop("partial", None)
+        if faint:
+            faint_balloons(np.asarray(im), texts, bubbles, faint, panels)
         if not langs.source(src).vertical_text:
             texts = detach_inner(np.asarray(im.convert("L")), texts, bubbles)
         if engine.startswith("paddle-") and hasattr(reader, "find_lines"):
@@ -2190,6 +2336,7 @@ def detect(job, names):
                 if kids and (sum(c not in PUNCT for c in srcs[i]) >= 15 or any(sum(c not in PUNCT for c in k) >= 12 for k in kids)):
                     srcs[i] = ""
                     t["doubt"] = False   # left empty on purpose: nothing to read again
+        split_joined(texts, bubbles)
         grow_paper(texts, bubbles, H, W)
         # Masks: glyph mask per text block (label image, 0 = none), bubble masks (label image)
         tlab = np.zeros((H, W), np.uint16)
@@ -2245,7 +2392,7 @@ def detect(job, names):
             "page": page, "w": W, "h": H, "src": src, "ocr": engine, "ocr_pending": pending,
             "panels": [[round(v, 1) for v in p] for p in panels],
             "bubbles": [{"bbox": [round(v, 1) for v in b["bbox"]], "score": round(b["score"], 3),
-                         **({"paper": True} if b.get("paper") else {})} for b in bubbles],
+                         **({"paper": True} if b.get("paper") else {}), **({"pair": b["pair"]} if "pair" in b else {})} for b in bubbles],
             "blocks": blocks, "units": units})
     emit(done="detect", pages=len(pages))
 

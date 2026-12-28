@@ -25,9 +25,12 @@ A Korean key whose own file is not on this machine (a project made elsewhere, th
 lettered in the shipped Nanum Gothic (`STAND_IN`: Bold for the bold keys, Regular for the thin ones), never in a font that
 lacks syllables. A font that lacks a character of a line (Gaegu has 2,350 of the 11,172 Hangul syllables) is replaced for
 that line by one that has them all (`covering`; the shipped family is always tried last), so no letter is ever dropped for
-a font's sake.
+a font's sake. A sign is no letter: a note, a star, a heart or an arrow the line's font lacks is drawn from a shipped font that has it
+(`lender`), and the line stays in its own. The picture signs (an anger mark, sweat drops, a sleep sign, a face) come from a font that has
+nothing else: WilltoonSigns, cut out of Noto Emoji by tools/signs_font.py. It only lends (`signs`): no language offers it.
 """
 import os
+import unicodedata
 
 # the app's own fonts folder: $TRANSAPP_FONTS (set by the server from the config), else <repo>/fonts
 APP_FONTS = os.path.abspath(os.environ.get("TRANSAPP_FONTS") or os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "..", "fonts"))
@@ -110,6 +113,8 @@ FONTS = {
     "uk_comic_light": (("BalsamiqSans-Regular.ttf",), 0, "Balsamiq Sans Regular (thin: whispers)", "Balsamiq Sans", 400),
     "uk_comic_light_italic": (("BalsamiqSans-Italic.ttf",), 0, "Balsamiq Sans Italic (thin: whispered thoughts)", "Balsamiq Sans", 400, "italic"),
     "uk_shout": (("RussoOne-Regular.ttf",), 0, "Russo One (fat: shouts)", "Russo One", 400),
+    # ---- no language's: the picture signs, only ever lent to a line (LENDERS)
+    "signs": (("WilltoonSigns-Bold.ttf",), 0, "Willtoon Signs", "Willtoon Signs", 700),
 }
 # The font a language falls back to (a missing file, a character the chosen font lacks): full coverage of the language.
 # These are the machine's own faces where a language has one — Lato for English, Spanish, Portuguese and German, Noto Sans
@@ -127,10 +132,15 @@ SHIPPED = {"ko": "gothic_shipped", "ja": "ja_antique", "en": "en_comic", "es": "
            # fr / id / it / pl: Comic Neue holds every one of their letters. uk: Russo One (Cyrillic, always shipped).
            # vi: Bangers, with every stacked mark: tried after vi_comic (FALLBACK), which is shipped as well.
            "fr": "en_comic", "id": "en_comic", "it": "en_comic", "pl": "en_comic", "uk": "ru_shout", "vi": "vi_shout"}
-# The Latin targets' comic face (Comic Neue) lacks Ā Ğ ğ İ, which a name from another language may print. On a machine
-# with no Lato (the cloud container) such a line is lettered whole in this shipped face instead, before the last step; a
-# line Comic Neue covers never reaches it. It is a shipped file (fonts/BalsamiqSans-Bold.ttf), so it is always there.
+# The Latin targets' comic face (Comic Neue) lacks Ā Ğ ğ İ, which a name from another language may print. Where no Lato has
+# it such a line is lettered whole in this shipped face instead, before the last step; a line Comic Neue covers never reaches it. It is a shipped file (fonts/BalsamiqSans-Bold.ttf), so it is always there.
 LATIN_EXTRA = "ru_comic"
+# The last shipped faces of a Latin or Cyrillic line, with music notes and nearly every letter of the two scripts: the bold round one, then
+# the thin one
+NOTED = ("vi_comic", "vi_comic_light")
+# the shipped faces that lend a sign to a line whose font lacks it, in order: a round bold one, near to the comic faces, then the
+# manga face, then the picture signs. Together they have every sign comics use
+LENDERS = ("zht_round", "ja_antique", "signs")
 # a Korean key whose own file is missing is lettered in the shipped family: Bold, Regular for the thin ones (weight < 600)
 KO_KEYS = ("round", "gothic", "square", "myeongjo", "soft", "heavy", "serif_heavy", "hand", "hand_bold")
 
@@ -247,11 +257,11 @@ def css(key):
 def faces(keys=None):
     """The shipped fonts (files in the app's own fonts folder) as @font-face data for the page:
     [{"family", "weight", "style", "file"}], one per file. Fonts of the machine are not listed (the page names them by
-    family only)."""
+    family only), nor the picture signs (no page letters with them)."""
     out, seen = [], set()
     for k in (keys or FONTS):
         ent = FONTS.get(k)
-        if not ent:
+        if not ent or k == "signs":
             continue
         for name in ent[0]:
             p = _find(name)
@@ -273,16 +283,90 @@ def font(key, size, lang="ko"):
     f = font_file(key, lang)
     k = (f, int(size))
     if k not in _font_cache:
-        _font_cache[k] = ImageFont.truetype(f[0], int(size), index=f[1])
+        _font_cache[k] = _lending(ImageFont.truetype(f[0], int(size), index=f[1]), key, size, lang)
     return _font_cache[k]
 
 
+def _lending(f, key, size, lang):
+    """The PIL font `f` that measures a line as `write` draws it: the signs it lacks in the font that lends them. `f.parts(line)` ->
+    [(piece, PIL font)] from left to right."""
+    from PIL import ImageFont
+    length, bbox, seen, faces, own = f.getlength, f.getbbox, {}, {None: f}, cmap(key, lang) or ()
+
+    def parts(text):
+        if all(ord(c) in own for c in text):   # (most lines)
+            return [(text, f)]
+        if text not in seen:
+            got = []
+            for c in text:
+                k = lender(c, key, lang)
+                if got and got[-1][1] == k:
+                    got[-1][0] += c
+                else:
+                    got.append([c, k])
+            for _t, k in got:
+                if k not in faces:
+                    faces[k] = ImageFont.truetype(_own(k)[0], int(size), index=_own(k)[1])
+            seen[text] = [(t, faces[k]) for t, k in got]
+        return seen[text]
+
+    def getlength(text, *a, **k):
+        p = parts(text)
+        return length(text, *a, **k) if len(p) == 1 and p[0][1] is f else sum(length(t, *a, **k) if g is f else g.getlength(t) for t, g in p)
+
+    def getbbox(text, *a, **k):
+        p = parts(text)
+        if len(p) == 1 and p[0][1] is f or k.get("anchor") != "ls":
+            return bbox(text, *a, **k)
+        x, out = 0.0, []
+        for t, g in p:
+            b = (bbox if g is f else g.getbbox)(t, *a, **k)
+            out.append((x + b[0], b[1], x + b[2], b[3]))
+            x += length(t) if g is f else g.getlength(t)
+        return min(b[0] for b in out), min(b[1] for b in out), max(b[2] for b in out), max(b[3] for b in out)
+    f.parts, f.getlength, f.getbbox = parts, getlength, getbbox
+    return f
+
+
+def write(d, xy, text, f, fill, anchor="mm", stroke_width=0, stroke_fill=None):
+    """d.text for a line in a font of `font()`, its middle at `xy` (anchor "mm") or its left end ("lm"): the signs the font lacks come
+    from the font that lends them, on the same baseline."""
+    p = f.parts(text)
+    if len(p) == 1 and p[0][1] is f:
+        d.text(xy, text, font=f, fill=fill, anchor=anchor, stroke_width=stroke_width, stroke_fill=stroke_fill)
+        return
+    up, down = f.getmetrics()
+    x0, y = xy[0] - (f.getlength(text) / 2 if anchor == "mm" else 0), xy[1] + (up - down) / 2
+    for ink, w in ((stroke_fill or fill, stroke_width), (fill, 0)) if stroke_width else ((fill, 0),):   # (every outline, then every fill)
+        x = x0
+        for t, g in p:
+            d.text((x, y), t, font=g, fill=ink, anchor="ls", stroke_width=w, stroke_fill=ink)
+            x += g.getlength(t)
+
+
 # look-alikes for characters a font cannot draw (empty boxes otherwise); tried in order, the first the font has wins
-GLYPH_MAP = {"ー": ("—", "-"), "－": ("-",), "〜": ("~",), "～": ("~",), "・": ("·", "."), "♡": ("♥",), "‥": ("..",), "！": ("!",),
+GLYPH_MAP = {**{chr(c): (chr(c - 0xfee0),) for c in range(0xff01, 0xff5f)},   # (a full-width form: the plain one)
+             "\u203c": ("!!",), "\u2049": ("!?",), "\u2048": ("?!",), "\u2047": ("??",),   # (!! !? ?! ?? in one box)
+             "、": (",",), "。": (".",), "【": ("[",), "】": ("]",), "《": ("«",), "》": ("»",), "〝": ("“", '"'), "〟": ("”", '"'), "―": ("—", "-"),
+             "\u2219": ("·",), "\u2794": ("→",), "\u279c": ("→",), "\u2639": (":(",), "\u2614": ("☂",), "\u26c4": ("☃",), "\u2741": ("✿",),
+             "\u2726": ("◆",), "\u2727": ("◇",), **{c: ("☆",) for c in "\u2729\u2730"}, **{c: ("★",) for c in "\u272a\u272f\u2b50\U0001f31f"},
+             "\U0001f3b5": ("♪",), "\U0001f3b6": ("♫",),
+             "ー": ("—", "-"), "－": ("-",), "〜": ("~",), "～": ("~",), "・": ("·", "."), "♡": ("♥",), "‥": ("..",), "！": ("!",),
              "？": ("?",), "「": ("“", '"'), "」": ("”", '"'), "『": ("“", '"'), "』": ("”", '"'),
              "“": ('"',), "”": ('"',), "‘": ("'",), "’": ("'",), "—": ("-",), "–": ("-",), "…": ("...",),
              "~": ("〜",), "!": ("！",), "?": ("？",), "♥": ("♡",), "　": (" ",),
-             "ẞ": ("SS",)}   # the capital of ß: Comic Neue lacks it, and SS is how German writes it in capitals
+             "ẞ": ("SS",),   # the capital of ß: Comic Neue lacks it, and SS is how German writes it in capitals
+             # the hearts of a phone's keyboard, which readers and models write for a drawn one: the plain heart
+             "\u2764": ("♥", "♡"), "\u2763": ("♥", "♡"), "\u2765": ("♥", "♡"), "\U0001f90d": ("♡", "♥"),
+             **{c: ("♥", "♡") for c in "\U0001f493\U0001f495\U0001f496\U0001f497\U0001f498\U0001f499\U0001f49a\U0001f49b\U0001f49c\U0001f49e\U0001f5a4\U0001f9e1"},
+             # the keyboard's coloured marks, and the near relatives of the signs the picture font has
+             **{c: ("!",) for c in "\u2755\u2757"}, **{c: ("?",) for c in "\u2753\u2754"}, "\u274c": ("×",), "\u2b55": ("○",),
+             "\U0001f5ef": ("\U0001f4a2",), "\U0001f5f2": ("\u26a1",), "\u270a": ("\U0001f44a",), "\U0001f38a": ("\U0001f389",), "\U0001f923": ("\U0001f602",),
+             **{c: ("\U0001f600",) for c in "\U0001f601\U0001f603\U0001f604"}, **{c: ("\U0001f60a",) for c in "\U0001f60c\U0001f642"},
+             **{c: ("\U0001f60d",) for c in "\U0001f63b\U0001f970"}, **{c: ("\U0001f618",) for c in "\U0001f617\U0001f619\U0001f61a"},
+             "\U0001f63f": ("\U0001f622",), "\U0001f47f": ("\U0001f620",), "\U0001f92c": ("\U0001f621",)}
+# nothing to draw, so no font lacks them: "as text" / "as a picture" / a skin colour behind a symbol, places where a line may or may not break
+NO_SHAPE = "\ufe0e\ufe0f\U0001f3fb\U0001f3fc\U0001f3fd\U0001f3fe\U0001f3ff\u00ad\u200b\u200c\u200d\u2060\ufeff"
 
 
 def cmap(key, lang="ko"):
@@ -296,24 +380,40 @@ def cmap(key, lang="ko"):
     return _cmaps[f]
 
 
-def missing(text, key, lang="ko"):
-    """The characters of `text` this font cannot draw, not even as a mapped look-alike (a string, "" = none)."""
+def lender(c, key, lang="ko"):
+    """-> the font key that draws the sign `c` in a line of the font `key`, or None: the font has it itself, no shipped one has it, or `c` is
+    a letter (a word is never put together from two fonts)."""
     cm = cmap(key, lang)
-    if not cm:
+    if not cm or ord(c) in cm or unicodedata.category(c)[0] not in "SPN":
+        return None
+    return next((k for k in LENDERS if shipped(k) and ord(c) in (cmap(k, lang) or ())), None)
+
+
+def _as_drawn(c, key, lang):
+    """What a line of the font `key` shows for the character `c`: itself, its look-alike, or None (nothing). A picture sign (a note, a star,
+    a heart) is rather borrowed than replaced, a mark of the writing rather replaced by the font's own."""
+    cm = cmap(key, lang)
+    if c.isspace() or ord(c) in cm:
+        return c
+    alts = GLYPH_MAP.get(c, ())
+    if unicodedata.category(c) == "So" and lender(c, key, lang):
+        return c
+    return next((a for a in alts if all(ord(x) in cm for x in a)), None) or (c if lender(c, key, lang) else None) \
+        or next((a for a in alts if all(ord(x) in cm or lender(x, key, lang) for x in a)), None)
+
+
+def missing(text, key, lang="ko"):
+    """The characters of `text` a line of this font cannot show, not even borrowed or as a look-alike (a string, "" = none)."""
+    if not cmap(key, lang):
         return ""
-    out = []
-    for c in text:
-        if c.isspace() or ord(c) in cm or c in out:
-            continue
-        if not any(all(ord(x) in cm for x in alt) for alt in GLYPH_MAP.get(c, ())):
-            out.append(c)
-    return "".join(out)
+    return "".join(c for c in dict.fromkeys(text) if c not in NO_SHAPE and _as_drawn(c, key, lang) is None)
 
 
 def shipped_more(lang):
-    """The shipped faces tried after the language's own shipped one: the Latin targets' comic face lacks Ā Ğ ğ İ, so a
-    line with one is lettered whole in LATIN_EXTRA when no machine face (Lato) has it. Nothing for the other targets."""
-    return (LATIN_EXTRA,) if lang in ("en", "es", "pt", "de") and LATIN_EXTRA != SHIPPED.get(lang) else ()
+    """The shipped faces tried after the language's own shipped one: the Latin targets' comic face lacks Ā Ğ ğ İ, so a line with
+    one is lettered whole in LATIN_EXTRA when no machine face (Lato) has it. Then, for the Russian and Ukrainian faces too, NOTED: a name's
+    letter that no other face has. Nothing for the other targets."""
+    return {"en_comic": (LATIN_EXTRA, *NOTED), "ru_comic": NOTED, "ru_shout": NOTED}.get(SHIPPED.get(lang), ())
 
 
 def covering(text, key, lang="ko", others=()):
@@ -323,7 +423,10 @@ def covering(text, key, lang="ko", others=()):
     if miss == "":
         return key
     best, best_n = key, len(miss) if miss is not None else 10 ** 9
-    for k in (FALLBACK.get(lang), *others, SHIPPED.get(lang), *shipped_more(lang)):
+    more = shipped_more(lang)
+    if any(unicodedata.category(c) == "Lo" for c in text):   # a Korean, Japanese or Chinese word left in the line: those faces have
+        more = tuple(k for k in more if k not in NOTED)      # its letters too, but the line keeps its font
+    for k in (FALLBACK.get(lang), *others, SHIPPED.get(lang), *more):
         if not k or k == key or not usable(k):
             continue
         m = missing(text, k, lang)
@@ -335,17 +438,6 @@ def covering(text, key, lang="ko", others=()):
 
 
 def cover(text, key, lang="ko"):
-    """Replace characters the lettering font cannot draw: mapped look-alikes, else dropped (never an empty box)."""
-    cm = cmap(key, lang)
-    if not cm:
-        return text
-    out = []
-    for c in text:
-        if c.isspace() or ord(c) in cm:
-            out.append(c)
-            continue
-        for alt in GLYPH_MAP.get(c, ()):
-            if all(ord(x) in cm for x in alt):
-                out.append(alt)
-                break
-    return "".join(out)
+    """Replace characters the lettering font cannot draw: mapped look-alikes, else dropped (never an empty box). A sign another font
+    lends stays (`font`, `write`, `lender`)."""
+    return "".join(_as_drawn(c, key, lang) or "" for c in text) if cmap(key, lang) else text

@@ -235,4 +235,279 @@ check(_e["tr"] == whole and not _e.get("faults"), f"a redone line that comes bac
 _e = redo([short, short], one)
 check(_e["tr"] == one and _e.get("faults") == ["dropped"], f"a redone line still short keeps the mark ({_e})")
 
+# ---- the switch BREAKS: a piece of several blocks with nothing printed between them is shown to the model with a line break
+# there; the stored text and the checks do not change, and a page without such a place sends the same request as before
+z_blocks = [{"id": 1, "src": "真奇怪"}, {"id": 2, "src": "你的鞋子都濕了"}, {"id": 3, "src": "果然是走河邊來的"}, {"id": 4, "src": "快進來。"},
+            {"id": 5, "src": "外面很冷"}, {"id": 6, "src": "轟轟"}, {"id": 7, "src": "隆隆"}]
+z_units = [{"id": 1, "kind": "text", "bubble": 1, "blocks": [1, 2, 3], "src": "真奇怪你的鞋子都濕了果然是走河邊來的"},
+           {"id": 2, "kind": "text", "bubble": 1, "blocks": [4, 5], "src": "快進來。外面很冷"},
+           {"id": 3, "kind": "sfx", "bubble": None, "blocks": [6, 7], "src": "轟轟隆隆"},
+           {"id": 4, "kind": "text", "bubble": 1, "blocks": [5], "src": "外面很冷"}]
+z_said = "真奇怪\n你的鞋子都濕了\n果然是走河邊來的"
+z_opts = {"src": "zh-hant", "dst": "en", "picture": False}
+check(translate.BREAKS is True, "breaks: switched on")
+translate.BREAKS = False
+_off = translate.user_text(z_units, "zh-hant", "en")
+check(translate.with_breaks(z_units, z_blocks, "zh-hant") is z_units,
+      "breaks: switched off, the pieces go on as they are")
+translate.BREAKS = True
+_was = json.dumps(z_units, ensure_ascii=False)
+_b = translate.with_breaks(z_units, z_blocks, "zh-hant")
+check([u.get("shown") for u in _b] == [z_said, None, None, None],
+      f"breaks: only where nothing is printed between two blocks, no sound effect, no single block ({[u.get('shown') for u in _b]})")
+check(json.dumps(z_units, ensure_ascii=False) == _was and [u["src"] for u in _b] == [u["src"] for u in z_units],
+      "breaks: the page's own pieces and their stored text are not touched")
+_t = translate.user_text(_b, "zh-hant", "en")
+check(json.dumps(z_said, ensure_ascii=False) in _t and translate.BREAKS_HEAD in _t and "\\n" in translate.BREAKS_HEAD
+      and translate.BREAKS_HEAD not in _off, "breaks: the request shows the break and says what it is")
+_k = [{**_b[0], "wish": {"now": "How odd.\nYour shoes are wet.", "note": "kinder"}}]
+check(translate.BREAKS_HEAD + translate.BREAKS_KEEP in translate.user_text(_k, "zh-hant", "en") and translate.BREAKS_KEEP not in _t
+      and not any(translate.BREAKS_KEEP in translate.user_text(x, "zh-hant", "en") for x in (
+          [{**_k[0], "wish": {"now": "How odd. Your shoes are wet.", "note": "kinder"}}], [{**_k[0], "shown": None}])),
+      "breaks: asked again with a comment, a line with a typed break: the request says to keep it, and only then")
+for _s, _p, _yes in (("ko", ["등장인물의 키", "하나: 162cm", "민호: 178cm"], True), ("ja", ["ステータス", "名前：ハナ", "レベル：5"], True),
+                    ("ja", ["時刻は", "10:30"], False), ("ko", ["이상하네", "신발이 젖었잖아"], False)):
+    _x = (" " if _s == "ko" else "").join(_p)
+    _x = translate.with_breaks([{"id": 1, "kind": "text", "bubble": 1, "blocks": list(range(len(_p))), "src": _x}],
+                               [{"id": i, "src": p} for i, p in enumerate(_p)], _s)
+    _x = translate.user_text(_x, _s, "en")
+    check((translate.BREAKS_HEAD + translate.BREAKS_LIST in _x) is _yes and (translate.BREAKS_LIST in _x) is _yes and translate.BREAKS_HEAD in _x,
+          f"breaks: the request says to keep the rows only where a piece is a list ({_s}, {_p[0]}, {_yes})")
+check(translate.BREAKS_LIST not in _t + _off, "breaks: a page without a list sends the same request")
+check(translate.user_text(translate.with_breaks(z_units[1:], z_blocks, "zh-hant"), "zh-hant", "en")
+      == translate.user_text(z_units[1:], "zh-hant", "en"), "breaks: a page without such a place sends the same request")
+
+
+def seen(text, parts, lang="zh-hant"):
+    u = [{"id": 1, "kind": "text", "bubble": 1, "blocks": list(range(1, len(parts) + 1)), "src": text}]
+    return translate.with_breaks(u, [{"id": n, "src": p} for n, p in enumerate(parts, 1)], lang)[0].get("shown")
+
+
+check(seen("비가 온다 어서 들어와", ["비가 온다", "어서 들어와"], "ko") == "비가 온다\n어서 들어와",
+      "breaks: Korean, the space between two blocks becomes the break")
+check(seen("雨だ早く入って", ["雨だ", "早く入って"], "ja") == "雨だ\n早く入って", "breaks: Japanese")
+check(seen("It rains come in", ["It rains", "come in"], "en") is None, "breaks: a source written with marks is left alone")
+for _m in "，、…～！。":
+    check(seen("下雨了" + _m + "快進來", ["下雨了" + _m, "快進來"]) is None, f"breaks: something is printed there ({_m})")
+check(seen("下兩了我們快進來吧", ["下雨了", "我們快進來吧"]) == "下兩了\n我們快進來吧",
+      "breaks: a newer reading that differs elsewhere keeps the place")
+check(seen("下雨子我們快進來吧", ["下雨了", "我們快進來吧"]) is None, "breaks: none where the letters at the place differ")
+check(seen("下雨了我們快進來吧", ["下雨了", "快進來吧"]) is None, "breaks: none where the newer reading has words in between")
+check(seen("完全不同的一句話", ["下雨了", "快進來吧"]) is None, "breaks: none in a text typed anew")
+check(seen("雨" * 401, ["雨" * 200, "雨" * 201]) is None, "breaks: a very long piece is sent as it is")
+check(seen("下雨了快進來", ["下雨了", None, "", "快進來"]) == "下雨了\n快進來", "breaks: a block without text is no place")
+check(translate.with_breaks(z_units, None, "zh-hant") == z_units, "breaks: no layout, no break")
+check(not translate.misplaced([{"id": 1, "start": "真奇怪\n你的", "text": "x"}, {"id": 2, "start": "快進來", "text": "y"}], _b),
+      "breaks: a copied start that runs over the break is still the piece's own")
+_cut, _whose = translate.by_sentence(translate.with_breaks(
+    [{"id": 7, "kind": "text", "bubble": 1, "blocks": [1, 2, 4, 5], "src": "真奇怪你的鞋子都濕了。快進來。外面很冷"}],
+    [{"id": 1, "src": "真奇怪"}, {"id": 2, "src": "你的鞋子都濕了。"}] + z_blocks[3:5], "zh-hant"), {7}, "zh-hant")
+check([json.loads(p)["text"] for p in translate.pieces(_cut)] == ["真奇怪你的鞋子都濕了。", "快進來。", "外面很冷"],
+      f"breaks: a piece asked sentence by sentence shows each sentence alone ({translate.pieces(_cut)})")
+# through a page's translation: the model is shown the break, the stored line has the text without it
+z_reply = [{"id": 1, "start": "真奇怪", "text": "How strange. Your shoes are all wet. So you did come along the river."},
+           {"id": 2, "start": "快進來", "text": "Come in, quick. It's cold outside."}, {"id": 3, "start": "轟轟", "text": "RUMBLE"},
+           {"id": 4, "start": "外面", "text": "It's cold outside."}]
+_m = Model([z_reply])
+_j = Jobs(cfg, _m, None, start=False, recover=False, log=logs.append)
+os.makedirs(_j.path("brk", "layout"), exist_ok=True)
+with open(os.path.join(_j.path("brk", "layout"), "001.json"), "w", encoding="utf-8") as f:
+    json.dump({"blocks": z_blocks, "units": z_units}, f, ensure_ascii=False)
+_r = _j._translate_page("brk", "001", z_units, {}, "", z_opts)
+check(_m.asked == 1 and [p["text"] for p in _m.pieces[0]] == [u["src"] for u in z_units] and _r["units"]["1"]["src"] == z_units[0]["src"]
+      and not {"shown", "seams"} & set(_r["units"]["1"]) and _r["units"]["1"]["tr"] == z_reply[0]["text"],
+      f"breaks: a whole line: one request, without the break ({_m.pieces[0][0]}, {_r['units']['1']})")
+
+
+# a line that looks a sentence short where two blocks meet without a mark: asked once more alone, the breaks shown
+def page(replies, units=None, blocks=None, o=None, **more):
+    m = Model(replies)
+    m.texts = []
+    ask = m.complete
+    m.complete = lambda messages, *a, **k: (m.texts.append(messages[1]["content"] if isinstance(messages[1]["content"], str) else
+                                                           "".join(x.get("text") or "" for x in messages[1]["content"])), ask(messages, *a, **k))[1]
+    j = Jobs(cfg, m, None, start=False, recover=False, log=logs.append)
+    with open(os.path.join(j.path("brk", "layout"), "001.json"), "w", encoding="utf-8") as f:
+        json.dump({"blocks": blocks or z_blocks, "units": units or z_units}, f, ensure_ascii=False)
+    return m, j._translate_page("brk", "001", units or z_units, {}, "", o or z_opts, **more)
+
+
+z_short = [{**z_reply[0], "text": "How strange. Your shoes are all wet..."}, *z_reply[1:]]
+z_alone = [{"id": 1, "start": "真奇怪", "text": z_reply[0]["text"]}]
+_m, _r = page([z_short, z_alone])
+check(_m.asked == 2 and [p["text"] for p in _m.pieces[1]] == [z_said] and translate.BREAKS_HEAD in _m.texts[1]
+      and translate.BREAKS_HEAD not in _m.texts[0] and _r["units"]["1"]["tr"] == z_reply[0]["text"] and not _r["units"]["1"].get("faults"),
+      f"seams: a line without its last sentence is asked once more, alone and with the breaks, and the whole answer is taken ({_m.pieces[1:]}, {_r['units']['1']})")
+check([_r["units"][str(n)]["tr"] for n in (2, 3, 4)] == [x["text"] for x in z_reply[1:]], "seams: the page's other lines stay as they are")
+_m, _r = page([z_short, [{**z_alone[0], "text": "How strange, wet shoes."}]])
+check(_m.asked == 2 and _r["units"]["1"]["tr"] == z_short[0]["text"] and not _r["units"]["1"].get("faults"),
+      f"seams: an answer that is no fuller is not taken, nothing is asked a third time, and the line gets no mark ({_r['units']['1']})")
+_m, _r = page([[{**z_reply[0], "text": "How strange."}, *z_reply[1:]], [{**z_alone[0], "text": "How strange. Wet shoes."}]])
+check(_m.asked == 2 and _r["units"]["1"]["tr"] == "How strange. Wet shoes.", f"seams: of two short ones the one with more sentences ({_r['units']['1']})")
+_m, _r = page([z_short[:1], z_alone], units=z_units[:1], same_page="快進來。 -> Come in.")
+check(_m.asked == 2 and _r["units"]["1"]["tr"] == z_reply[0]["text"], f"seams: a line redone by hand has the same second question ({_m.asked}, {_r['units']['1']})")
+# a fault weighs more than a seam: a line that came back empty or untranslated takes the second answer, also one that looks short
+for _first, _why in (("", "empty"), (z_units[0]["src"], "untranslated")):
+    _m, _r = page([[{**z_reply[0], "text": _first}, *z_reply[1:]], z_short[:1]])
+    check(_m.asked == 2 and _r["units"]["1"]["tr"] == z_short[0]["text"], f"seams: a line that was {_why} is not kept for a short one ({_r['units']['1']})")
+_m, _r = page([z_short, [{**z_alone[0], "text": z_units[0]["src"]}]])
+check(_m.asked == 2 and _r["units"]["1"]["tr"] == z_short[0]["text"], f"seams: ... and a short one not for an untranslated one ({_r['units']['1']})")
+# a line redone with a comment: a whole line that comes back short is what was asked for; one that was short before is asked once more
+for _now, _n, _tr in ((z_reply[0]["text"], 1, z_short[0]["text"]), (z_short[0]["text"], 2, z_reply[0]["text"])):
+    _m, _r = page([z_short[:1], z_alone], units=[{**z_units[0], "wish": {"now": _now, "note": "shorter, please"}}], same_page="快進來。 -> Come in.")
+    check(_m.asked == _n and _r["units"]["1"]["tr"] == _tr, f"seams: a comment on the line {_now!r}: {_n} question(s) ({_m.asked}, {_r['units']['1']})")
+translate.BREAKS = False
+_m, _r = page([z_short, z_alone])
+check(_m.asked == 1, "seams: switched off, no second question")
+translate.BREAKS = True
+# a list and a line whose own breaks a person set are shown with them at once
+_lu = [{"id": 1, "kind": "text", "bubble": None, "blocks": [1, 2], "src": "하나: 162cm 민호: 178cm"}]
+_lb = [{"id": 1, "src": "하나: 162cm"}, {"id": 2, "src": "민호: 178cm"}]
+_m, _r = page([[{"id": 1, "start": "하나", "text": "Hana: 162 cm\nMinho: 178 cm"}]], units=_lu, blocks=_lb, o=opts)
+check(_m.asked == 1 and _m.pieces[0][0]["text"] == "하나: 162cm\n민호: 178cm" and _r["units"]["1"]["tr"] == "Hana: 162 cm\nMinho: 178 cm",
+      f"seams: a list is shown with its rows in the first request ({_m.pieces[0]}, {_r['units']['1']})")
+_h = translate.held(translate.with_breaks([{**z_units[0], "wish": {"now": "How odd.\nYour shoes are wet.", "note": "kinder"}}, z_units[0]], z_blocks, "zh-hant"))
+check([(u.get("shown"), u.get("seams")) for u in _h] == [(z_said, None), (None, z_said)], f"seams: a person's own breaks are shown at once ({_h})")
+# which line looks short: only where a sentence can end at the seam, and only when it is too short for what is there
+for _s, _d, _p, _t, _yes in (
+        ("zh-hant", "en", z_said, "How strange. Your shoes are all wet...", True),
+        ("zh-hant", "en", z_said, z_reply[0]["text"], False),
+        ("zh-hant", "en", z_said, "How strange, your shoes are all wet, so you did come along the river after all.", False),
+        ("ko", "en", "이상하네\n신발이 다 젖었잖아\n역시 강가로 왔구나", "How strange.", True),
+        ("ko", "en", "이상하네\n신발이 다 젖었잖아\n역시 강가로 왔구나", "How strange. Your shoes are all wet. So you did come along the river.", False),
+        ("ko", "en", "반복적으로\n상대방에게", "Repeatedly", False), ("ja", "en", "猫が\nまさか", "A cat?!", False),
+        ("ja", "ko", "変だな\n靴がびしょ濡れだよ\nやっぱり川沿いを来たんだね", "이상하네.", True)):
+    _u = {"id": 1, "kind": "text", "bubble": 1, "src": _p.replace("\n", " " if _s == "ko" else ""), "seams": _p}
+    check(translate.seam_lost(_u, _t, _s, _d) is _yes, f"seams: {_s} -> {_d}, {_t!r}: {'short' if _yes else 'whole'}")
+check(not translate.seam_lost({**z_units[0]}, "How strange.", "zh-hant", "en") and not translate.seam_lost({**z_units[0], "seams": z_said}, "", "zh-hant", "en"),
+      "seams: no seam or no line, no question")
+_cut, _whose = translate.by_sentence([{**z_units[1], "shown": "x\ny", "seams": "x\ny"}], {2}, "zh-hant")
+check(len(_cut) == 2 and not any(u.get("shown") or u.get("seams") for u in _cut), "seams: a sentence asked alone has none")
+os.makedirs(_j.path("brk", "layout"), exist_ok=True)
+with open(os.path.join(_j.path("brk", "layout"), "001.json"), "w", encoding="utf-8") as f:
+    json.dump({"blocks": z_blocks, "units": z_units}, f, ensure_ascii=False)
+translate.BREAKS = False
+_m = Model([z_reply])
+_j = Jobs(cfg, _m, None, start=False, recover=False, log=logs.append)
+_j._translate_page("brk", "001", z_units, {}, "", z_opts)
+check(_m.pieces[0][0]["text"] == z_units[0]["src"], "breaks: switched off, the same page is sent as it is stored")
+translate.BREAKS = True
+
+# ---- a line break the model wrote in its answer: the line is stored as one line. The letterer takes a break in a line as a
+# fixed new line, and only a person sets one. A space in a language written with spaces, nothing in one without
+Z = [{"id": 1, "kind": "text", "bubble": 1, "src": "真奇怪你的鞋子都濕了"}]
+
+
+def stored(text, dst, src="zh-hant"):
+    return translate.collect({"lines": [{"id": 1, "text": text, "start": "真奇怪"}]}, Z, {"src": src, "dst": dst})["units"]["1"]["tr"]
+
+
+for _l in langs.LANGS:
+    _a, _b, _c = (x.strip() for x in SAID[_l])
+    for _nl in ("\n", "\r\n", " \n ", "\n\n", "\u2028"):
+        _t = stored(_a + _nl + _b + _nl + _c, _l, "ko" if _l == "zh-hant" else "zh-hant")
+        check(_t == stored("".join(SAID[_l]), _l, "ko" if _l == "zh-hant" else "zh-hant") and len(_t.splitlines()) == 1,
+              f"one line: {_l}, {_nl!r} ({_t!r})")
+check(stored("I told you\nnot to stomp around!", "en") == "I told you not to stomp around!", "one line: inside a sentence, a space")
+check(stored("繰り返し\nメッセージを送る", "ja") == "繰り返しメッセージを送る", "one line: inside a Japanese sentence, nothing")
+check(stored("合言葉は\nOPEN\nDOOR\nだよ", "ja") == "合言葉はOPEN DOORだよ", "one line: two Latin words stay two words")
+check(stored("\nHow strange.\n", "en") == "How strange.", "one line: a break before or after the line is nothing")
+check(stored("How strange. Your shoes are wet.", "en") == "How strange. Your shoes are wet.", "one line: a line without a break is untouched")
+# a list keeps its rows: run together they read as one sentence
+for _t, _l in (("*Heights\nAnna: 172cm\nMaria: 163cm", "en"), ("STATUS\nName: Anna\nLevel 5: “Mage”", "en"), ("• Sword\n• Shield", "fr"), ("- Рис\n- Соль", "ru"),
+               ("※身長\nアンナ：172cm\nマリア：163cm", "ja"), ("이름: 안나\n직업: 마법사", "ko")):
+    check(stored(_t, _l, "ko" if _l != "ko" else "zh-hant") == _t, f"a list keeps its rows ({_l}, {stored(_t, _l, 'ko' if _l != 'ko' else 'zh-hant')!r})")
+for _t in ("Listen:\ncome home.", "At 10:30\nor at 11:30\nshe comes.", "…Yes\n…No", "-- Well\n-- no", "Bye :)\nSee you :)", "He said: no\nand left."):
+    check("\n" not in stored(_t, "en"), f"no list: one line ({stored(_t, 'en')!r})")
+check(stored("・・・そう\n・・・だね", "ja").count("\n") == 0, "no list: dots of a pause")
+
+# ... but two sentences never run together: where a sentence ends without a mark, Japanese and Chinese get a full stop. Only where
+# the text as shown and the answer both say so; a row the model merely wrapped, a mark that is there, any doubt: nothing
+def two(src, dst, shown, answer):
+    u = [{"id": 1, "kind": "text", "bubble": 1, "src": shown.replace("\n", " " if src == "ko" else ""), "shown": shown}]
+    return translate.collect({"lines": [{"id": 1, "text": answer}]}, u, {"src": src, "dst": dst})["units"]["1"]["tr"]
+
+
+for _s, _d, _shown, _said, _why in (
+        ("ko", "ja", "커다란 시계탑이 있었다\n종소리는 바다까지 닿았다", "大きな時計塔があった\n鐘の音は海まで届いた", "told"),
+        ("ko", "ja", "방금 들었어\n지붕 위에서 났어", "今、聞こえたわ\n屋根の上から", "spoken"),
+        ("ko", "ja", "이상하네\n신발이 젖었잖아\n강가로 왔구나", "変だな\n靴が濡れてるじゃないか\n川沿いを来たんだな", "three sentences"),
+        ("ko", "ja", "할머니가 그러셨어\n시계탑 열쇠는 고양이가 갖고 있다고", "おばあちゃんが言ってたんだ\n時計塔の鍵は猫が持ってるって", "the next begins with a word for a clock"),
+        ("ko", "ja", "어서 들어와\n밖은 추우니까", "早く入って\n外は寒いから", "a request and its reason"),
+        ("ko", "ja", "여기 앉아 주세요\n차를 가져올게요", "ここに座って\nお茶を持ってくるね", "a request in both"),
+        ("zh-hans", "ja", "钥匙在我这里\n你在哪里找到它", "鍵は私が持っています\nどこで見つけたの", "a polite form"),
+        ("ko", "zh-hans", "커다란 시계탑이 있었다\n종소리는 바다까지 닿았다", "那里有一座很高的钟楼\n钟声一直传到海边", "into Simplified Chinese"),
+        ("ko", "zh-hant", "창문으로 들어가자\n문이 잠겼어", "從窗戶進去吧\n門鎖上了", "into Traditional Chinese"),
+        ("ja", "zh-hans", "この鍵は私のです\nどこで見つけたの", "这把钥匙是我自己带来\n你在哪里找到它", "a polite form as the source")):
+    _t = two(_s, _d, _shown, _said)
+    check(_t == _said.replace("\n", "。"), f"two sentences: a full stop between them, {_why}: {_s} to {_d} ({_t!r})")
+for _s, _d, _shown, _said, _why in (
+        ("ko", "ja", "커다란 시계탑이 있었던\n마을에는 고양이가 있다", "大きな時計塔があった\n村には猫がいる", "a verb before its noun"),
+        ("ko", "ja", "내가 어제 산\n빨간 우산을\n누가 가져갔어", "私が昨日買った\n赤い傘を\n誰が持っていったの", "a verb before its noun, an object"),
+        ("ko", "ja", "문을 열어\n밖을 보았다", "ドアを開けて\n外を見た", "one thing after the other"),
+        ("ko", "ja", "도망가 버리니까\n살며시 창문을 열어", "逃げちゃうから\nそっと窓を開けて", "a reason first"),
+        ("ko", "ja", "하나도 먹지\n않았어", "一つも食べ\nなかったよ", "inside a word"),
+        ("ko", "ja", "왠지\n졸려", "なんだか\n眠いな", "a word for how"),
+        ("ko", "ja", "비가 그쳤다고\n말했어", "雨が止んだ\nと言ってたよ", "what was said"),
+        ("ko", "ja", "커다란 시계탑이 있었다 종소리는 바다까지 닿았다", "大きな時計塔があった\n鐘の音は海まで届いた", "shown without a break: doubt"),
+        ("ko", "ja", "옛날에\n커다란 시계탑이 있었다\n종소리도 들렸다", "昔、大きな時計塔があった\n鐘の音も聞こえた", "another number of rows: doubt"),
+        ("ja", "zh-hans", "百年も生きてる\n猫に会った", "我遇见了一只\n活了一百年的猫", "a Japanese verb can stand before its noun: doubt"),
+        ("ko", "zh-hans", "커다란 시계탑이 있었다\n고 한다", "据说那里有一座\n很高的钟楼", "inside a Chinese sentence"),
+        ("ko", "zh-hant", "창밖에는\n검은 고양이가 있었다", "窗外有\n一隻黑貓", "a place first"),
+        # words that only look like an end: at last, how long, your, early, please, till here
+        ("ko", "ja", "드디어\n만났네", "ようやく\n会えたね", "드디어 and ようやく"),
+        ("ko", "ja", "드디어\n시작이다", "いよいよ\n始まるぞ", "드디어 and いよいよ"),
+        ("ko", "ja", "왠지\n졸려", "なんとなく\n眠い", "왠지 and なんとなく"),
+        ("ko", "ja", "얼마나\n기다렸어", "どれくらい\n待ったの", "얼마나 and どれくらい"),
+        ("ko", "ja", "어젯밤 네\n목소리를 들었어", "昨夜あなたの\n声を聞いたよ", "네 and あなたの"),
+        ("ko", "ja", "이게 다\n너 때문이야", "これもぜんぶ\nお前のせいだ", "다 and ぜんぶ"),
+        ("ko", "ja", "너무 오래\n기다렸지", "あまりに長く\n待ったね", "오래 and 長く"),
+        ("ko", "ja", "여기까지\n왔으니까", "ここまで\n来たんだから", "까지 before a reason"),
+        ("ko", "ja", "어제 산 바지\n어디 있어", "昨日買った\nズボンどこ", "a noun in 지"),
+        ("ko", "ja", "밤새 울어\n서 눈이 부었어", "一晩中泣いた\nせいで目が腫れた", "an ending cut from its verb"),
+        ("ko", "zh-hans", "누구나\n알고 있어", "每个人\n都知道", "누구나"),
+        ("ko", "zh-hans", "비가 온다\n던데", "听说\n要下雨", "온다 던데"),
+        ("ja", "zh-hans", "いよいよ\n始まる", "终于\n开始了", "いよいよ"),
+        ("ja", "zh-hans", "どうぞ\nお入りください", "请\n进来", "どうぞ"),
+        ("ja", "zh-hans", "わかりません\nでした", "我当时\n不明白", "ません でした"),
+        ("ja", "zh-hans", "明日も来ます\nよね", "你明天也来\n对吧", "ます よね"),
+        ("zh-hans", "ja", "请\n进来坐", "どうぞ\nお入りください", "请 and どうぞ")):
+    _t = two(_s, _d, _shown, _said)
+    check(_t == _said.replace("\n", ""), f"one sentence or doubt: nothing between the rows, {_why}: {_s} to {_d} ({_t!r})")
+for _d, _a, _b in (("ja", "大きな時計塔があった", "鐘の音は海まで届いた"), ("zh-hans", "那里有一座很高的钟楼", "钟声一直传到海边"), ("zh-hant", "那裡有一座很高的鐘樓", "鐘聲一直傳到海邊")):
+    for _m in "。！？…」』":
+        _t, _want = (two("ko", _d, "커다란 시계탑이 있었다\n종소리는 바다까지 닿았다", _a + _m + _x + _b) for _x in ("\n", ""))
+        check(_t == _want, f"a row that ends with {_m} gets no full stop ({_t!r})")
+    check(not two("ko", _d, "커다란 시계탑이 있었다\n종소리는 바다까지 닿았다", _a + "\n" + _b).endswith("。"), f"none at the end of the line ({_d})")
+check(two("ko", "en", "커다란 시계탑이 있었다\n종소리는 바다까지 닿았다", "There was a big clock tower\nIts bell was heard at sea") == "There was a big clock tower Its bell was heard at sea",
+      "a language with spaces: a space, as before")
+
+# a break written into the JSON as it is, not escaped (a model that answers without the JSON grammar): the answer is read all the same
+_raw = json.dumps({"lines": [{"id": 1, "text": "How strange.\nYour shoes are wet.", "start": "真奇怪"},
+                             {"id": 2, "text": "Come in.", "start": "快進來"}], "names": []}, ensure_ascii=False).replace("\\n", "\n")
+for _what, _r in (("whole", _raw), ("with words round it", "Here it is:\n" + _raw + "\nDone."), ("cut off", _raw[:_raw.index('"names"')] + '"na')):
+    _d = translate.parse_reply(_r)
+    check(_d and [x["text"] for x in _d["lines"]] == ["How strange.\nYour shoes are wet.", "Come in."], f"a raw break, {_what}: every line is read ({_d})")
+
+# the whole way of a page: its first answer, and the second question sentence by sentence
+_n = [{"id": 1, "start": "밤에 비", "text": "It rained\nat night.\nIn the morning\nthe road was wet."}]
+asked, res = run([_n])
+check(asked == 1 and res["units"]["1"] == {"src": src_kr, "tr": whole, "keep": False}, f"a page's answer with breaks: one line, no mark, no second question ({asked}, {res['units']['1']})")
+_n = [{"id": 1, "start": "밤에 비", "text": "It rained\nat night."}, {"id": 2, "start": "아침에", "text": "In the morning\nthe road was wet."}]
+asked, res = run([short, _n])
+check(asked == 2 and res["units"]["1"]["tr"] == whole and not res["units"]["1"].get("faults"),
+      f"the second question sentence by sentence, breaks in its answers: one line ({asked}, {res['units']['1']})")
+# a break a person typed is theirs: also when the line is asked again with a comment (the model is shown the line so far)
+_w = lambda now: [{**Z[0], "wish": {"now": now, "note": "a little kinder, please"}}]   # noqa: E731
+_say = {"lines": [{"id": 1, "text": "How odd.\nYour shoes are wet, dear.", "start": "真奇怪"}]}
+for _now, _want in (("How strange.\nYour shoes are wet.", "How odd.\nYour shoes are wet, dear."), ("How strange. Your shoes are wet.", "How odd. Your shoes are wet, dear.")):
+    _t = translate.collect(_say, _w(_now), {"src": "zh-hant", "dst": "en"})["units"]["1"]["tr"]
+    check(_t == _want, f"asked again with a comment: a break stays only where the line so far has one ({_t!r})")
+for _l, _a, _b in (("ja", "お腹すいた？", "これ食べて"), ("zh-hans", "你肚子饿了", "把这个吃了吧"), ("zh-hant", "你肚子餓了", "……把這個吃了吧"), ("ko", "배고프지?", "이거 먹어")):
+    _t = translate.collect({"lines": [{"id": 1, "text": _a + "\n" + _b}]}, _w(_a + "\n" + _b), {"src": "en", "dst": _l})["units"]["1"]["tr"]
+    check(_t == _a + "\n" + _b, f"... in {_l} too ({_t!r})")
+for _l, _t in (("ja", "身長\nアンナ：高い\nマリア：低い"), ("zh-hans", "身高\n安娜：很高\n玛丽：很矮"), ("zh-hant", "身高\n安娜：很高\n瑪麗：很矮")):
+    check(stored(_t, _l, "ko") == _t, f"a list without Latin letters keeps its rows ({_l}, {stored(_t, _l, 'ko')!r})")
+check(translate.strip_tag("How strange.\nYour shoes are wet.") == "How strange.\nYour shoes are wet.", "a typed break stays")
+
 check.done()

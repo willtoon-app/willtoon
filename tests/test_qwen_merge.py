@@ -96,6 +96,10 @@ check(M.balloon_of_replaced([766, 890, 836, 1040], [blk(9, [802, 885, 842, 1009]
       "rule a: a replaced block outside balloons, no balloon")
 check(M.balloon_of_replaced([766, 890, 836, 1040], [blk(1, [802, 885, 842, 1009], bubble=0), blk(2, [790, 1000, 836, 1040], bubble=1)],
                             bubbles) is None, "rule a: blocks of two balloons, no balloon")
+pair = [{"bbox": [100, 100, 400, 260], "pair": 1}, {"bbox": [300, 250, 460, 350], "pair": 0}]
+two = [blk(1, [150, 150, 350, 200], bubble=0), blk(2, [340, 280, 420, 310], bubble=1)]
+check(M.balloon_of_replaced([150, 150, 420, 310], two, pair) == 0, "rule a: one find over the texts of two joined balloons takes the one that holds more of it")
+check(M.balloon_of_replaced([150, 150, 420, 310], two, [{"bbox": b["bbox"]} for b in pair]) is None, "rule a: two balloons that are no joined pair: none")
 check(M.balloon_of_replaced([600, 700, 900, 1100], [blk(9, [802, 885, 842, 1009], bubble=0)], bubbles) is None,
       "rule a: too small a share in the balloon, no balloon")
 
