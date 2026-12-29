@@ -113,6 +113,7 @@
 .ww .ww-first { min-height: 100%; display: grid; grid-template-columns: minmax(0, 1.17fr) minmax(0, 1fr); }
 .ww-lead { background: var(--paper2); display: flex; flex-direction: column; }
 .ww .ww-top { flex: 1 1 auto; display: flex; flex-direction: column; justify-content: space-between; padding: 28px 40px 22px; }
+.ww-brand { display: block; width: fit-content; border-radius: 6px; }
 .ww-brand, .ww-brand .ww-logo { height: 30px; }
 .ww-brand .ww-logo { width: auto; }
 .ww-brand .logo-l { display: var(--light-only); } .ww-brand .logo-d { display: var(--dark-only); }

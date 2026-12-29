@@ -48,6 +48,12 @@ async function scenes(at, page) {
   s = await state();
   check(!!tab && s.viewer && !s.start, `${at}: with Ctrl the app opens in a tab of its own, this one stays`, s);
   await tab?.close();
+  // the welcome window (Why Willtoon?) has the logo too: it closes, the start stands there
+  await page.click("#ab-why"); await page.waitForSelector("#ww-h", { state: "visible", timeout: 15000 }); await sleep(300);   // (its files come when it first opens)
+  const why = (await state()).box, hit = await ev(() => { const r = document.querySelector("#ww-home").getBoundingClientRect(); return r.width < 200 && r.height >= 24; });
+  await page.click("#ww-home"); await sleep(300); s = await state();
+  check(why === "why-box" && hit && !s.box && s.start && !s.viewer && s.y === 0 && s.same, `${at}: the logo of the welcome window closes it and leads to the start`, { why, hit, s });
+  await ev(() => document.querySelector("#nc-close").click());
   return { ev, until, state, jid };
 }
 
