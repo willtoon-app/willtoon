@@ -502,12 +502,25 @@ function ncShow(on) {
   if (on) { $("#nc-screen").scrollIntoView({ block: "start" }); $("#nc-title").focus({ preventScroll: true }); }
 }
 window.ncShow = ncShow;
+// the logo in the top bar: the start of the app ("Add a project" beside the library), from the top of the page. Nothing is
+// loaded anew: an upload, a run and unsaved edits go on behind it, and "Close" there leads back to the open project. A click
+// with a key or the middle button opens the app in a tab of its own, as with every link.
+function homeGo(e) {
+  if (e.button || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey) return;
+  e.preventDefault();
+  while (OV.open) ovClose(OV.open, false);
+  if (typeof fdClose === "function" && FD.open) fdClose(false);
+  if (typeof rdCardClose === "function") rdCardClose(false);
+  ncShow(true, true);
+  window.scrollTo(0, 0);
+}
 (() => {
   const open = mgOpen;
   mgOpen = function (...a) { MG.begun = false; if ($(".mg-wrap")?.classList.contains("nc-on")) ncShow(false); return open.apply(this, a); };
   for (const e of ["pointerdown", "focusin"]) $("#nc-screen").addEventListener(e, () => { MG.begun = true; });   // (web/projects.js mgShow)
   $$('header a[href="#manga"]').forEach((a) => a.addEventListener("click", (e) => { e.preventDefault(); ncShow(true); }));
   $("#mg-new")?.addEventListener("click", () => ncShow(true));
+  $("#logo-home")?.addEventListener("click", homeGo);
   $("#nc-pick").onclick = () => $("#mg-file").click();
   $("#nc-close").onclick = () => { ncShow(false); $(".mg-main")?.scrollIntoView({ block: "start" }); };
   $("#nc-title").tabIndex = -1;

@@ -12,7 +12,7 @@
 <!-- the API server when this page is served from another host (a static site): content="https://api.example.com"; empty = this host -->
 <meta name="transapp-api" content="">
 <link rel="stylesheet" href="/static/uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
-<link rel="stylesheet" href="/static/style.css" integrity="sha384-5Qhro4HWngEv/3CcYd7GfkA/9ctLWqEG388pc/2XHpnzSyX8IqrWdIcA2gR5NHj0" crossorigin="anonymous">
+<link rel="stylesheet" href="/static/style.css" integrity="sha384-tU1WKdShIMEonmt6QffvdMmSrr2ZMzEN0Bvx3e+z3arhLidSeK/s+KueLiIb/+KA" crossorigin="anonymous">
 <!-- the top bar's menu: its words (web/layout_i18n.js; they join the dictionary once the page has loaded) -->
 <script src="/static/layout_i18n.js" integrity="sha384-ZsE6m1TCZpvZaRJKAuVLKly71d8+wdhh4+Xnmws8QB9Dl/TekZslV2YQFGMF1QEp" crossorigin="anonymous"></script>
 <!-- access key: the words and the code of a server that asks for one (web/access_i18n.js, web/access.js; the key goes in a
@@ -91,8 +91,9 @@
 <!-- /icons -->
 <!-- texts: data-i18n* name keys of web/i18n.js (English, Japanese, Korean); the English text stays here as it is -->
 <header>
-  <!-- the logo: ink name on the light look, light name on the dark look (style.css shows one) -->
-  <div class="brand"><span class="brand-mark" role="img" data-i18n-aria="brand" aria-label="Willtoon"><img class="logo-l" src="/static/logo.svg" width="141" height="44" alt=""><img class="logo-d" src="/static/logo-dark.svg" width="141" height="44" alt=""></span></div>
+  <!-- the logo: ink name on the light look, light name on the dark look (style.css shows one);
+       a click leads to the start of the app (web/newproject.js homeGo) -->
+  <a class="brand" id="logo-home" href="/"><span class="brand-mark" role="img" data-i18n-aria="brand" aria-label="Willtoon"><img class="logo-l" src="/static/logo.svg" width="141" height="44" alt=""><img class="logo-d" src="/static/logo-dark.svg" width="141" height="44" alt=""></span></a>
   <!-- the page's parts: the project list, a new project, what runs now (a tab bar at the bottom on a phone) -->
   <nav class="topnav" data-i18n-aria="shell.navAria" aria-label="Parts of the page">
     <a href="#mg-lib"><svg class="ico" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="6.5" height="16" rx="1.5"/><rect x="13.5" y="4" width="6.5" height="16" rx="1.5"/></svg><span data-i18n="shell.library">Library</span></a>
@@ -624,7 +625,7 @@
 <link rel="stylesheet" href="/static/newproject.css" integrity="sha384-YZULvuMZu/qZ98xqujxk9y/4LdsxhXmE76gE8CQSXPPkaJ8Rn+5rOW/15bl2o1cT" crossorigin="anonymous">
 <script src="/static/now_i18n.js" integrity="sha384-WIKg7meSx9uBU/Gr+bLUiprrueTgKoiYeejNxWDC0SJSdhRAYcw3ecN+8Snqwy1K" crossorigin="anonymous"></script>
 <!-- /new project and Now -->
-<script src="/static/newproject.js" integrity="sha384-WgLUR/IsGGjUAnbSUctrJq4OoZFCRTvAgOMr+8PU7k6N/n0xS4rntJFaquVjCZsN" crossorigin="anonymous"></script>
+<script src="/static/newproject.js" integrity="sha384-9a0H1katmxFenaP7vsvN9/GE7kY2Yvo/zm3w+FMken+sLbp9s/3mar63B04JTyhZ" crossorigin="anonymous"></script>
 <!-- the project file (.willtoon): save the whole project, open it again (web/projfile.js) -->
 <script src="/static/projfile.js" integrity="sha384-YttyNuhiYGxkKNUnty/KXItgvSAsxEEZH71f0tu72l5GSlvHn504L9e6pa6HyNwc" crossorigin="anonymous"></script>
 <!-- reader: its words and look (web/reader_i18n.js, reader.css) -->

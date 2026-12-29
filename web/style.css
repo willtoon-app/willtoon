@@ -162,7 +162,7 @@ header {
   position: sticky; top: 0; z-index: 20; min-height: 64px; display: flex; align-items: center; gap: 14px; padding: 8px 28px;
   background: var(--paper); border-bottom: 1px solid var(--line);
 }
-.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; flex: none; }
+.brand { display: flex; align-items: center; gap: 10px; white-space: nowrap; flex: none; border-radius: 8px; }
 /* the Willtoon logo (web/logo.svg): the site icon (three two-way arrows), then the name, one picture */
 .brand-mark { display: block; flex: none; }
 .brand-mark img { display: block; height: 44px; width: auto; }
