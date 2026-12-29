@@ -144,9 +144,11 @@ try:
         reset(fail=1)
         got, _ = F.find_page("http://x", tall, 30, pool)
         check(got is None, "a tile without an answer: the page has no answer")
+    # (a pool of its own, counted when it is closed: tiles of the page before may still be on their way, and would count here)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=4) as pool:
         reset(fail=0)
         got, _ = F.find_page("http://x", tall, 30, pool)
-        check(got is None and state["calls"] < len(tile_boxes) + 1, "…also when it is the first tile")
+    check(got is None and state["calls"] < len(tile_boxes) + 1, "…also when it is the first tile")
     reset(fail=1)
     got, _ = F.find_page("http://x", tall, 30)
     check(got is None and state["calls"] == 2, "no pool: the page ends at the tile without an answer (as always)")

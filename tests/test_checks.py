@@ -787,6 +787,38 @@ check(checks.dropped("우당탕탕쿵쾅!", "ドン", "ko", "ja") and not checks
       and "dropped" not in checks.line_faults("우당탕탕쿵쾅!", "ドン", "ko", "ja", sfx=True),
       "halved: a sound effect has no sentence to be cut off in")
 
+# ---- checks.broke_off: a line that stops at a pause in the MIDDLE of its piece. The pause at its end looks like an end meant so,
+# and a piece without any end mark has no second sentence to miss
+B = checks.broke_off
+for _sl, _dl, _s, _cut, _all in (
+        ("zh-hans", "en", "嗯...要说修这把旧伞......用这根铁丝大概不太行", "Hmm... if we're talking about fixing this old umbrella...",
+         "Hmm... if we're talking about fixing this old umbrella... this wire probably won't do."),
+        ("en", "de", "They never water the garden... ...so I do it for them.", "Sie gießen den Garten nie...",
+         "Sie gießen den Garten nie... also mache ich es für sie."),
+        ("ja", "ko", "待って．．．傘を電車に忘れてきた", "잠깐만…", "잠깐만… 우산을 전철에 두고 왔어"),
+        ("ko", "ja", "잠깐만… 우산을 전철에 두고 왔어!", "ちょっと待って……", "ちょっと待って……傘を電車に忘れてきた！")):
+    check(B(_s, _cut, _sl, _dl) and checks.dropped(_s, _cut, _sl, _dl) and "dropped" in checks.line_faults(_s, _cut, _sl, _dl),
+          f"broke off: {_sl}->{_dl} a line that stops at a pause inside its piece is a fault")
+    check(not B(_s, _all, _sl, _dl) and not checks.dropped(_s, _all, _sl, _dl), f"broke off: {_sl}->{_dl} the whole line is none")
+for _s, _t, _why in (
+        ("待って…傘を電車に忘れてきた…", "Wait...", "the piece trails off itself"),
+        ("待って…傘を電車に忘れてきた…。", "Wait... I left my umbrella...", "… with a full stop behind its pause"),
+        ("待って…傘を電車に忘れてきたよ～", "I left my umbrella...", "… or a drawn-out end"),
+        ("傘を電車に忘れてきた", "I left my umbrella...", "no pause inside the piece"),
+        ("えっ…うそ", "What...", "too little behind the pause to be a loss"),
+        ("ごめんね…本当にごめんね", "I'm so sorry...", "the same words said again"),
+        ("待って…傘を電車に忘れてきた", "Wait... I left my umbrella on the train...", "as many pauses as the piece"),
+        ("待って…傘を電車に忘れてきた", "Hold on a second, I went and left my umbrella on the train again...", "as long as a whole line"),
+        ("待って…傘を電車に忘れてきた", "I left it", "no pause at its end"),
+        ("ありがとう…ございます", "Thank you...", "one phrase, its second half says nothing alone"),
+        ("…", "...", "nothing but a pause"), ("", "...", "no text"), ("待って…傘を電車に忘れてきた", "", "no line")):
+    check(not B(_s, _t, "ja", "en"), f"broke off: none, {_why}")
+check(not checks.dropped("쿵… 우당탕탕쿵쾅", "THUD...", "ko", "en", sfx=True), "broke off: a sound effect has no sentence to break off")
+for _s, _want in (("A… I left my umbrella", ["A…", "I left my umbrella"]), ("Wait...! I left my umbrella. Come... with me now", ["Wait…!", "I left my umbrella. Come…", "with me now"]),
+                  ("待って…うそ…傘を電車に忘れてきた", ["待って…うそ…", "傘を電車に忘れてきた"]), ("ごめんね…本当にごめんね", ["ごめんね…本当にごめんね"]),
+                  ("「待って…」傘を電車に忘れてきた", ["「待って…」", "傘を電車に忘れてきた"]), ("… I left my umbrella", ["… I left my umbrella"]), ("Wait… no", ["Wait… no"]), ("", [""])):
+    check(checks.at_pauses(_s, "ja" if "ごめん" in _s or "待" in _s else "en") == _want, f"cut behind its pauses: {_s!r} ({checks.at_pauses(_s, 'en')})")
+
 # ---- a line short of a sentence but with no fault to report: the checks that keep the rule off an honest merge
 # An interjection folded into its neighbour ("어? 진짜?" -> "Really?") is a merge of two asides. The rule cannot tell it from
 # a terse line that lost a sentence: both are two short source sentences and one line. Measured both ways (the report's
@@ -1183,6 +1215,28 @@ for _c, _f, _parts, _sep, _want, _why in (
         ("파티 얘기는 못 들었어.", "어젯밤에 어디 있었어? 쇠티 얘기는 못 들었어.", (), " ", "어젯밤에 어디 있었어? 파티 얘기는 못 들었어.", "the letter behind the gap read otherwise: the word stays whole"),
         ("戻ったらドアが開いていた。", "鍵をよこせ、何も聞くな。間ったらドアが開いていた。", (), "", "鍵をよこせ、何も聞くな。戻ったらドアが開いていた。", "... also without spaces"),
         ("昨日の夜はどこにいたの?", "昨日の夜はどこにいたな?鍵をよこせ、何も聞くな。", (), "", "昨日の夜はどこにいたの?鍵をよこせ、何も聞くな。", "... and the letter before the gap"),
+        # two or three letters, where the two readings are one text otherwise
+        ("Nun, gehen heim.", "Nun, wir gehen heim.", (), " ", "Nun, wir gehen heim.", "few letters: a short word in the middle"),
+        ("Shall go home now?", "SHALL WE GO HOME NOW?", (), " ", "Shall WE go home now?", "few letters: … of two letters"),
+        ("窓を閉めた。", "誰かが窓を閉めた。", (), "", "誰かが窓を閉めた。", "few letters: at the start"),
+        ("暗", "暗くて…", (), "", "暗くて…", "few letters: the end of a word, with the marks behind it"),
+        ("暗…", "暗くら…", (), "", "暗…", "few letters: … not the kana that say how it is read"),
+        ("We can do.", "WE CAN DO IT.", (), " ", "We can do IT.", "few letters: the last word stands before the end mark"),
+        ("もう寒い！", "もう寒いから！", (), "", "もう寒いから！", "few letters: … also without spaces"),
+        ("でも…嫌だよ", "でも…嫌だよ…帰れ！", (), "", "でも…嫌だよ…帰れ！", "few letters: a last word behind a pause"),
+        ("春がやって。町が明るい。", "春がやって来た。町が明るい。", (), "", "春がやって来た。町が明るい。", "few letters: before a mark in the middle"),
+        ("We can do, she said.", "WE CAN DO IT, SHE SAID.", (), " ", "We can do IT, she said.", "few letters: … with spaces"),
+        ("彼は「待て」と言う。", "彼は今日「待て」と言う。", (), "", "彼は今日「待て」と言う。", "few letters: … before an opening mark"),
+        ("She said \"wait\" twice.", "SHE SAID IT \"WAIT\" TWICE.", (), " ", "She said IT \"wait\" twice.", "few letters: … and before a quotation"),
+        ("この犬大もう好き。一匹いい？", "この犬大好き。もう一匹いい？", (), "", "この犬大もう好き。一匹いい？", "few letters: words that only moved"),
+        ("The green one decides.", "THE GREEN ONE DECICIDES.", (), " ", "The green one decides.", "few letters: a syllable the finder said twice"),
+        ("はい、行く。", "はいはい、行く。", (), "", "はい、行く。", "few letters: a sound said once more"),
+        ("うわーー、来た", "うわああ、来た", (), "", "うわーー、来た", "few letters: a sound the copy draws out"),
+        ("コラーー待て", "コライッ待て", (), "", "コラーー待て", "few letters: … or writes otherwise"),
+        ("窓を閉めて、すぐ寝た。", "誰かが鍵を開けて、また寝た。", (), "", "窓を閉めて、すぐ寝た。", "few letters: two readings that differ elsewhere"),
+        ("The harbour is shut until noon.", "THE HARBOUR IS NOT SHUT UNTIL MOON.", (), " ", "The harbour is NOT shut until noon.", "few letters: one letter in twenty may differ"),
+        ("The hare is shut until noon.", "THE HARBOUR IS NOT SHUT UNTIL MOON.", (), " ", "The hare is shut until noon.", "few letters: … not more"),
+        ("Do not use it", "Do not reuse it", (), " ", "Do not use it", "few letters: half a word is none"),
         ("Hm.", "", (), " ", "Hm.", "the finder read nothing"),
         ("aaaaaaab" * 2500, "aaaaac" * 3300, (), " ", "aaaaaaab" * 2500, "two texts no balloon holds are not compared (it would take hours)"),
         ("...", "HELLO THERE", (), " ", "...", "a copy without letters stays (another rule's)")):

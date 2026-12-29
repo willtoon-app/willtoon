@@ -10,7 +10,7 @@ import numpy as np
 from PIL import Image
 
 from .. import checks, langs
-from . import drawn_shape, ground, lang_look, see_through
+from . import bare_shape, drawn_shape, ground, lang_look, see_through
 from . import ocr as ocr_mod
 from .common import (PUNCT, device, emit, gpu_page_mp, job_options, load_rgb, models_dir, pages_of, read_json, save_picture,
                      src_path, write_json)
@@ -174,9 +174,17 @@ FAINT_STEP = 40       # ... and the least step of colour (sum over R, G, B) at i
 FAINT_EDGE = 0.85     # ... along this share of the edge
 LOBE_NECK = 0.7       # joined_lobes: the neck is at most this share of the narrower balloon's width along it
 LOBE_SOLID = 0.93     # joined_lobes: a map that fills this share of its hull is one balloon
+LOBE_SOLID_TWO, LOBE_TWO = 0.97, ((0.4, 0.9, 0),)   # ... this and LOBE_LOOSE where the finder itself wrote two paragraphs (qwen_merge.part_finds)
 LOBE_APART = 1.3      # ... the two texts stand this many letters apart (the lines of one text: under one)
 LOBE_OVER = 0.02      # ... at most this share of a text's ink lies past the cut
-PART_HELD = 0.95      # _separate: this share of a text's place on the map is in its own shape
+PART_HELD = 0.95      # _shapes: this share of a text's place on the map is in its own shape
+HOLE = 0.05           # filled_up: a hole this large in a map (share of it) is no letter
+BITE = 0.03           # filled_up: a part of a cut map lacks this much of its own paper, measured on it, at least: a ragged map
+BRIDGE = 1.2          # _shapes: what is thinner than so many letters (the smallest text's) holds no words: a bridge between two balloons, a tail
+BROAD = 2.0           # ... then this, for a broad bridge (each balloon is still there without its edge: it holds a line of words and room round it)
+LOBE_LOOSE = ((1.0, 0.8, 0), (0.4, 0.5, 0))   # ... second look, spikes and tails off: (texts so many times LOBE_APART apart, neck at most this share of the narrower one's width, notches so many letters deep)
+LOBE_DEEP = ((0.6, 0.9, 0.75), (0.9, 1.25, 0.5))   # ... or a broad neck between two deep notches (a small balloon on a large one is hardly wider than its neck: texts well apart), also in a map as full as LOBE_SOLID_TWO (of 340 balloons with two texts on ordinary pages 4 have a pair of notches between them, 3 are two balloons, the fourth: 1.16 wide, 0.57 deep)
+LOBE_LIKE = (5, 0.7, 0.76, 1.2)   # ... but not across ONE shout or cloud: so many other notches this deep (share of the pair's shallower one), the neck this share of the wider part's width, the deeper one at most so many times the deepest other
 LOBE_MORE = 0.03      # ... each of the two fills so much more of its own than the pair, and 0.9 at least
 PAPER_JOINED = 0.9    # a region with several texts that fills less of its hull than this = joined balloons: one per text
 
@@ -1433,81 +1441,218 @@ def _ink_in(im, full, box, at):
     return None if len(yy) < 20 else (xx + x0 + ox, yy + y0 + oy)
 
 
-def _separate(mask, boxes, sizes=None, im=None):
-    """Two balloons that do not even touch on the map the layout model gave as one (a shout beside another balloon, joined by a thin line at
-    most): just two of its separate shapes hold texts (`boxes`), each text lies wholly in its own (PART_HELD), the shape is larger than its
-    texts, and the texts are farther apart than the lines of one text (a balloon that something drawn across it cuts in two stays one).
-    -> as joined_lobes: (the maps of the two, for each box 0 or 1), or None."""
+def _bodies(m, r):
+    """The map `m` (uint8) without all that is thinner than 2 r (a bridge between two balloons, a tail): what is left of its shapes. (By a distance
+    map, as _grown: a disc of a large balloon's size run over the picture takes a minute.)"""
+    import cv2
+    return m if r < 1 else (cv2.distanceTransform(np.pad(m, 1), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)[1:-1, 1:-1] > r).astype(np.uint8)
+
+
+def _grown(m, r):
+    """The map `m` (uint8) and all that lies within r of it."""
+    import cv2
+    return m if r < 1 or not m.any() else (cv2.distanceTransform((m == 0).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) <= r).astype(np.uint8)
+
+
+def _shapes(mask, boxes, sizes=None, im=None):
+    """Balloons that hang together by thin bridges only, or do not touch at all, on the map the layout model gave as one (a chain of three; a
+    spiky shout beside another balloon): two or more of its shapes, after all that is thinner than a line of letters (BRIDGE) is taken
+    away (then BROAD), hold texts (`boxes`), each text lies in one of them (PART_HELD), the shape is larger than its texts, and the texts are farther apart
+    than the lines of one text (a balloon that something drawn across it cuts in two stays one).
+    -> as joined_lobes: (their maps, for each box the number of its map), or None."""
     import cv2
     ys, xs = np.nonzero(mask)
-    x0, y0 = int(xs.min()), int(ys.min())
-    m = mask[y0:ys.max() + 1, x0:xs.max() + 1]
-    n, lab, st, _ = cv2.connectedComponentsWithStats(m.astype(np.uint8), connectivity=8)
-    if n < 3:
-        return None
-    side = []
-    for b in boxes:
-        z = lab[max(0, int(b[1]) - y0):max(0, int(b[3]) + 1 - y0), max(0, int(b[0]) - x0):max(0, int(b[2]) + 1 - x0)]
-        c = np.bincount(z.ravel(), minlength=n)
-        c[0] = 0
-        if c.sum() < 0.5 * max(1.0, (b[2] - b[0]) * (b[3] - b[1])) or c.max() < PART_HELD * c.sum():
-            return None
-        side.append(int(c.argmax()))
-    two = list(dict.fromkeys(side))
-    if len(two) != 2:
-        return None
-    ink = [None if im is None else _ink_in(im, m.astype(np.uint8), b, (x0, y0)) for b in boxes]
-    ink = [b if p is None else [float(p[0].min()), float(p[1].min()), float(p[0].max()), float(p[1].max())] for p, b in zip(ink, boxes)]
-    line = max(min([b[2] - b[0], b[3] - b[1]] + ([LOBE_APART * s] if s else [])) for b, s in zip(boxes, sizes or [None] * len(boxes)))
-    for k in two:
-        if st[k, cv2.CC_STAT_AREA] < sum((b[2] - b[0]) * (b[3] - b[1]) for b, s in zip(boxes, side) if s == k):
-            return None
-    if min(np.hypot(max(0.0, a[0] - b[2], b[0] - a[2]), max(0.0, a[1] - b[3], b[1] - a[3]))
-           for a, s in zip(ink, side) for b, t in zip(ink, side) if s != t) < line:
-        return None
-    far = [cv2.distanceTransform((lab != k).astype(np.uint8), cv2.DIST_L2, 3) for k in two]   # (a crumb without words goes with the nearer one)
-    first, maps = (lab == two[0]) | (lab != two[1]) & (far[0] <= far[1]), []
-    for one in (first, ~first):
-        p = np.zeros(mask.shape, bool)
-        p[y0:ys.max() + 1, x0:xs.max() + 1] = one & (m > 0)
-        maps.append(p)
-    return maps, [two.index(s) for s in side]
+    x0, y0 = int(xs.min()) - 1, int(ys.min()) - 1
+    m = np.pad(mask[y0 + 1:ys.max() + 1, x0 + 1:xs.max() + 1], 1).astype(np.uint8)
+    known = [s for s in sizes or [] if s]
+
+    def held(near, n):   # (which shape each text lies in, and with how much of it; None: a text beside the map)
+        got = []
+        for b in boxes:
+            at = np.s_[max(0, int(b[1]) - y0):max(0, int(b[3]) + 1 - y0), max(0, int(b[0]) - x0):max(0, int(b[2]) + 1 - x0)]
+            c = np.bincount(near[at][m[at] > 0], minlength=n)
+            if c.sum() < 0.5 * max(1.0, (b[2] - b[0]) * (b[3] - b[1])):
+                return None
+            got.append((int(c.argmax()), float(c.max() / c.sum())))
+        return got
+    for r in dict.fromkeys(int(thick * min(known) / 2 + 0.5) if known else 0 for thick in (0, BRIDGE, BROAD)):
+        n, lab, _st, _c = cv2.connectedComponentsWithStats(_bodies(m, r), connectivity=8)
+        if n < 3:
+            continue
+
+        def nearest(keep):   # (each place goes with the nearest of the shapes `keep`: its place in that list)
+            num = np.full(n, -1)
+            num[keep] = np.arange(len(keep))
+            at = num[lab]
+            _d, by = cv2.distanceTransformWithLabels((at < 0).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_CCOMP)
+            of = np.zeros(int(by.max()) + 1, int)
+            of[by[at >= 0]] = at[at >= 0]
+            return of[by]
+        first = held(lab if r == 0 else nearest(np.arange(1, n)) + 1, n)
+        if first is None:
+            continue
+        keep = list(dict.fromkeys(k for k, _s in first))
+        if len(keep) < 2:
+            continue
+        near = nearest(keep)
+        side = held(near, len(keep))
+        if side is None or min(s for _k, s in side) < PART_HELD or len({k for k, _s in side}) < len(keep):
+            continue
+        side = [k for k, _s in side]
+        ink = [None if im is None else _ink_in(im, m, b, (x0, y0)) for b in boxes]
+        ink = [b if p is None else [float(p[0].min()), float(p[1].min()), float(p[0].max()), float(p[1].max())] for p, b in zip(ink, boxes)]
+        line = max(min([b[2] - b[0], b[3] - b[1]] + ([LOBE_APART * s] if s else [])) for b, s in zip(boxes, sizes or [None] * len(boxes)))
+        if any(((near == k) & (m > 0)).sum() < sum((b[2] - b[0]) * (b[3] - b[1]) for b, s in zip(ink, side) if s == k) for k in range(len(keep))):
+            continue
+        if min(np.hypot(max(0.0, a[0] - b[2], b[0] - a[2]), max(0.0, a[1] - b[3], b[1] - a[3]))
+               for a, s in zip(ink, side) for b, t in zip(ink, side) if s != t) < line:
+            continue
+        maps = []
+        for k in range(len(keep)):
+            p = np.zeros(mask.shape, bool)
+            p[y0 + 1:ys.max() + 1, x0 + 1:xs.max() + 1] = ((near == k) & (m > 0))[1:-1, 1:-1]
+            maps.append(p)
+        return maps, side
+    return None
 
 
-def joined_lobes(mask, boxes, sizes=None, im=None):
+def joined_lobes(mask, boxes, sizes=None, im=None, solid=LOBE_SOLID):
+    """Balloons grown together that the layout model found as one: _shapes (joined by thin bridges, or not at all), else _neck (two, joined
+    broadly; when a tail spoils their shapes, looked at without it); each part with two texts or more is looked at again.
+    `sizes`: the texts' letter sizes (px), `im`: the picture. -> (the maps, for each box the number of its map), or None."""
+    if len(boxes) < 2 or mask.sum() < 400:
+        return None
+    got = _shapes(mask, boxes, sizes, im) or _neck(mask, boxes, sizes, im)
+    known = [s for s in sizes or [] if s]
+    if got is None and known:
+        import cv2
+        r = int(BRIDGE * min(known) / 2 + 0.5)
+        ys, xs = np.nonzero(mask)
+        z = np.s_[max(0, ys.min() - 2 * r - 2):ys.max() + 2 * r + 3, max(0, xs.min() - 2 * r - 2):xs.max() + 2 * r + 3]
+        whole = np.zeros(mask.shape, bool)   # (the shapes at their full size, without what is thin)
+        whole[z] = _grown(_bodies(mask[z].astype(np.uint8), r), r) > 0
+        whole &= mask
+        got = _neck(whole, boxes, sizes, im) if 400 <= whole.sum() < mask.sum() else None
+        if got is not None:   # (the tail goes with the nearer one)
+            off = [cv2.distanceTransform((~p[z]).astype(np.uint8), cv2.DIST_L2, 5) for p in got[0]]
+            first = off[0] <= off[1]
+            maps = [np.zeros(mask.shape, bool) for _ in off]
+            maps[0][z], maps[1][z] = mask[z] & first, mask[z] & ~first
+            got = maps, got[1]
+    got = got or _neck(mask, boxes, sizes, im, True, solid)
+    if got is None:
+        return None
+    maps, side = list(got[0]), list(got[1])
+    for k in range(len(maps)):   # (a chain: one of the parts may be two again)
+        mine = [i for i, s in enumerate(side) if s == k]
+        more = joined_lobes(maps[k], [boxes[i] for i in mine], [sizes[i] for i in mine] if sizes else None, im, solid) if len(mine) > 1 else None
+        if more is not None:
+            new = [k] + list(range(len(maps), len(maps) + len(more[0]) - 1))
+            maps[k] = more[0][0]
+            maps += more[0][1:]
+            for i, s in zip(mine, more[1]):
+                side[i] = new[s]
+    return maps, side
+
+
+ON_OTHER = 0.2      # filled_up: words with less of their box than this on free ground stand in another balloon the map has
+
+
+def filled_up(im, part, free, own=(), rest=()):
+    """The map of one of the balloons joined_lobes cut (`part`, HxW bool), with the bites in it filled: the layout model saw two balloons as one, and one
+    of them badly (its words stood tiny in what was left). Its own paper only, joined to it, letters in it included, on places no other balloon
+    has (`free`): within the hull of its body (no tail, no bridge: the white between two panels lies beside those), when that is a good
+    piece of it (BITE), then what ends a little past it (the bite may have taken the balloon's end). `own`: the boxes of the words in it, `rest`:
+    those of words that are not in the balloon that was cut: never past halfway to them (one more balloon on the same bridge that the layout
+    model did not see, or saw a few specks of: its paper is as white, and the map ran over its words), unless they stand in a balloon the map has."""
+    import cv2
+    if im is None:
+        return part
+    ys, xs = np.nonzero(part)
+    past = max(2, int(0.1 * min(np.ptp(ys), np.ptp(xs))))
+    z = np.s_[max(0, ys.min() - past):ys.max() + past + 1, max(0, xs.min() - past):xs.max() + past + 1]
+    m, sub = part[z], im[z][:, :, :3].astype(np.int32)
+    q = sub[m] >> 4
+    keys, cnt = np.unique((q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2], return_counts=True)
+    k = int(keys[cnt.argmax()])
+    near = np.abs(sub - (np.array([k >> 8, (k >> 4) & 15, k & 15]) * 16 + 8)).sum(axis=2) < 60
+    body = _bodies(_grown(np.pad(m, 3 * past + 1).astype(np.uint8), 3 * past), 3 * past)   # (its bites closed, then tails and bridges taken off)
+    body = _grown(_bodies(body, past), past)[3 * past + 1:-3 * past - 1, 3 * past + 1:-3 * past - 1]
+    if near[m].mean() < 0.6 or not body.any():   # (no one paper: a painting seen through it)
+        return part
+    hull = np.zeros(m.shape, np.uint8)
+    cv2.fillConvexPoly(hull, cv2.convexHull(np.argwhere(body > 0)[:, ::-1].astype(np.int32)), 1)
+    can = free[z] | m
+
+    def off(b):   # (words that stand on another balloon's own place on the map: that place is not free, and a bite beside it is ours)
+        at = free[max(0, int(b[1])):int(b[3]) + 1, max(0, int(b[0])):int(b[2]) + 1]
+        return at.size > 0 and at.mean() > ON_OTHER
+    rest = [b for b in rest if off(b)]
+    if len(own) and len(rest):
+        y, x = (np.arange(s.start, s.start + n, dtype=np.float32) for s, n in zip(z, m.shape))   # (the window ends where the page does)
+
+        def far(boxes):   # (box by box: all at once took gigabytes for a large balloon on a page with many texts)
+            out = np.full(m.shape, np.inf, np.float32)
+            for b in boxes:
+                np.minimum(out, (np.maximum(np.maximum(b[1] - y, y - b[3]), 0) ** 2)[:, None] + np.maximum(np.maximum(b[0] - x, x - b[2]), 0) ** 2, out=out)
+            return out
+        can &= m | (far(own) <= far(rest))
+
+    def grown(room):   # (the paper joined to the map in there, with what it closes in)
+        _n, lab = cv2.connectedComponents(((near & (room > 0) & can) | m).astype(np.uint8), connectivity=4)
+        got = lab == int(np.bincount(lab[m])[1:].argmax()) + 1
+        k, out, st, _c = cv2.connectedComponentsWithStats(np.pad(~(got | m), 1, constant_values=True).astype(np.uint8), connectivity=8)
+        letter = st[:, cv2.CC_STAT_AREA] <= HOLE * m.sum()   # (a larger hole is a drawing in the balloon: the map leaves it out on purpose)
+        letter[0] = True
+        letter[out[0, 0]] = False
+        return letter[out][1:-1, 1:-1] & can
+    full = grown(hull)
+    if (full & ~m).sum() < BITE * m.sum():
+        return part
+    room = _grown(hull, past)
+    n, lab = cv2.connectedComponents((grown(room) & ~full).astype(np.uint8), connectivity=8)
+    ends = np.ones(n, bool)
+    ends[np.unique(lab[cv2.erode(room, np.ones((3, 3), np.uint8), borderValue=0) == 0])] = ends[0] = False
+    got = part.copy()
+    got[z] = full | ends[lab]
+    return got
+
+
+def _neck(mask, boxes, sizes=None, im=None, loose=False, solid=LOBE_SOLID):
     """Two balloons grown together that the layout model found as one: its map `mask` has a neck between two notches of its outline,
     each side is a balloon's shape of its own with texts of its own (`boxes`), no text stands on the neck, and the texts are farther
     apart than the lines of one text. (Two speakers' or two moments' words became one piece, and one of the balloons stayed empty.)
-    Two that do not touch at all: _separate.
     `sizes`: the texts' letter sizes (px; without them a box's short side: right for one line, far too much for columns side by side),
-    `im`: the picture, to go by the letters instead of the boxes' corners.
+    `im`: the picture, to go by the letters instead of the boxes' corners. `loose`: a shout's spikes and a tail do not count for a balloon's shape
+    (_bodies); then the texts are clearly apart, or the neck is narrow (LOBE_LOOSE), or it lies between two deep notches (LOBE_DEEP).
     -> (the maps of the two, for each box 0 or 1), or None."""
     import cv2
+    known = [s for s in sizes or [] if s]
+    if loose and not known:
+        return None
     ys, xs = np.nonzero(mask)
     if len(boxes) < 2 or len(ys) < 400:
         return None
-    apart = _separate(mask, boxes, sizes, im)
-    if apart is not None:
-        return apart
     x0, y0 = int(xs.min()) - 1, int(ys.min()) - 1
     m = np.pad(mask[y0 + 1:ys.max() + 1, x0 + 1:xs.max() + 1], 1).astype(np.uint8)
     c = max(cv2.findContours(m, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], key=cv2.contourArea)
     full = np.zeros(m.shape, np.uint8)
     cv2.drawContours(full, [c], -1, 1, -1)
     whole = _solidity(full)
-    if whole >= LOBE_SOLID or len(c) < 8:
+    if whole >= (LOBE_SOLID_TWO if loose else solid) or len(c) < 8:
         return None
     try:
         notches = cv2.convexityDefects(c, cv2.convexHull(c, returnPoints=False))
     except cv2.error:   # (an outline that crosses itself)
         return None
-    at = [c[int(d[2])].reshape(-1).astype(float) for d in (notches.reshape(-1, 4) if notches is not None else ()) if d[3] / 256 >= 0.05 * min(m.shape)]
+    at = [(c[int(d[2])].reshape(-1).astype(float), d[3] / 256) for d in (notches.reshape(-1, 4) if notches is not None else ()) if d[3] / 256 >= min([0.05 * min(m.shape)] + ([0.5 * min(known)] if loose else []))]
     line = max(min([b[2] - b[0], b[3] - b[1]] + ([LOBE_APART * s] if s else [])) for b, s in zip(boxes, sizes or [None] * len(boxes)))
     pts = [None if im is None else _ink_in(im, full, b, (x0, y0)) for b in boxes]
     pts = [(np.array([q[0], q[2], q[0], q[2]]), np.array([q[1], q[1], q[3], q[3]])) if p is None else p for p, q in zip(pts, boxes)]
     best = None
-    for i, a in enumerate(at):
-        for b in at[i + 1:]:
+    ways = LOBE_TWO if solid != LOBE_SOLID else LOBE_LOOSE + LOBE_DEEP if whole < LOBE_SOLID else LOBE_DEEP
+    for i, (a, deep) in enumerate(at):
+        for b, deep2 in at[i + 1:]:
             neck = float(np.hypot(*(b - a)))
             if neck < 4 or best is not None and neck >= best[0]:
                 continue
@@ -1518,36 +1663,61 @@ def joined_lobes(mask, boxes, sizes=None, im=None):
             near = [float(f[int(LOBE_OVER * len(f))]) for f in far]
             if min(near) <= 0 or len(set(side)) < 2:
                 continue
-            if sum(min(v for v, k in zip(near, side) if k == s) for s in (0, 1)) < line:
+            gap = sum(min(v for v, k in zip(near, side) if k == s) for s in (0, 1)) / line
+            if gap < (min(w[0] for w in ways) if loose else 1):
                 continue
             cut = full.copy()
             cv2.line(cut, tuple(int(v) for v in a), tuple(int(v) for v in b), 0, 2)
             n, lab, st, _ = cv2.connectedComponentsWithStats(cut, connectivity=4)
-            big = [k for k in range(1, n) if st[k, cv2.CC_STAT_AREA] >= 0.15 * full.sum()]
+            big = [k for k in range(1, n) if st[k, cv2.CC_STAT_AREA] >= (0.03 if loose else 0.15) * full.sum()]
             if len(big) != 2:
                 continue
-            wide = []
-            for k in big:
-                yy, xx = np.nonzero(lab == k)
+            wide, bodies = [], [lab == k for k in big]
+            if loose:
+                r = int(BRIDGE * min(known) / 2 + 0.5)
+                bodies = [_grown(_bodies(p.astype(np.uint8), r), r) > 0 for p in bodies]
+                if not all(p.any() for p in bodies):
+                    continue
+            for p in bodies:
+                yy, xx = np.nonzero(p)
                 t = xx * u[0] + yy * u[1]
                 wide.append(float(t.max() - t.min()))
-            if neck > LOBE_NECK * min(wide) or min(_solidity(lab == k) for k in big) < max(0.9, whole + LOBE_MORE):
+            if loose:
+                many, like, across, stands = LOBE_LIKE
+                alike = [d for p, d in at if p is not a and p is not b and d >= like * min(deep, deep2)]
+                if len(alike) >= many and neck >= across * max(wide) and max(deep, deep2) <= stands * max(alike):
+                    continue   # (two of the many notches all round one balloon: two paragraphs in a shout)
+                if min(_solidity(p) for p in bodies) < 0.9 or not any(gap >= g and neck <= w * min(wide) and min(deep, deep2) >= d * min(known) for g, w, d in ways):
+                    continue
+            elif neck > LOBE_NECK * min(wide) or min(_solidity(lab == k) for k in big) < max(0.9, whole + LOBE_MORE):
                 continue
-            best = (neck, a, u, side)
+            on = [np.bincount(lab[np.clip((y - y0).astype(int), 0, lab.shape[0] - 1), np.clip((x - x0).astype(int), 0, lab.shape[1] - 1)], minlength=n)[big] for x, y in pts]
+            held = [int(v.argmax()) for v in on]
+            if len({(s, k) for s, k in zip(side, held)}) != 2 or len(set(held)) != 2:
+                continue
+            best = (neck, lab == big[held[side.index(0)]], lab == big[held[side.index(1)]], side)
     if best is None:
         return None
-    _n, a, u, side = best
-    one = u[0] * (ys - y0 - a[1]) - u[1] * (xs - x0 - a[0]) > 0
+    _n, one, two, side = best
+    off = [cv2.distanceTransform((~p).astype(np.uint8), cv2.DIST_L2, 5) for p in (one, two)]   # (the cut goes through the neck only, not on through what lies beyond)
+    near = (off[1] < off[0])[ys - y0, xs - x0]
     maps = []
     for k in (0, 1):
         p = np.zeros(mask.shape, bool)
-        p[ys[one == bool(k)], xs[one == bool(k)]] = True
+        p[ys[near == bool(k)], xs[near == bool(k)]] = True
         maps.append(p)
     return maps, side
 
 
+def joined_with(nums, i):
+    """What a balloon's entry says of those it was found as one with (`nums`: all their numbers): "pair", the number of the other one; in a chain of three
+    and more "chain" too, all the others' ("pair" stays one number: what reads a stored page knows it so)."""
+    rest = [n for n in nums if n != i]
+    return {"pair": rest[0], **({"chain": rest} if len(rest) > 1 else {})}
+
+
 def split_joined(texts, bubbles, im=None, sizes=None):
-    """joined_lobes for each balloon the layout model found with two texts or more: the second lobe is a balloon of its own. `sizes`: the
+    """joined_lobes for each balloon the layout model found with two texts or more: each other lobe is a balloon of its own. `sizes`: the
     texts' letter sizes. (The finder's words come later: qwen_merge.cut_joined.)"""
     for bi in range(len(bubbles)):
         mine = [t for t in texts if t.get("bubble") == bi and t.get("parent") is None]
@@ -1557,17 +1727,23 @@ def split_joined(texts, bubbles, im=None, sizes=None):
                            sizes and [next(s for s, x in zip(sizes, texts) if x is t) for t in mine], im)
         if got is None:
             continue
-        new = len(bubbles)
-        bubbles.append(dict(bubbles[bi]))
-        for k, i in ((0, bi), (1, new)):
-            ys, xs = np.nonzero(got[0][k])
-            bubbles[i].update(mask=got[0][k], bbox=[float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)])
-        bubbles[bi]["pair"], bubbles[new]["pair"] = new, bi   # (for qwen_merge: one find over both)
+        if len(bubbles) + len(got[0]) > 251:
+            continue
+        nums = [bi] + list(range(len(bubbles), len(bubbles) + len(got[0]) - 1))
+        free = ~np.any([b["mask"] for b in bubbles if b.get("mask") is not None], axis=0)
+        bubbles.extend(dict(bubbles[bi]) for _ in nums[1:])
+        rest = [t["bbox"] for t in texts if t.get("bubble") != bi and t.get("parent") is None and t.get("cls") != "sfx"]
+        for k, i in enumerate(nums):
+            part = filled_up(im, got[0][k], free, [t["bbox"] for t, g in zip(mine, got[1]) if g == k], rest)
+            free &= ~part
+            ys, xs = np.nonzero(part)
+            bubbles[i].update(mask=part, bbox=[float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)],
+                              **joined_with(nums, i))   # (for qwen_merge: one find over both)
         for t in texts:   # (a box inside a bigger one goes with it)
             if t.get("bubble") == bi:
                 own = next((x for x in mine if x is t or x is t.get("parent")), None)
-                if own is not None and got[1][next(i for i, x in enumerate(mine) if x is own)]:
-                    t["bubble"] = new
+                if own is not None:
+                    t["bubble"] = nums[got[1][next(i for i, x in enumerate(mine) if x is own)]]
 
 
 def detach_inner(gray, texts, bubbles):
@@ -2464,10 +2640,11 @@ def detect(job, names):
             "page": page, "w": W, "h": H, "src": src, "ocr": engine, "ocr_pending": pending,
             "panels": [[round(v, 1) for v in p] for p in panels],
             "bubbles": [{"bbox": [round(v, 1) for v in b["bbox"]], "score": round(b["score"], 3),
-                         **({"paper": True} if b.get("paper") else {}), **({"pair": b["pair"]} if "pair" in b else {})} for b in bubbles],
+                         **({"paper": True} if b.get("paper") else {}), **{k: b[k] for k in ("pair", "chain") if k in b}} for b in bubbles],
             "blocks": blocks, "units": units}
         lay, blab, tlab, _n, _wrong = drawn_shape.look(lay, im_np, blab, tlab, page)   # a face with words on it, taken for a balloon
         lay, blab, _n, _wrong = see_through.look(lay, im_np, blab, tlab, page)   # a balloon the drawing shines through, taken for the whole panel
+        lay, blab, tlab, _n, _wrong = bare_shape.look(lay, im_np, blab, tlab, page)   # a balloon without an outline, straight on the picture
         os.makedirs(os.path.join(job, "masks"), exist_ok=True)
         save_picture(Image.fromarray(tlab.astype(np.int32), mode="I"), os.path.join(job, "masks", page + "_text.png"))
         save_picture(Image.fromarray(blab), os.path.join(job, "masks", page + "_bubbles.png"))

@@ -118,6 +118,35 @@ for a in langs.SRC_LANGS:
             wrong.append((a, b, n, got))
 check(tried == 210 and not wrong, f"every direction: the short line is whole, in order, for one more question ({tried} directions; wrong: {wrong[:2]})")
 
+# ---- a line that broke off at a pause inside its piece: asked once more, cut behind the pauses too, in every direction; the whole
+# line is put together with its pause, and a line nobody split keeps its number
+HELD = {"ko": ("잠깐만...", "우산을 전철에 두고 왔어"), "ja": ("ちょっと待って…", "傘を電車に忘れてきた"), "en": ("Wait...", "I left my umbrella on the train"),
+        "es": ("Espera...", "me dejé el paraguas en el tren"), "pt": ("Espera...", "deixei o guarda-chuva no trem"),
+        "fr": ("Attends...", "j'ai oublié mon parapluie dans le train"), "de": ("Warte...", "ich habe meinen Schirm im Zug vergessen"),
+        "it": ("Aspetta...", "ho lasciato l'ombrello sul treno"), "pl": ("Czekaj...", "zostawiłem parasol w pociągu"),
+        "ru": ("Подожди...", "я забыл зонт в поезде"), "id": ("Tunggu...", "payungku tertinggal di kereta"), "uk": ("Зачекай...", "я забув парасольку в поїзді"),
+        "vi": ("Khoan đã...", "tôi để quên ô trên tàu rồi"), "zh-hans": ("等一下…", "我把雨伞忘在电车上了"), "zh-hant": ("等一下…", "我把雨傘忘在電車上了")}
+wrong, tried = [], 0
+for a in langs.SRC_LANGS:
+    for b in langs.LANGS:
+        if a == b:
+            continue
+        tried += 1
+        gap, (s1, s2), (t1, t2) = "" if b in ("ja", "zh-hans", "zh-hant") else " ", HELD[a], HELD[b]
+        us = [{"id": 4, "kind": "text", "bubble": 0, "src": s1 + ("" if a in ("ja", "zh-hans", "zh-hant") else " ") + s2}, {"id": 6, "kind": "text", "bubble": 1, "src": s2}]
+        n, r = run([[{"id": 4, "text": t1}, {"id": 6, "text": t2}], [{"id": 1, "text": t1.rstrip(".…")}, {"id": 2, "text": t2}]], us, {**opts, "src": a, "dst": b})
+        asked_for = [p["text"] for p in model.pieces[-1]]
+        if n != 2 or asked_for != [checks._pause_folded(s1), s2] or [r["units"][k]["tr"] for k in "46"] != [t1 + gap + t2, t2] or any(v.get("faults") for v in r["units"].values()):
+            wrong.append((a, b, n, asked_for, r["units"]))
+check(tried == 210 and not wrong, f"every direction: a line that broke off at a pause is whole for one more question ({tried} directions; wrong: {len(wrong)}, {wrong[:2]})")
+h_us = [{"id": 1, "kind": "text", "bubble": 0, "src": "잠깐만… 우산을 전철에 두고 왔어"}]
+asked, res = run([[{"id": 1, "text": "Wait..."}], [{"id": 1, "text": "Wait..."}, {"id": 2, "text": ""}]], h_us)
+check(asked == 2 and res["units"]["1"]["tr"] == "Wait..." and res["units"]["1"].get("faults") == ["dropped"], f"… its second half unanswered: the line keeps the mark ({res['units']['1']})")
+asked, res = run([[{"id": 1, "text": "Wait... I left my umbrella on the train..."}]], h_us)
+check(asked == 1 and not res["units"]["1"].get("faults"), "… a whole line that trails off costs nothing")
+asked, res = run([[{"id": 1, "text": "Wait..."}]], [{**h_us[0], "src": "잠깐만… 우산을 전철에 두고 왔는데…"}])
+check(asked == 1 and not res["units"]["1"].get("faults"), "… and a pause that really ends the piece stays a pause")
+
 # ---- two short lines in one question, answered with the pieces' numbers in another order: each sentence goes home
 us = [{"id": 1, "kind": "text", "bubble": 0, "src": src_kr}, {"id": 2, "kind": "text", "bubble": 1, "src": "문이 천천히 열렸다. 안에는 아무도 없었다."}]
 a1, a2, b1, b2 = "It rained at night.", "In the morning the road was wet.", "The door opened slowly.", "There was nobody inside."

@@ -222,14 +222,14 @@ _FLAG = _either(_bool, _code)
 _LAY_UNIT = _obj(("id", "kind", "bbox", "blocks", "bubble"), id=_ID, kind=_code, bbox=_BOX, blocks=_list(_ID, 5000), bubble=_opt(_int(-1, 10 ** 6)),
                  src=_LINE, src_finder=_opt(_LINE), src_read=_opt(_LINE), vertical=_bool, low=_bool, low_score=_bool,
                  hand=_bool, keep=_bool, caption=_bool, ground=_opt(_code), repeated=_list(_ID, 5000), no_letters=_bool, extra=_FLAG,
-                 columns=_int(0, 10 ** 4), low_weak=_bool, was_sfx=_bool, put_back=_bool)
+                 columns=_int(0, 10 ** 4), low_weak=_bool, was_sfx=_bool, put_back=_bool, faint=_bool)
 _BLOCK = _obj(("id", "bbox"), id=_ID, kind=_code, bbox=_BOX, bubble=_opt(_int(-1, 10 ** 6)), src=_LINE,
               src_finder=_opt(_LINE), src_ocr=_opt(_LINE), weak=_bool, angle=_opt(_COORD), vertical=_bool, score=_opt(_COORD), doubt=_FLAG, extra=_FLAG, found=_FLAG, hand=_bool,
               reread=_bool, letters=_opt(_BOX))
 _PANELS = _opt(_list(_BOX, 2000))
 LAYOUT = _obj(("w", "h", "blocks", "units"), page=_code, src=_text(255), w=_int(1, 10 ** 6), h=_int(1, 10 ** 6), ocr=_opt(_code),
               ocr_pending=_bool, finder=_opt(_code), finder_read=_opt(_code), panels=_PANELS, panels_user=_PANELS,
-              blocks=_list(_BLOCK, 5000), bubbles=_list(_obj(bbox=_BOX, score=_opt(_COORD), paper=_bool, pair=_int(0, 5000)), 5000),
+              blocks=_list(_BLOCK, 5000), bubbles=_list(_obj(bbox=_BOX, score=_opt(_COORD), paper=_bool, pair=_int(0, 5000), chain=_list(_int(0, 5000), 5000)), 5000),
               units=_list(_LAY_UNIT, checks.PAGE_LINES))
 _FACTS = dict(src_angle=_opt(_COORD), src_dir=_opt(_code), src_fill=_opt(_code), src_outline=_opt(_code),
               src_outline_px=_opt(_COORD), src_px=_opt(_COORD), src_stacked=_opt(_bool))

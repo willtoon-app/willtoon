@@ -3004,6 +3004,7 @@ for name, art, shapes in (
         ("... with a balloon map", two_panels, [("box", (170, 40, 400, 150), BLACK, BLACK, "LATER, BY\nTHE HARBOUR", True, None)]),
         ("a black balloon over a face", two_panels, [("oval", (30, 110, 250, 250), BLACK, INK, "GO HOME\nNOW", True, None)]),
         ("... that no balloon map holds", two_panels, [("oval", (30, 110, 250, 250), BLACK, INK, "GO HOME\nNOW", False, None)]),
+        ("a black balloon over half a face, a white sickle in a black line left of it", two_panels, [("oval", (66, 150, 262, 330), BLACK, INK, "GO HOME\nNOW", True, None)]),
         ("a black box in the page's corner", two_panels, [("box", (380, 330, 560, 420), BLACK, BLACK, "THE END", False, None)]),
         ("a dark balloon in a white line at night", night, [("oval", (60, 80, 330, 230), (20, 22, 40), (245, 245, 245), "WHO IS\nTHERE?", True, None)]),
         ("two black balloons, one over the other", two_panels, [("oval", (300, 30, 500, 140), BLACK, INK, "WAIT!", True, None), ("oval", (330, 125, 540, 235), BLACK, INK, "NO TIME", True, None)])):
@@ -3120,6 +3121,33 @@ if hasattr(ip, "letters_only"):
     for x in range(120, 420, 30):
         leaves[180 + x % 7 * 8:192 + x % 7 * 8, x:x + 12] = (90, 155, 160)
     check(one_box(leaves, [40, 40, 520, 380]) == [{}, {}], "faint marks on a dark ground are a drawing's, no letters")
+    # a small line and under it a word in letters twice as large at the lower edge of the finder's box, in a white balloon that opens into the white between
+    # the panels: the ground under the box ended above the word, the second erase took the small line only, and the word stood under the new ones
+    # (the report, which measured the same letters, found nothing left)
+    def two_sizes(words, big, bold, up=0):
+        page = np.zeros((420, 560, 3), np.uint8) + np.array([150, 160, 130], np.uint8)
+        page[(xx + yy) % 23 < 3] = (120, 128, 100)
+        page[(((xx - 280) / 250) ** 2 + ((yy - 160) / 92) ** 2 <= 1) | (yy < 90)] = 253
+        put = Image.fromarray(write(page, 150, 120, "...bottle of", 24, INK))
+        ImageDraw.Draw(put).text((110, 146), words, font=ImageFont.truetype(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", "ComicNeue-Bold.ttf"), big),
+                                 fill=INK, stroke_width=bold, stroke_fill=INK)
+        put = np.array(put)
+        x0, y0, x1, y1 = bbox_of((put != page).any(axis=2))
+        b, tl = [x0 + 20, y0 - 19, x1 - 20, y1 - 2], np.zeros(page.shape[:2], np.int32)
+        tl[b[1]:b[3], b[0]:b[2]] = tl[y1 - big:y1 + 9, x0 - 6:x1 + 8] = 1
+        block = {"id": 1, "bbox": b, "bubble": None, "kind": "text", "lines": [b], "src": "...bottle of " + words}
+        return put, page, {"w": 560, "h": 1700, "blocks": [block], "bubbles": [], "units": [{"id": 1, "blocks": [1], "bubble": None, "kind": "text", "bbox": b}]}, tl, np.zeros(tl.shape, np.int32)
+    for words, big, bold in (("MOONLIGHT!", 44, 2), ("MOONLIGHT!", 40, 2), ("OH NO", 60, 3), ("NOOO", 60, 3)):
+        n, again, fault, before, _ = erased_boxes(two_sizes(words, big, bold), lambda c, k: np.where(k[..., None], np.uint8(253), c))
+        check(n == 0 and not fault and before, f"a small line and {words} in letters twice as large, at the box's edge: both go ({n} px left, report {fault or 'without a fault'}, before {before})")
+    # (a dark balloon's white outline is in the letters' colour, too, and drawn by hand it has gaps: its pieces are no larger word)
+    ring, turn = np.hypot((xx - 195) / 135, (yy - 155) / 75), np.degrees(np.arctan2((yy - 155) / 75, (xx - 195) / 135))
+    for parts, start in ((3, 17), (5, 0), (8, 0)):
+        s = scene(night, [("oval", (60, 80, 330, 230), (20, 22, 40), (245, 245, 245), "WHO IS\nTHERE?", True, None)], 10)
+        for p in s[:2]:
+            p[((turn + start) % (360 / parts) < 9) & (ring > 0.88) & (ring < 1.1) & (p.sum(axis=2) > 200)] = (22, 25, 46)
+        n, again, fault, _, _ = erased_boxes(s)
+        check(n == 0 and not fault, f"a dark balloon at night, its white outline in {parts} pieces: only the words go ({n} px not as they should be; report {fault or 'without a fault'})")
 
 
 # ---- letters of an old title stay under the new one, marks the eraser model invents, a see-through balloon painted away
@@ -3223,6 +3251,42 @@ got = getattr(ip, "single_letters", lambda *a: None)(im, tm, inb, 2)
 past = on & ~ip.dilate(inb, 6)
 check(got is not None and (got & past).sum() >= 0.95 * past.sum() > 0 and (got & hair & ~ip.dilate(on, 6)).sum() == 0,
       f"letters that run on over the outline and dark hair: they are found, the hair is none of them ({None if got is None else (int((got & past).sum()), int(past.sum()), int((got & hair & ~ip.dilate(on, 6)).sum()))})")
+
+# (a white balloon drawn without an outline: the ends of its lines stand on its edge, or a little past it, on the art)
+inb = ((xx - 250) / 150) ** 2 + ((yy - 200) / 80) ** 2 <= 1
+for name, tint in (("pale", (214, 208, 190)), ("pink", (205, 170, 150)), ("green", (120, 150, 110))):
+    bare = np.clip(np.array(tint) + np.random.default_rng(5).normal(0, 5, (420, 560, 1)), 0, 255).astype(np.uint8)
+    bare[inb] = 255
+    left = []
+    for x in (246, 250, 254, 258, 262):
+        im, on = lettered(bare, "here is my", x, 170, 32)
+        im, more = lettered(im, "own potion", x - 10, 208, 32)
+        out = boxes_erased(im, [round_(on | more, 5)], inb)
+        left.append(int((out.astype(int).sum(axis=2) < 260).sum()))
+    check(max(left) <= 4, f"a white balloon without an outline on {name} art, the ends of the lines on its edge: no end of a letter stays (px left {left})")
+rests, none = getattr(ip, "rests_of_letters", None), np.zeros((420, 560), bool)
+im, on = lettered(bare, "own potion", 240, 190, 32)
+b, tm = round_(on, 5), none.copy()
+tm[b[1]:b[3], b[0]:b[2]] = True
+lined, half = im.copy(), bare.copy()
+cv2.line(lined, (320, b[3] - 4), (500, b[3] - 4), INK, 3)   # (a drawn line that runs on past the box)
+half[:, 340:] = lined[:, 340:]
+half[on] = bare[on]
+end = bare.copy()
+end[:, b[2] - 9:] = im[:, b[2] - 9:]   # (the end of the last letter)
+smear = bare.copy()
+smear[tm & (xx > b[2] - 9)] = (34, 32, 36)   # (the eraser's own dark smear there, painted, near the ink's colour)
+dots, worn, wide = im.copy(), bare.copy(), tm.copy()   # (dots of the drawing under the balloon, a rough mask over them, half of each painted over)
+for x in range(200, 300, 16):
+    dots[292:300, x:x + 8] = worn[292:300, x:x + 8] = INK
+    worn[292:297, x:x + 8] = bare[292:297, x:x + 8]
+wide[284:306, 190:310] = True
+for name, src, pic, kept, want in (("the end of the last letter", im, end, none, True), ("... of text that is kept", im, end, on, False), ("a line that was not erased", im, im, none, False),
+                                   ("a drawn line that runs on past the box", lined, half, none, False), ("a dark smear painted over the end", im, smear, none, False),
+                                   ("dots of the drawing beside the balloon", dots, worn, none, False)):
+    out = pic.copy()
+    px = rests(src, out, wide if src is dots else tm, inb, kept) if rests else -1
+    check((px > 0 and off(out, bare) < 0.2 * off(pic, bare)) if want else px == 0 and (out == pic).all(), f"the look at the finished erase for ends of letters: {name}: {'goes' if want else 'nothing painted'} ({px} px)")
 
 # ---- words on a drawing: the letters go, never a face; the end of a line that the box cuts off goes with it
 heads = np.zeros((420, 560, 3), np.uint8) + np.array([255, 170, 210], np.uint8)
@@ -3613,5 +3677,37 @@ im[eye > 0] = 16
 cv2.circle(im, (b[2] + 25, (b[1] + b[3]) // 2 - 5), 3, (255, 255, 255), -1)
 ends = line_ends(im, np.array([255, 255, 255]), ip.dilate(on, 2), b, np.zeros((420, 560), bool)) if line_ends else None
 check(line_ends and (ends is None or not (ends & (eye > 0)).any()), "an eye beside words on a white face is no cut end of their line")
+
+# a balloon cut in two halves (detect: "pair"): the box of the larger text fills its half, whose soft rim shows no paper; the other half does.
+# No outline, and a white tail to the page's edge: the paper lies open. (Two real pages: the whole box went to the eraser model.)
+yy, xx = np.mgrid[:420, :560]
+art = np.stack([90 + 60 * np.sin(xx / 23) + yy / 9, 70 + 40 * np.cos(yy / 17), 120 + 50 * np.sin((xx + yy) / 31)], axis=2)
+for tone, name in (((255, 255, 255), "white"), ((250, 236, 180), "yellow")):
+    small, large = (np.zeros((420, 560), np.uint8) for _ in "ab")
+    cv2.ellipse(small, (210, 90), (92, 52), 0, 0, 360, 255, -1, cv2.LINE_AA)
+    cv2.ellipse(large, (290, 215), (150, 88), 0, 0, 360, 255, -1, cv2.LINE_AA)
+    tail = np.zeros((420, 560), np.uint8)
+    cv2.line(tail, (400, 240), (559, 330), 255, 14, cv2.LINE_AA)
+    soft = np.maximum(np.maximum(small, large), tail)[..., None] / 255.0
+    page = np.clip(art * (1 - soft) + np.array(tone) * soft, 0, 255).astype(np.uint8)
+    bl = np.where(large > 127, 2, np.where(small > 127, 1, 0)).astype(np.uint8)
+    pic, on1 = lettered(page, "WELL...", 160, 74, 30)
+    boxes = [round_(on1, 3), [128, 122, 452, 308]]
+    for i, words in enumerate(("NOW IT IS TIME", "TO SHOW THEM", "WHAT WE ARE")):
+        pic, _on = lettered(pic, words, 172, 156 + 44 * i, 34)
+    tl = np.zeros((420, 560), np.int32)
+    for i, b in enumerate(boxes):
+        tl[b[1]:b[3], b[0]:b[2]] = i + 1
+    lay = {"w": 560, "h": 420, "src": "en", "units": [], "panels": [],
+           "bubbles": [{"bbox": [118, 38, 303, 143], "score": 0.9, "pair": 1}, {"bbox": [140, 127, 441, 304], "score": 0.9, "pair": 0}],
+           "blocks": [{"id": i + 1, "kind": "text", "bbox": b, "bubble": i, "src": "a", "vertical": False} for i, b in enumerate(boxes)]}
+    out = ip.erase_picture(pic, lay, tl, bl, ip.dilate(tl > 0, 2), [1, 2], lambda c, k: np.zeros_like(c))[0]
+    inside = ip.dilate(bl != 2, 3) == 0
+    off = np.abs(out.astype(int) - np.array(tone)).sum(axis=2) > 40
+    check((off & inside).sum() == 0, f"a half of a joined {name} balloon that its text fills: its paper, seen in the other half, fills it ({int((off & inside).sum())} px of {int(inside.sum())} not)")
+two = [dict(b) for b in lay["bubbles"]]
+grey = np.where((bl == 1)[..., None], np.uint8(120), pic)
+out = ip.erase_picture(grey, dict(lay, bubbles=two), tl, bl, ip.dilate(tl > 0, 2), [1, 2], lambda c, k: np.zeros_like(c))[0]
+check((np.abs(out[bl == 2].astype(int) - 120).sum(axis=1) < 30).mean() < 0.02, "... but not the paper of a half of another colour")
 
 check.done()

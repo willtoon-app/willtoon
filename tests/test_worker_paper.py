@@ -267,6 +267,175 @@ check(dt.joined_lobes(slit, one, [24, 24], im) is None, "a line drawn across a b
 im, one = columns([(160, 190, 8, 2), (400, 210, 6, 10)])
 check(dt.joined_lobes(pair_map, one, [24, 24], im) is None, "a text that lies on both shapes, or mostly beside them: one balloon")
 
+# ---- …and a chain: three balloons on thin bridges, a tail at the last one (the words of all three stood tiny in the middle one)
+def oval(cx, cy, w, h):
+    return ((xx - cx) / w) ** 2 + ((yy - cy) / h) ** 2 <= 1
+
+
+def bar(ax, ay, bx, by, thick):
+    n = float(np.hypot(bx - ax, by - ay))
+    t = ((xx - ax) * (bx - ax) + (yy - ay) * (by - ay)) / n
+    return (abs((xx - ax) * (by - ay) - (yy - ay) * (bx - ax)) / n <= thick / 2) & (t >= 0) & (t <= n)
+
+
+tops = oval(300, 120, 150, 70), oval(420, 330, 170, 75), oval(300, 560, 140, 70)
+chain = tops[0] | tops[1] | tops[2] | bar(330, 170, 390, 280, 18) | bar(400, 390, 340, 510, 18) | bar(400, 590, 560, 660, 14)
+pair_map = chain
+im, three = columns([(216, 96, 7, 2), (324, 306, 8, 2), (228, 536, 6, 2)])
+got = dt.joined_lobes(chain, three, [24, 24, 24], im)
+check(got is not None and len(got[0]) == 3 and got[1] == [0, 1, 2], f"a chain of three: three balloons ({got and got[1]})")
+if got is not None:
+    check(all((m & t).sum() >= 0.99 * t.sum() for m, t in zip(got[0], tops)) and (sum(m.astype(int) for m in got[0]) == chain).all(), "each part is its balloon, together they are the whole map, bridges and tail too")
+    check(got[0][2][655, 550], "the tail goes with its balloon")
+on, all3 = [], []
+bubbles = [{"cls": "bubble", "score": 0.97, "bbox": [150.0, 50.0, 591.0, 662.0], "mask": chain}]
+texts = [{"bbox": b, "bubble": 0, "cls": "text"} for b in three]
+dt.split_joined(texts, bubbles, im, [24, 24, 24])
+check([t["bubble"] for t in texts] == [0, 1, 2] and [b["chain"] for b in bubbles] == [[1, 2], [0, 2], [0, 1]] and [b["pair"] for b in bubbles] == [1, 0, 0], f"each of a chain knows the others ({[b.get('chain') for b in bubbles]})")
+got = dt.joined_lobes(chain, three[:2], [24, 24], im)
+check(got is not None and got[1] == [0, 1] and (got[0][1] & tops[2]).sum() == tops[2].sum(), "a chain with words in two of its balloons: two parts, the empty one goes with the nearer")
+# (… the layout model saw them as one, and one of them badly: its map has bites, its words stood tiny in what was left)
+bites = oval(530, 345, 38, 34) | oval(440, 398, 50, 26)
+ragged = chain & ~(bites & tops[1])
+sheet = np.where(chain[..., None], np.uint8(250), np.uint8(110)) * np.ones(3, np.uint8)
+part = dt.filled_up(sheet, ragged & tops[1], ~ragged)
+check((part & tops[1]).sum() >= 0.97 * tops[1].sum() and not (part & ~chain).any(), f"a ragged map is filled up to its own paper ({(part & tops[1]).sum() / tops[1].sum():.3f} of the balloon, {(part & ~chain).sum()} px past it)")
+words = sheet.copy()
+words[334:358, 520:536] = 12   # (a letter in the bite)
+part = dt.filled_up(words, ragged & tops[1], ~ragged)
+check(part[346, 528] and (part & tops[1]).sum() >= 0.97 * tops[1].sum(), "... with the letters that stand in the bite")
+head = sheet.copy()
+head[oval(470, 330, 26, 30)] = 12   # (a drawing in the balloon, its map left it out)
+part = dt.filled_up(head, ragged & tops[1] & ~oval(470, 330, 28, 32), ~ragged | oval(470, 330, 28, 32))
+check(not part[330, 470] and part[346, 528], "... a drawing in the balloon stays out")
+part = dt.filled_up(sheet, ragged & tops[1], ~(ragged | oval(530, 345, 38, 34)))
+check(not (part & oval(530, 345, 38, 34) & ~ragged).any(), "... never over another balloon's map")
+end = chain & tops[1] & (xx < 520)   # (all of the balloon's end is missing: nothing tells it from open white)
+part = dt.filled_up(sheet, end, ~chain | tops[1] & ~end)
+check(not (part & ~chain).any(), "a map without its balloon's whole end: nothing past the balloon is taken for it")
+gutter = sheet.copy()
+gutter[(yy > 330) & (yy < 380) & ~chain] = 250   # (the white between two panels runs up to the balloon, which has no outline)
+part = dt.filled_up(gutter, chain & (yy > 285) & (yy < 520), ~chain)
+check((part & ~chain).sum() < 0.04 * tops[1].sum(), f"a balloon with its bridges on the white between two panels: its map does not run into it ({(part & ~chain).sum()} px)")
+check(dt.filled_up(sheet, tops[1], ~chain) is tops[1] and dt.filled_up(None, ragged, ~ragged) is ragged, "a whole map stays as it is")
+# (a balloon more on the same chain, and the layout model has only specks of it: the map of the one below ran over the bridge and over its words)
+specks = (oval(250, 158, 9, 5) | oval(372, 160, 12, 5) | oval(400, 146, 5, 9) | bar(345, 196, 352, 208, 12)) & chain
+seen = (chain & (yy > 262)) | specks
+im, three = columns([(216, 96, 7, 2), (324, 306, 8, 2), (228, 536, 6, 2)])
+white = np.where(chain[..., None], np.where(im < 60, im, np.uint8(250)), np.uint8(110))
+middle = seen & (yy < 450)
+loose = dt.filled_up(white, middle, ~seen)
+part = dt.filled_up(white, middle, ~seen, three[1:2], three[:1])
+x0, y0, x1, y1 = (int(v) for v in three[0])
+check((loose & ~seen & tops[0]).sum() > 800, f"(without the other words' place it runs into the third balloon: {(loose & ~seen & tops[0]).sum()} px)")
+check(not (part & ~seen)[y0:y1, x0:x1].any() and (part & ~seen & tops[0]).sum() < 40, f"a third balloon on the chain, of which the model has specks only: the map ends halfway to its words ({(part & ~seen & tops[0]).sum()} px in it)")
+check((part & tops[1]).sum() >= 0.99 * tops[1].sum(), "... and is whole in its own balloon")
+part = dt.filled_up(sheet, ragged & tops[1], ~ragged, three[1:2], [three[0], three[2]])
+edge = dt.filled_up(sheet[:420, :594], (ragged & tops[1])[:420, :594], ~ragged[:420, :594], three[1:2], [three[0], three[2]])
+check(np.array_equal(edge, part[:420, :594]), "... at the page's edge too")
+check((part & tops[1]).sum() >= 0.97 * tops[1].sum(), f"... its own bites are filled all the same ({(part & tops[1]).sum() / tops[1].sum():.3f})")
+check(np.array_equal(dt.filled_up(sheet, ragged & tops[1], ~ragged, three[1:2], []), dt.filled_up(sheet, ragged & tops[1], ~ragged)), "... no other words on the page: as before")
+# (a bite at the side of a roomy balloon, close beside it a balloon the map has, full of words: the bite is nearer to those, and is filled all the same)
+py, px = np.mgrid[:500, :900]
+roomy, full_one = ((px - 230) / 200) ** 2 + ((py - 250) / 150) ** 2 <= 1, (px >= 442) & (px < 702) & (py > 150) & (py < 350)
+bite = roomy & (px > 340) & (py > 210) & (py < 290)
+pair_im = np.repeat(np.where(roomy | full_one, np.uint8(250), np.uint8(110))[..., None], 3, axis=2)
+part = dt.filled_up(pair_im, roomy & ~bite, ~((roomy & ~bite) | full_one), [[170, 220, 290, 280]], [[450, 170, 692, 330]])
+check(not (bite & ~part).any() and not (part & ~roomy).any(), f"a bite close to the words of a balloon the map has is filled ({int((bite & ~part).sum())} of {int(bite.sum())} px open)")
+import tracemalloc  # noqa: E402
+py, px = np.mgrid[:1200, :1200]
+large = ((px - 600) / 450) ** 2 + ((py - 600) / 450) ** 2 <= 1
+part = large & ~((px > 800) & (abs(py - 600) < 90))
+words = [[4.0 + 3 * (i % 5), 12.0 * i, 90.0, 12.0 * i + 10] for i in range(90)]
+tracemalloc.start()
+got = dt.filled_up(np.repeat(np.where(large, np.uint8(250), np.uint8(110))[..., None], 3, axis=2), part, ~part, [[540, 560, 660, 640]], words)
+most = tracemalloc.get_traced_memory()[1]
+tracemalloc.stop()
+check((large & ~got).sum() == 0 and most < 6e8, f"a large balloon on a page with 90 other texts: little memory ({most / 1e6:.0f} MB)")
+bubbles = [{"cls": "bubble", "score": 0.97, "bbox": [150.0, 150.0, 591.0, 662.0], "mask": seen}]
+texts = [{"bbox": b, "bubble": k, "cls": "text"} for b, k in zip(three, (None, 0, 0))]
+dt.split_joined(texts, bubbles, white, [24, 24, 24])
+check(len(bubbles) == 2 and [t["bubble"] for t in texts] == [None, 0, 1] and not any((b["mask"] & ~seen)[y0:y1, x0:x1].any() or (b["mask"] & ~seen & tops[0]).sum() >= 40 for b in bubbles),
+      f"the reader's texts: the two are cut apart, the third keeps its place ({[int((b['mask'] & ~seen & tops[0]).sum()) for b in bubbles]} px)")
+rng = np.random.default_rng(7)
+noise = rng.integers(0, 256, sheet.shape, np.uint8)
+check(np.array_equal(dt.filled_up(noise, ragged & tops[1], ~ragged), ragged & tops[1]), "a map without a paper of one colour stays as it is")
+wide = oval(300, 200, 125, 75) | oval(400, 310, 90, 52) | bar(430, 340, 560, 470, 16)
+pair_map = wide
+im, two = columns([(228, 170, 6, 2), (352, 298, 4, 1)])
+got = dt.joined_lobes(wide, two, [24, 24], im)
+check(got is not None and got[1] == [0, 1] and got[0][1][460, 550] and got[0][0][200, 250] and got[0][1][320, 420], "a pair joined at a broad neck, a long tail at one: two balloons, the tail with its own")
+waist = oval(300, 250, 170, 110) & ~(oval(300, 120, 30, 45) | oval(300, 380, 30, 45))
+pair_map = waist
+im, two = columns([(190, 190, 9, 2), (190, 262, 9, 2)])
+check(dt.joined_lobes(waist, two, [24, 24], im) is None, "a balloon the drawing pokes into from above and below, two texts over its middle: one balloon")
+
+
+# ---- …a shout with its spikes, grown together with a balloon (neither is a smooth shape for the rule of two ovals)
+def star(cx, cy, w, h, n=13, deep=0.22):
+    a = np.arctan2((yy - cy) / h, (xx - cx) / w)
+    return np.hypot((xx - cx) / w, (yy - cy) / h) <= 1 - deep * (0.5 + 0.5 * np.cos(n * a))
+
+
+shout = star(230, 130, 110, 80) | oval(340, 290, 170, 105)
+pair_map = shout
+im, two = columns([(182, 106, 4, 2), (240, 250, 8, 4)])
+got = dt.joined_lobes(shout, two, [24, 24], im)
+check(got is not None and got[1] == [0, 1] and got[0][0][130, 230] and got[0][1][300, 340], "a spiky shout grown together with a balloon: two balloons")
+alone = star(300, 300, 150, 190, 17)
+pair_map = alone
+im, two = columns([(228, 190, 6, 3), (228, 330, 6, 3)])
+check(dt.joined_lobes(alone, two, [24, 24], im) is None, "one spiky balloon with two paragraphs: one balloon")
+# (… whatever its spikes, and a cloud's bows: two of its many notches lie at the gap between the paragraphs in any case)
+cut = []
+im, two = columns([(228, 210, 6, 2), (228, 340, 6, 2)])
+for n in range(7, 22, 2):
+    for deep in (0.14, 0.2, 0.28):
+        one = star(300, 300, 170, 150, n, deep)
+        if dt.joined_lobes(one, two, [24, 24], im) is not None:
+            cut.append(("spikes", n, deep))
+for n in range(7, 15):
+    one = oval(300, 300, 150, 130)
+    for a in np.linspace(0, 2 * np.pi, n, endpoint=False):
+        one = one | oval(int(300 + 142 * np.cos(a)), int(300 + 122 * np.sin(a)), 42, 42)
+    if dt.joined_lobes(one, two, [24, 24], im) is not None:
+        cut.append(("bows", n))
+check(not cut, f"spiky balloons and clouds of many shapes with two paragraphs: one balloon each (cut: {cut})")
+# (… a neck nearly as broad as the smaller balloon, between two deep notches; a small balloon on a large one)
+broad = oval(280, 190, 130, 70) | oval(310, 330, 175, 85)
+pair_map = broad
+im, two = columns([(216, 166, 6, 2), (222, 296, 8, 2)])
+got = dt.joined_lobes(broad, two, [24, 24], im)
+check(got is not None and got[1] == [0, 1] and got[0][0][150, 280] and got[0][1][380, 310], "a broad neck between two deep notches: two balloons")
+bump = oval(200, 130, 60, 40) | oval(320, 300, 190, 140) | (abs(xx - 200) < 52) & (yy > 130) & (yy < 215)
+pair_map = bump
+im, two = columns([(168, 116, 3, 1), (210, 248, 9, 4)])
+got = dt.joined_lobes(bump, two, [24, 24], im)
+check(got is not None and got[1] == [0, 1] and got[0][0][120, 200] and got[0][1][330, 320], "a small balloon on a large one, hardly wider than its neck: two balloons")
+dent = oval(300, 300, 200, 140) & ~(oval(84, 300, 24, 30) | oval(516, 300, 24, 30))
+pair_map = dent
+im, two = columns([(180, 210, 10, 2), (180, 330, 10, 2)])
+check(dt.joined_lobes(dent, two, [24, 24], im) is None, "one balloon with a small dent at each side, two paragraphs: one balloon")
+# (… the neck is slanted: the cut goes through it, not on through the balloon beside it)
+slant = oval(290, 190, 170, 75) | oval(330, 420, 130, 60) | (abs(xx - 395) < 22) & (yy > 220) & (yy < 400)
+pair_map = slant
+im, two = columns([(206, 166, 7, 2), (246, 398, 7, 2)])
+got = dt.joined_lobes(slant, two, [24, 24], im)
+check(got is not None and (got[0][0] & oval(290, 190, 168, 73)).sum() >= 0.99 * oval(290, 190, 168, 73).sum() and (got[0][1] & oval(330, 420, 128, 58)).sum() >= 0.99 * oval(330, 420, 128, 58).sum(),
+      f"a neck at one side of two balloons: each keeps the whole of its own ({got and [round(float((m & t).sum() / t.sum()), 3) for m, t in zip(got[0], (oval(290, 190, 168, 73), oval(330, 420, 128, 58)))]})")
+short = oval(290, 190, 170, 75) | oval(330, 339, 130, 60) | (abs(xx - 330) < 13) & (yy > 220) & (yy < 330)
+pair_map = short
+im, two = columns([(254, 176, 3, 1), (290, 330, 4, 1)])
+got = dt._neck(short, two, [24, 24], im)
+own = [round(float((m & t).sum() / t.sum()), 3) for m, t in zip(got[0], (oval(290, 190, 168, 73), oval(330, 339, 128, 58)))] if got else None
+check(own is not None and min(own) >= 0.99, f"... cut from notch to notch: through the neck only ({own})")
+# (… the finder's boxes reach past the balloons on both sides)
+far = [[b[0] - 60, b[1] - 20, b[2] + 160, b[3] + 20] for b in three]
+pair_map = chain
+im, _b = columns([(216, 96, 7, 2), (324, 306, 8, 2), (228, 536, 6, 2)])
+got = dt.joined_lobes(chain, far, [24, 24, 24], im)
+check(got is not None and len(got[0]) == 3 and got[1] == [0, 1, 2], "boxes much wider than their words: the letters count")
+
 # ---- a small text in the corner of a big white panel is not a box (lettering on open paper inside a frame)
 im, d = page()
 d.rectangle((50, 50, 650, 650), fill=255, outline=0, width=4)

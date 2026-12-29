@@ -512,4 +512,50 @@ box = letter_spec.render_spec({"face": "sans_bold", "weight": 3, "lines": ["I"],
 check(len(set(pics)) == 3 and all(sum(p) > 1.5 * (np.asarray(box)[..., 3] > 128).sum() for p in pics), "the planned lettering borrows signs too")
 use_dirs(REAL_DIRS)
 
+# a line with an outline in a balloon: the outline goes all round its letters, across and in columns. The font library leaves pieces out in
+# Noto Serif (its hiragana ko has none along the top); in every other font the line is drawn as the library draws it
+import cv2  # noqa: E402
+
+
+def bare(key, lang, text, size, w, down):
+    """The largest piece missing in the outline of a line of a balloon (px)."""
+    ground, area = (120, 150, 130), np.ones((400, 90) if down else (90, 400), bool)
+    how = letter_v if down else letter_h
+    fit = how.fit(text, area, key, lang, size)
+    pages = []
+    for ink, edge, sw in (((0, 0, 0), None, 0), ((0, 0, 0), (255, 255, 255), w)):
+        im = Image.new("RGB", (area.shape[1] + 40, area.shape[0] + 40), ground)
+        how.draw(ImageDraw.Draw(im), fit, 20, 20, key, lang, ink, edge, sw)
+        pages.append(np.asarray(im).astype(int))
+    letters = pages[0].sum(axis=2) < 200
+    far = cv2.distanceTransform((~letters).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    gone = (far > 0) & (far <= max(1, w - 1)) & (np.abs(pages[1] - ground).sum(axis=2) < (40 if w == 1 else 120)) & ~letters
+    return int(cv2.connectedComponentsWithStats(gone.astype(np.uint8))[2][1:, 4].max()) if gone.any() else 0
+
+
+for key in langs.TARGETS["ja"].fonts:
+    if fonts.font_file(key, "ja"):
+        out = {(size, w, down): bare(key, "ja", "\u3053\u3054\u306b\u305f\u3060", size, w, down) for size, w in ((16, 1), (22, 1), (30, 3), (44, 5)) for down in (False, True)}
+        check(all(n < max(4, 0.012 * k[0] ** 2) for k, n in out.items()), f"{key}: an outline in a balloon has no gaps (largest: {out})")
+gappy, other = [], []
+for lang in ("ja", "ko", "zh-hans", "zh-hant", "en", "ru", "vi"):
+    for key in langs.TARGETS[lang].fonts:
+        if not fonts.font_file(key, lang):
+            continue
+        f, a, b = fonts.font(key, 30, lang), Image.new("RGB", (200, 60)), Image.new("RGB", (200, 60))
+        line = {"ja": "\u56fd\u3042", "ko": "\ubb38\ube68", "zh-hans": "\u7535\u56fd", "zh-hant": "\u96fb\u570b"}.get(lang, "ABg")
+        ImageDraw.Draw(a).text((20, 40), line, font=f, fill=(255, 0, 0), anchor="ls", stroke_width=3, stroke_fill=(255, 0, 0))
+        fonts.outline(ImageDraw.Draw(b), (20, 40), line, f, (255, 0, 0), 3, anchor="ls")
+        if a.tobytes() != b.tobytes():
+            other.append((lang, key))
+        if fonts._has_gaps(f):
+            gappy.append(os.path.basename(f.path))
+check(not other, f"a line whose outline has no gap is drawn as before, in every font ({other})")
+check(all("Serif" in n for n in gappy), f"only Noto Serif has such gaps ({sorted(set(gappy))})")
+ink, out = np.zeros((40, 40), np.uint8), np.zeros((40, 40), np.uint8)
+ink[15:25, 10:30], out[12:28, 7:33] = 255, 255
+whole = fonts._lacks(ink, out, 3)[0]
+out[:15] = 0   # (none along the top)
+check(whole == 0 and fonts._lacks(ink, out, 3)[0] >= 40, "a gap in an outline is seen")
+
 check.done()

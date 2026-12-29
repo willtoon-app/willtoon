@@ -363,8 +363,7 @@ def _mask(fnt, ch, size, sw, rotate):
     adv = fnt.getlength(ch)
     pad = sw + 2
     im = Image.new("L", (size + 2 * pad, size + 2 * pad), 0)
-    ImageDraw.Draw(im).text((pad + (size - adv) / 2, pad + EM_ASCENT * size), ch, font=fnt, fill=255, anchor="ls",
-                            stroke_width=sw, stroke_fill=255)
+    fonts.outline(ImageDraw.Draw(im), (pad + (size - adv) / 2, pad + EM_ASCENT * size), ch, fnt, 255, sw, anchor="ls")
     if rotate:
         im = im.transpose(Image.Transpose.ROTATE_270)
     return im, pad
@@ -386,8 +385,7 @@ def _glyph(d, fnt, fnt_file, cell, cx, top, size, colour, sw, lang="ja"):
             w = f2.getlength(run)
         pad = sw + 2
         im = Image.new("L", (int(math.ceil(w)) + 2 * pad, size + 2 * pad), 0)
-        ImageDraw.Draw(im).text((pad, pad + size / 2), run, font=f2, fill=255, anchor="lm", stroke_width=sw,
-                                stroke_fill=255)
+        fonts.outline(ImageDraw.Draw(im), (pad, pad + size / 2), run, f2, 255, sw, anchor="lm")
         im = im.transpose(Image.Transpose.ROTATE_270)
         d.bitmap((int(round(cx - im.width / 2)), int(round(top + (room - w) / 2)) - pad), im, fill=colour)
         return
@@ -396,7 +394,7 @@ def _glyph(d, fnt, fnt_file, cell, cx, top, size, colour, sw, lang="ja"):
         f2 = fnt
         if w > 0.92 * size:
             f2 = _font_at(fnt_file, max(4, int(size * 0.92 * size / w)))
-        d.text((cx, top + size / 2), cell, font=f2, fill=colour, anchor="mm", stroke_width=sw, stroke_fill=colour)
+        fonts.outline(d, (cx, top + size / 2), cell, f2, colour, sw, anchor="mm")
         return
     vf = _vform(fnt_file, cell, lang)
     if vf == "centre":   # a zh-hant mark: Taiwan's centred place, drawn by us when the face draws it in a corner
@@ -407,7 +405,7 @@ def _glyph(d, fnt, fnt_file, cell, cx, top, size, colour, sw, lang="ja"):
             d.bitmap((int(round(cx - (bb[0] + bb[2]) / 2)), int(round(top + size / 2 - (bb[1] + bb[3]) / 2))),
                      m, fill=colour)
         else:
-            d.text((cx, top + size / 2), cell, font=fnt, fill=colour, anchor="mm", stroke_width=sw, stroke_fill=colour)
+            fonts.outline(d, (cx, top + size / 2), cell, fnt, colour, sw, anchor="mm")
         return
     if vf == "rotate":
         m, pad = _mask(fnt, cell, size, sw, True)
@@ -430,7 +428,7 @@ def _glyph(d, fnt, fnt_file, cell, cx, top, size, colour, sw, lang="ja"):
         x, y = cx + 0.05 * size, top - 0.12 * size
         d.bitmap((int(round(x)) - pad, int(round(y)) - pad), m, fill=colour)
         return
-    d.text((cx, top), cell, font=fnt, fill=colour, direction="ttb", anchor="mt", stroke_width=sw, stroke_fill=colour)
+    fonts.outline(d, (cx, top), cell, fnt, colour, sw, direction="ttb", anchor="mt")
 
 
 _extra_fonts = {}

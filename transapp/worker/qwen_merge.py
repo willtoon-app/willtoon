@@ -39,6 +39,7 @@ merge_page(lay, finds, im_np, blab, tlab, opts) -> (layout, text label image, pi
   im_np  the page picture (H x W x 3 uint8); blab the balloon label image or None; tlab the text label image or None
   opts   the project's options (job_options)"""
 import difflib
+import re
 import unicodedata
 
 import numpy as np
@@ -75,6 +76,17 @@ G_TURN = 24          # run_on: the paper's colour in the caption's first and las
 G_PLAIN = 0.6        # run_on: paper and ink hold less of the caption than this: it stands on a picture, nothing tells its end: the box stays
 
 
+O_HOLDS = 0.9        # parted_outside: a find's box holds this share of a balloon's map: the balloon is wholly in it …
+O_TOO_MUCH = 1.2     # … its text is this many times what the balloon's ink can hold (0.7 to 1.17 for 95 of 100 finds that lie in one balloon) …
+O_LEAST = 0.7        # … and the lines left for the balloon are at least this much of it
+O_HIGH = 1.2         # … the words outside have this many rows of the balloon's letters for room
+R_XOV = 0.7          # joined_rows: finds under each other share this part of the narrower one's width …
+R_GAP = 0.4          # … stand at most this many letters apart (balloons grown together: 0.5 and more) …
+R_SIZE = 1.3         # … in letters of one size, up to this ratio …
+R_ON = 0.7           # … each with this share of its box on one closed piece of paper …
+R_LARGE = 4.0        # … that is at most this many times as large as their boxes together (a page, a wall: larger)
+
+
 def area(b):
     return max(0.0, b[2] - b[0]) * max(0.0, b[3] - b[1])
 
@@ -94,7 +106,7 @@ def balloon_of_replaced(bx, blocks, bubbles):
     from . import detect
     rep = [b for b in blocks if overlaps(bx, b["bbox"])]
     bs = {b.get("bubble") for b in rep}
-    if len(bs) == 2 and None not in bs and max(bs) < len(bubbles) and bubbles[min(bs)].get("pair") == max(bs):
+    if len(bs) > 1 and None not in bs and max(bs) < len(bubbles) and bs <= {min(bs), *other_halves(bubbles, min(bs))}:
         bs = {max(sorted(bs), key=lambda i: detect._inside(bx, bubbles[i]["bbox"]))}
     if not rep or len(bs) != 1 or None in bs:
         return None
@@ -104,16 +116,19 @@ def balloon_of_replaced(bx, blocks, bubbles):
     return bi
 
 
-def other_half(bubbles, i):
-    """The balloon that balloon i was found as one with ("pair"), or None."""
-    j = bubbles[i].get("pair")
-    return j if type(j) is int and 0 <= j < len(bubbles) and j != i and bubbles[j].get("pair") == i else None
+def other_halves(bubbles, i):
+    """The balloons that balloon i was found as one with ("pair": the other one's number; "chain": the others' of three and more), [] for none."""
+    def named(k):
+        j = bubbles[k].get("chain")
+        return [x for x in (j if isinstance(j, list) else [bubbles[k].get("pair")]) if type(x) is int and 0 <= x < len(bubbles) and x != k]
+    return [j for j in named(i) if i in named(j)]
 
 
 def balloon_at(bx, bubbles, blab=None):
     """The balloon a find lies in (over 0.6 of it in the balloon's box; the one that holds most), or None. Of two joined balloons
     ("pair") the one whose own place on the map it stands on: their boxes lie over one another. And a balloon that has no place on the map
-    under the find, because others took it (a see-through balloon on a patch of plain ground), gives it to the one that has."""
+    under the find, because others took it (the layout model drew one round three; a see-through balloon on a patch of plain ground), gives it
+    to the one that has."""
     from . import detect
     bub, best = None, 0.0
     for bi, bb in enumerate(bubbles):
@@ -123,9 +138,9 @@ def balloon_at(bx, bubbles, blab=None):
     if bub is None or blab is None:
         return bub
     on = np.asarray(blab)[max(0, int(bx[1])):int(bx[3]) + 1, max(0, int(bx[0])):int(bx[2]) + 1]
-    half = other_half(bubbles, bub)
-    if half is not None:
-        return max((bub, half), key=lambda i: int((on == i + 1).sum()))
+    halves = other_halves(bubbles, bub)
+    if halves:
+        return max((bub, *halves), key=lambda i: int((on == i + 1).sum()))
     own = np.bincount(on.ravel(), minlength=len(bubbles) + 1)[1:len(bubbles) + 1]
     if len(own) and own[bub] < 0.05 * on.size:
         other = int(own.argmax())
@@ -134,10 +149,237 @@ def balloon_at(bx, bubbles, blab=None):
     return bub
 
 
+def part_finds(lay, finds, im_np, blab):
+    """Before cut_joined: a find that the finder wrote with a blank line in it (two paragraphs: rare) and that lies over two balloons grown together
+    is one find for each paragraph: its lines part at the gap there, and the balloon's shape parts there too
+    (detect.joined_lobes). -> the finds, the given list when there is none."""
+    from . import detect
+    bubbles, out = lay.get("bubbles") or [], []
+    for f in finds if blab is not None and bubbles else ():
+        said = [p for p in re.split(r"\n[^\S\n]*(?:\n[^\S\n]*)+", (f.get("text") or "").strip()) if p.strip()]
+        bi = balloon_at(f["box"], bubbles, blab) if len(said) > 1 else None
+        if bi is None or "pair" in bubbles[bi]:
+            continue
+        mask = np.asarray(blab) == bi + 1
+        x0, y0, x1, y1 = [int(v) for v in f["box"]]
+        ink = detect._ink_in(im_np, np.pad(mask[max(0, y0 - 9):y1 + 9, max(0, x0 - 9):x1 + 9], 1).astype(np.uint8), f["box"], (max(0, x0 - 9) - 1, max(0, y0 - 9) - 1))
+        if ink is None:
+            continue
+        rows, many = np.unique(ink[1]), [len(p.split("\n")) for p in said]
+        high, tops, ends = (rows[-1] - rows[0] + 1) / sum(many), [int(rows[0])], []
+        for n in np.cumsum(many)[:-1]:   # (the widest gap between two rows of letters near the place where the count of the lines puts it)
+            near = np.flatnonzero((np.diff(rows) > 2) & (np.abs((rows[1:] + rows[:-1]) / 2 - rows[0] - n * high) < 0.6 * high))
+            if not len(near):
+                break
+            g = int(near[np.diff(rows)[near].argmax()])
+            tops.append(int(rows[g + 1]))
+            ends.append(int(rows[g]))
+        ends.append(int(rows[-1]))
+        if len(tops) != len(said) or any(a >= b for a, b in zip(tops, ends)):
+            continue
+        boxes = []
+        for a, b in zip(tops, ends):
+            x = ink[0][(ink[1] >= a) & (ink[1] <= b)]
+            boxes.append([float(x.min()), float(a), float(x.max() + 1), float(b + 1)])
+        got = detect.joined_lobes(mask, boxes, [detect.block_size({"bbox": b, "src": p}, None, lay["src"]) for b, p in zip(boxes, said)], im_np, detect.LOBE_SOLID_TWO)
+        if got is not None:   # (paragraphs that stand in one part stay one)
+            new = []
+            for b, p, s in zip(boxes, said, got[1]):
+                if new and new[-1][2] == s:
+                    q = new[-1][0]
+                    new[-1] = [min(q[0], b[0]), q[1], max(q[2], b[2]), b[3]], new[-1][1] + "\n\n" + p, s
+                else:
+                    new.append((b, p, s))
+            out.append((f, [dict(f, box=b, text=p, part=True) for b, p, _s in new]))
+    return [n for f in finds for n in next((new for g, new in out if g is f), [f])] if out else finds
+
+
+def letter_rows(ink):
+    """The rows of letters in the points (xs, ys): [(top, end, width)], without specks and accents that stand alone."""
+    xs, ys = ink
+    rows = np.unique(ys)
+    at = np.flatnonzero(np.diff(rows) > 1)
+    tops, ends = np.r_[rows[0], rows[at + 1]], np.r_[rows[at], rows[-1]]
+    high = float((ends - tops + 1).max())
+    return [(int(a), int(b), int(np.ptp(xs[(ys >= a) & (ys <= b)]) + 1)) for a, b in zip(tops, ends) if b - a + 1 >= 0.45 * high]
+
+
+def parted_outside(lay, finds, im_np, blab):
+    """A find whose box holds a whole balloon and words outside it, above or below (a drawn sound over a balloon: one line of both, the balloon
+    painted over, the letters far too large): the balloon's ink tells how much of the text stands in it, the lines before or after are a
+    find of their own. A text outside a balloon never joins one inside. -> the finds, the given list when there is none."""
+    from . import detect
+    from .. import langs
+    bubbles, out = lay.get("bubbles") or [], []
+    if blab is None or not bubbles:
+        return finds
+    blab = np.asarray(blab)
+    home = [balloon_at(f["box"], bubbles, blab) for f in finds]
+    for f, at in zip(finds, home):
+        said = [p for p in (f.get("text") or "").strip().split("\n") if p.strip()]
+        x0, y0, x1, y1 = [max(0, int(v)) for v in f["box"]]
+        if at is not None or len(said) < 2:
+            continue
+        in_it = np.bincount(blab[y0:y1 + 1, x0:x1 + 1].ravel(), minlength=len(bubbles) + 1)
+        for bi in np.argsort(-in_it[1:len(bubbles) + 1]):
+            if in_it[bi + 1] < 400:
+                break
+            mask = blab == bi + 1
+            if bubbles[bi].get("drawn") or bi in home or in_it[bi + 1] < O_HOLDS * mask.sum():
+                continue
+            ys, xs = np.nonzero(mask)
+            box = [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]
+            ink = detect._ink_in(im_np, np.pad(mask[box[1]:box[3] + 1, box[0]:box[2] + 1], 1).astype(np.uint8), box, (box[0] - 1, box[1] - 1))
+            if ink is None:
+                continue
+            rows = letter_rows(ink)
+            high = float(np.median([b - a + 1 for a, b, _w in rows]))
+            much = [langs.text_em(" ".join(ls), lay["src"]) * high / sum(w for _a, _b, w in rows) for ls in (said[k:] for k in range(len(said)))]
+            less = [langs.text_em(" ".join(ls), lay["src"]) * high / sum(w for _a, _b, w in rows) for ls in (said[:len(said) - k] for k in range(len(said)))]
+            if much[0] < O_TOO_MUCH:
+                break   # (all of its words have room in the balloon: only the box is too large)
+            ways = [(abs(np.log(m[k])), over, k) for m, over, room in ((much, True, box[1] - y0), (less, False, y1 - box[3])) if room >= O_HIGH * high
+                    for k in range(1, len(said)) if O_LEAST <= m[k] < O_TOO_MUCH]
+            if not ways:
+                break
+            _d, over, k = min(ways)
+            inner, outer = (said[k:], said[:k]) if over else (said[:len(said) - k], said[len(said) - k:])
+            far = [f["box"][0], f["box"][1], f["box"][2], box[1] - 1] if over else [f["box"][0], box[3] + 1, f["box"][2], f["box"][3]]
+            p = panel_of(far, lay.get("panels") or [])
+            if p is not None:   # (the box ran on over the panel's edge)
+                p = lay["panels"][p]
+                far = [max(far[0], p[0]), max(far[1], p[1]), min(far[2], p[2]), min(far[3], p[3])]
+            sound = all(len(letters_of(s)) <= 12 and len([w for w in s.split() if letters_of(w)]) == 1 for s in outer)
+            two = [dict(f, box=[float(v) for v in far], text="\n".join(outer), **({"kind": "sfx"} if sound else {})),
+                   dict(f, box=[float(ink[0].min()), float(ink[1].min()), float(ink[0].max() + 1), float(ink[1].max() + 1)], text="\n".join(inner))]
+            out.append((f, two if over else two[::-1]))
+            break
+    return [n for f in finds for n in next((new for g, new in out if g is f), [f])] if out else finds
+
+
+def one_balloon(im_np, boxes, sizes, panel):
+    """Do these texts, one under the other, stand on one piece of paper with an edge of its own (a balloon the layout model did not find; the
+    panel's edge may cut it), and is it one balloon, not two grown together?"""
+    import cv2
+    from . import detect
+    a = around(boxes)
+    w, h = a[2] - a[0], a[3] - a[1]
+    x0, y0, x1, y1 = (int(round(v)) for v in (max(panel[0], a[0] - 0.5 * w), max(panel[1], a[1] - h), min(panel[2], a[2] + 0.5 * w), min(panel[3], a[3] + h)))
+    if x1 - x0 < 8 or y1 - y0 < 8:
+        return False
+    px = im_np[y0:y1, x0:x1, :3].astype(np.int32)
+    at = [[int(max(0, b[0] - x0)), int(max(0, b[1] - y0)), int(max(0, b[2] - x0)), int(max(0, b[3] - y0))] for b in boxes]
+    in_text = np.zeros(px.shape[:2], bool)
+    for b in at:
+        in_text[b[1]:b[3], b[0]:b[2]] = True
+    if not in_text.any():
+        return False
+    q = px[in_text] >> 4
+    keys = (q[:, 0] << 8) | (q[:, 1] << 4) | q[:, 2]
+    vals, cnt = np.unique(keys, return_counts=True)
+    paper = np.median(px[in_text][keys == vals[cnt.argmax()]], axis=0)
+    n, lab = cv2.connectedComponents((np.abs(px - paper).sum(axis=2) <= 60).astype(np.uint8), connectivity=4)
+    most = np.bincount(lab[in_text], minlength=n)
+    most[0] = 0
+    if not most.any():
+        return False
+    shape = (lab == int(most.argmax())).astype(np.uint8)
+    lines, _t = cv2.findContours(shape, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)
+    cv2.drawContours(shape, lines, -1, 1, -1)
+    if any(shape[b[1]:b[3], b[0]:b[2]].size == 0 or shape[b[1]:b[3], b[0]:b[2]].mean() < R_ON for b in at) or shape.sum() > R_LARGE * in_text.sum():
+        return False
+    sides = [(shape[:, 0], x0 - panel[0]), (shape[0], y0 - panel[1]), (shape[:, -1], panel[2] - x1), (shape[-1], panel[3] - y1)]
+    wide = [s.sum() > 0.3 * min(w, h) for s, _d in sides]   # (a tail may run out)
+    if any(o and d > 2 for o, (_s, d) in zip(wide, sides)) or sum(wide) > 2:
+        return False
+    whole = np.zeros(im_np.shape[:2], bool)
+    whole[y0:y1, x0:x1] = shape > 0
+    return detect.joined_lobes(whole, boxes, sizes, im_np) is None
+
+
+def joined_rows(lay, finds, im_np, blab):
+    """Rows of one balloon that the finder gave one by one, where the layout knows no balloon (cut by the panel's edge, without an outline): one find.
+    Each was a line of its own, the sentence broken, every row in another letter. In a balloon the layout knows they are one line anyway.
+    -> the finds, the given list when there is none."""
+    from . import detect
+    bubbles, src = lay.get("bubbles") or [], lay["src"]
+    free = [f for f in finds if f.get("kind") != "sfx" and (f.get("text") or "").strip() and balloon_at(f["box"], bubbles, blab) is None
+            and not detect.block_vertical(f["box"], src)]
+    if len(free) < 2:
+        return finds
+    size = {id(f): detect.block_size({"bbox": f["box"], "src": f["text"]}, None, src) for f in free}
+    free.sort(key=lambda f: f["box"][1])
+    used, new = set(), {}
+    for f in free:
+        g = [f]
+        for c in free if id(f) not in used else ():
+            a, b = g[-1]["box"], c["box"]
+            s = min(size[id(g[-1])], size[id(c)])
+            if c is not f and id(c) not in used and b[1] > a[1] and b[3] > a[3] and max(size[id(g[-1])], size[id(c)]) <= R_SIZE * s and (b[1] - a[3]) <= R_GAP * s \
+                    and b[1] - a[1] >= 0.5 * s and min(a[2], b[2]) - max(a[0], b[0]) >= R_XOV * min(a[2] - a[0], b[2] - b[0]):
+                g.append(c)
+        while len(g) > 1:
+            p = panel_of(around([x["box"] for x in g]), lay.get("panels") or [])
+            p = lay["panels"][p] if p is not None else [0, 0, lay["w"], lay["h"]]
+            if one_balloon(im_np, [x["box"] for x in g], [size[id(x)] for x in g], p):
+                used |= {id(x) for x in g}
+                new[id(f)] = dict(f, box=around([x["box"] for x in g]), text="\n".join(x["text"].strip() for x in g))
+                break
+            g.pop()
+    return [new.get(id(f), f) for f in finds if id(f) in new or id(f) not in used] if new else finds
+
+
+HALF_HAS = 0.15   # whole_again: a find lies over a paper half that has so much of its box
+
+
+def whole_again(lay, finds, blab):
+    """Before cut_joined: a balloon the layout model found whole, and the reader, which read its one text as two, laid two paper balloons
+    in it that took its place on the map: where one find lies over both and none over one of them alone, the place is the balloon's own
+    again. (The words stood in one half.) -> the balloon map, the given one when there is none."""
+    from . import detect
+    bubbles = lay.get("bubbles") or []
+
+    def share(box, k):
+        z = blab[max(0, int(box[1])):int(box[3]) + 1, max(0, int(box[0])):int(box[2]) + 1]
+        return float((z == k + 1).mean()) if z.size else 0.0
+    for i, b in enumerate(bubbles) if blab is not None else ():
+        if b.get("paper") or b.get("drawn") or b.get("through") or "pair" in b or share(b["bbox"], i) >= 0.05:
+            continue
+        took = [k for k, c in enumerate(bubbles) if k != i and c.get("paper") and not c.get("through") and "pair" not in c
+                and detect._inside(c["bbox"], b["bbox"]) >= 0.95 and share(c["bbox"], k) > 0]
+        over = [[k for k in took if share(f["box"], k) >= HALF_HAS] for f in finds if (f.get("text") or "").strip()]
+        both = {k for ks in over if len(ks) > 1 for k in ks} - {ks[0] for ks in over if len(ks) == 1}
+        if len(both) > 1:
+            blab = np.where(np.isin(blab, [k + 1 for k in both]), i + 1, blab).astype(np.asarray(blab).dtype)
+    return blab
+
+
+WIDE = 0.75   # row_size: a find's box is larger than its words when these take less than this share of it
+
+
+def row_size(im_np, mask, box, text, src):
+    """A text's letter size (px) for cut_joined: from its box, as everywhere (detect.block_size). Where the finder framed clearly more than the
+    words, that size is too large (30 px for letters of 20), and two texts a line and more apart passed for the lines of one: there it is
+    what its rows of letters (columns, where the text is vertical) are wide together, shared by its letters. Only when they are as many as the
+    text's lines. `mask`: the balloon on the map (HxW bool); ink beside it is none of the text's."""
+    from . import detect
+    from .. import langs
+    size = detect.block_size({"bbox": box, "src": text}, None, src)
+    many = sum(bool(x.strip()) for x in (text or "").split("\n"))
+    x0, y0, x1, y1 = max(0, int(box[0]) - 9), max(0, int(box[1]) - 9), int(box[2]) + 9, int(box[3]) + 9
+    ink = detect._ink_in(im_np, np.pad(mask[y0:y1, x0:x1], 1).astype(np.uint8), box, (x0 - 1, y0 - 1)) if many else None
+    if ink is None or (np.ptp(ink[0]) + 1) * (np.ptp(ink[1]) + 1) >= WIDE * (box[2] - box[0]) * (box[3] - box[1]):
+        return size
+    rows = letter_rows(ink[::-1] if detect.block_vertical(box, src) else ink)
+    own = sum(w for _a, _b, w in rows) / langs.text_em(text, src)
+    # (rows much higher than that: not all of the words were seen, or no letters)
+    return min(size, own) if len(rows) == many and own >= LOOSE_MARKS * max(b - a + 1 for a, b, _w in rows) else size
+
+
 def cut_joined(lay, finds, im_np, blab):
-    """Before the merge: two balloons grown together that the layout model found as one, with a text of the finder's in each half, or
+    """Before the merge: balloons grown together that the layout model found as one, with a text of the finder's in each part, or
     the finder's in one and the reader's in the other (detect.joined_lobes; the reader's own texts were looked at by detect.split_joined, it often reads only one of the two, on Japanese
-    pages above all): each half is a balloon of its own. Without it both texts were one line, lettered in one balloon, the other stayed
+    pages above all): each part is a balloon of its own. Without it both texts were one line, lettered in one balloon, the other stayed
     empty. -> (layout, balloon map), the given ones when there is none."""
     from . import detect
     bubbles, src = lay.get("bubbles") or [], lay["src"]
@@ -154,20 +396,33 @@ def cut_joined(lay, finds, im_np, blab):
         if len(mine) + len(stay) < 2 or "pair" in bubbles[bi] or len(bubbles) >= 250:
             continue
         texts = [(f["box"], f["text"]) for f in mine] + [(b["bbox"], b.get("src")) for b in stay]
-        got = detect.joined_lobes(np.asarray(blab) == bi + 1, [t[0] for t in texts],
-                                  [detect.block_size({"bbox": b, "src": s}, None, src) for b, s in texts], im_np)
+        mask = np.asarray(blab) == bi + 1
+        boxes, solid = [t[0] for t in texts], detect.LOBE_SOLID_TWO if any(f.get("part") for f in mine) else detect.LOBE_SOLID
+        sizes = [detect.block_size({"bbox": b, "src": s}, None, src) for b, s in texts]
+        got = detect.joined_lobes(mask, boxes, sizes, im_np, solid)
+        if got is None or len(got[0]) < len(texts):   # (two texts in one part: once more by the letters themselves, where a box is too wide)
+            own = [row_size(im_np, mask, b, s, src) for b, s in texts]
+            more = detect.joined_lobes(mask, boxes, own, im_np, solid) if own != sizes else None
+            got = more if more is not None and len(more[0]) > (len(got[0]) if got else 1) else got
         if got is None:
             continue
-        new, blab = len(bubbles), np.array(blab)
-        bubbles = [dict(b) for b in bubbles] + [dict(bubbles[bi])]
-        blab[got[0][1]] = new + 1
-        for k, i in ((0, bi), (1, new)):
-            ys, xs = np.nonzero(got[0][k])
-            bubbles[i].update(bbox=[float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)], pair=new if i == bi else bi)
+        if len(bubbles) + len(got[0]) > 251:
+            continue
+        nums, blab = [bi] + list(range(len(bubbles), len(bubbles) + len(got[0]) - 1)), np.array(blab)
+        bubbles = [dict(b) for b in bubbles] + [dict(bubbles[bi]) for _ in nums[1:]]
+        for k, i in enumerate(nums):
+            blab[got[0][k]] = i + 1
+        rest = [f["box"] for k, fs in by.items() if k != bi for f in fs if f.get("kind") != "sfx"] + [
+            b["bbox"] for b in lay["blocks"] if b.get("bubble") != bi and b.get("kind") != "sfx" and not any(overlaps(f["box"], b["bbox"]) for f in finds)]
+        for k, i in enumerate(nums):
+            part = detect.filled_up(im_np, blab == i + 1, blab == 0, [t[0] for t, g in zip(texts, got[1]) if g == k], rest)
+            blab[part] = i + 1
+            ys, xs = np.nonzero(part)
+            bubbles[i].update(bbox=[float(xs.min()), float(ys.min()), float(xs.max() + 1), float(ys.max() + 1)], **detect.joined_with(nums, i))
 
-        def on(b):
+        def on(b, nums=nums, blab=blab):
             z = blab[max(0, int(b[1])):int(b[3]) + 1, max(0, int(b[0])):int(b[2]) + 1]
-            return new if (z == new + 1).sum() > (z == bi + 1).sum() else bi
+            return max(nums, key=lambda i: int((z == i + 1).sum()))
         lay = dict(lay, bubbles=bubbles, blocks=[dict(b, bubble=on(b["bbox"])) if b.get("bubble") == bi else b for b in lay["blocks"]],
                    units=[u for u in lay["units"] if u.get("bubble") != bi])   # (made anew by the merge)
     return lay, blab
@@ -577,6 +832,10 @@ def reader_alone(units, blocks, finds, ocr=None):
     return out
 
 
+ON_ITS = 0.9   # merge_page: with this share of its box on its balloon's map, the box is all the text's (the map can lack a strip under its last row)
+TALL = 0.35   # how far tall letters may reach out of their line's box (of a letter's size)
+
+
 def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
     from . import detect
     from .. import langs
@@ -700,6 +959,10 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
     ren = {b["id"]: i + 1 for i, b in enumerate(blocks)} if split_of else {b["id"]: b["id"] for b in blocks}
     whole = {ren[a["id"]] for a in added if a["bbox"][2] - a["bbox"][0] > WIDER * max(bx[2] - bx[0] for bx in own[a["id"]])}
     pre_box = [(b["id"], bx) for b in added for bx in own[b["id"]]]
+    sounds = {b["id"] for b in added if b["kind"] == "sfx"}
+    high = {b["id"]: min(b["bbox"][2] - b["bbox"][0], b["bbox"][3] - b["bbox"][1], (area(b["bbox"]) / (max(1.0, langs.text_em(b["src"], src)) * 1.25)) ** 0.5)
+            for b in added}   # (a letter's size)
+    within = {b["id"]: b["bubble"] + 1 for b in added if b["bubble"] is not None}
     for b in blocks:
         b["id"] = ren[b["id"]]
         if b.get("inside") is not None:
@@ -715,6 +978,7 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
             olds[tuple(ids)] = dict(u, blocks=ids)
     new_units = [u for u in units if tuple(u["blocks"]) not in olds]   # (🖼 only these get a ground mark below)
     units = reader_alone([dict(olds[tuple(u["blocks"])], id=u["id"]) if tuple(u["blocks"]) in olds else u for u in units], blocks, finds, lay.get("ocr"))
+    rough = np.zeros(tlab.shape, bool)   # (what a sound has only because its box lies there, not by its letters)
     for pid, bb in pre_box:
         if pid in nofill and (tlab == pid).any():
             continue   # rule b: the joined caption keeps the app's glyph mask of the block(s) it replaced
@@ -730,7 +994,26 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
                 inb = (xx >= bb2[0]) & (xx < bb2[2]) & (yy >= bb2[1]) & (yy < bb2[3])
             reg[(reg == 0) & inb] = pid
             continue
+        if pid in sounds:
+            rough[y0:y1, x0:x1] |= reg == 0
         reg[reg == 0] = pid
+    # a sound's box is a rough frame round drawn letters, and a sound stays: what it covers of a smaller text's box is the text's, and
+    # nobody's close round that box, where tall letters reach out of it (else half a sign under a sound was never erased, and its
+    # translation stood on it)
+    for pid, bb in pre_box if sounds else ():
+        if pid in sounds or pid in nofill:
+            continue
+        larger = [sid for sid, sb in pre_box if sid in sounds and area(bb) < area(sb)]
+        g = int(np.ceil(TALL * high[pid]))
+        for r, to in ((g, 0), (0, pid)):
+            x0, y0, x1, y1 = (int(max(0, bb[0] - r)), int(max(0, bb[1] - r)), int(min(W, bb[2] + r)), int(min(H, bb[3] + r)))
+            reg = tlab[y0:y1, x0:x1]
+            over = rough[y0:y1, x0:x1] & (np.isin(reg, larger) | (reg == 0))
+            if pid in within and blab is not None:   # (a balloon's text: only on its balloon, the drawing beside it stays guarded)
+                inb = np.asarray(blab)[y0:y1, x0:x1] == within[pid]
+                if r or not inb.size or inb.mean() < ON_ITS:
+                    over &= inb
+            reg[over] = to
     if split_of:
         lut = np.zeros(int(max(tlab.max(), max(ren))) + 1, np.int32)
         for o, n in ren.items():

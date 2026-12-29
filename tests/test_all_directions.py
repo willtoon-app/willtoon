@@ -255,7 +255,8 @@ def values(s, d, i, tr):
         "u": u, "entry": {"src": src, "tr": tr, "keep": kind == "sfx"}, "opts": {"src": s, "dst": d, "sfx": True},
         "finder": src, "big": src, "small": src[:4], "where": None, "inner": [0, 0, 9, 9], "outer": [0, 0, 99, 99], "vertical": False,
         "rows": [], "key": "h", "but": None, "copy": src[:len(src) // 2], "parts": [src[:len(src) // 2], src[len(src) // 2:]],
-        "sep": langs.source(s).joiner,
+        "sep": langs.source(s).joiner, "others": [(checks._read_letters(x), checks._read_letters(x), n % 2 == 0) for n, x in enumerate(TEXTS[s]) if n != i],
+        "page": {n: (checks._read_letters(x), *[checks._read_letters(TEXTS[s][n - 1] if n == i else x)] * 2, []) for n, x in enumerate(TEXTS[s])},
     }
 
 
@@ -289,6 +290,48 @@ for s in langs.LANGS:
         if got.split() != whole.split():
             wrong.append((s, copy == whole, got))
 check(not wrong, f"checks.nothing_lost: every language: the text left out comes back, nothing else is touched {wrong[:3] or ''}")
+# (two or three letters left out of a line: they come back in their place, or the copy stays as it is; never a third text)
+wrong, back = [], {}
+for s in langs.LANGS:
+    sep = langs.source(s).joiner
+    for text in TEXTS[s]:
+        bits = text.split() if sep else list(text)
+        for n in (1, 2, 3) if len(checks._read_letters(text)) > 3 else ():
+            for i in range(len(bits) - n + 1):
+                gone = sep.join(bits[i:i + n])
+                if not (2 <= len(checks._read_letters(gone)) <= 3 and gone.replace(" ", "").isalnum()):
+                    continue
+                copy = sep.join(bits[:i] + bits[i + n:])
+                got = checks.nothing_lost(copy, text, (), sep)
+                back.setdefault(s, []).append(got == text)
+                if checks._read_letters(got) not in (checks._read_letters(copy), checks._read_letters(text)):
+                    wrong.append((s, copy, got))
+check(not wrong, f"checks.nothing_lost: every language: a few letters left out come back in their place, or nothing changes {wrong[:3] or ''}")
+few = {s: f"{sum(v)}/{len(v)}" for s, v in back.items()}
+check(sum(map(sum, back.values())) > 0.85 * sum(map(len, back.values())), f"checks.nothing_lost: … and most lines are again as they were, marks and all {few}")
+
+# (two balloons side by side: a copy that took the other one's words along loses them, a right copy stays as it is)
+wrong = []
+for s in langs.LANGS:
+    sep = langs.source(s).joiner
+    for i, k in ((1, 5), (5, 1), (6, 0), (3, 2)):
+        own, other = TEXTS[s][i], TEXTS[s][k]
+        rest = [(checks._read_letters(x), checks._read_letters(x), n == k) for n, x in enumerate(TEXTS[s]) if n != i]
+        for copy in (own, sep.join((own, other)), sep.join((other, own))):
+            got = checks.only_its_own(copy, own, rest, sep)
+            if got != own:
+                wrong.append((s, i, k, copy == own, got))
+check(not wrong, f"checks.only_its_own: every language: the other balloon's words go, nothing else is touched {wrong[:3] or ''}")
+
+# (the page's texts one piece too far, or two exchanged: each piece gets its own again; right copies stay)
+wrong = []
+for s in langs.LANGS:
+    own = [checks._read_letters(x) for x in TEXTS[s]]
+    for order in ([*range(1, len(own)), 0], [len(own) - 1, *range(len(own) - 1)], [5, 1, 2, 3, 4, 0, 6, 7, 8], [0, 1, 4, 3, 2, 5, 6, 7, 8], list(range(len(own)))):
+        got = checks.in_the_wrong_piece({n: (own[n], own[k], own[k], []) for n, k in enumerate(order)})
+        if got != {n: order.index(n) for n, k in enumerate(order) if n != k}:
+            wrong.append((s, order, got))
+check(not wrong, f"checks.in_the_wrong_piece: every language: every text back at its own piece, right ones stay {wrong[:3] or ''}")
 
 # ---- 3. what the line check says: nothing hard about an honest line, "source_lang" or "echo" about the source given back
 wrong, missed = [], []

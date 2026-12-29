@@ -3506,6 +3506,9 @@ class Jobs:
         if ev.get("drawn_error"):   # (worker/drawn_shape.py, the same)
             self.log(f"[transapp] {jid}: page {ev.get('name')}: the look for faces taken for balloons ended with {ev['drawn_error']}; "
                      "the page stays as it was found")
+        if ev.get("bare_error"):   # (worker/bare_shape.py, the same)
+            self.log(f"[transapp] {jid}: page {ev.get('name')}: the look for balloons without an outline ended with {ev['bare_error']}; "
+                     "the page stays as it was found")
         return str(ev["error"]) if ev.get("error") else None
 
     def _worker_ask(self, jid, cmd, page, req, state):
@@ -3849,7 +3852,7 @@ class Jobs:
                     if not nums:
                         continue
                     try:
-                        texts.update(self._read_pieces(jid, src, pics[0], crops, nums))
+                        texts.update(self._read_pieces(jid, page, src, pics[0], crops, dict(units), nums))
                     except Stopped:
                         raise
                     except Exception as e:   # noqa: BLE001
@@ -3864,27 +3867,35 @@ class Jobs:
                  f"{n} changed")
         _write(lp, lay)
 
-    def _read_pieces(self, jid, src, page_jpg, crops, nums):
-        """One copying request for the pieces `nums` (+ one retry when the answer is no usable JSON or misses pieces; the
-        answer with more pieces is kept, as the test's run_model) -> {n: text}. Temperature 0, no response schema."""
+    def _read_pieces(self, jid, page, src, page_jpg, crops, units, nums):
+        """One copying request for the pieces `nums` ({n: unit}) + at most one more -> {n: text}. Temperature 0, no response schema.
+        An answer without any piece in it, but with an end: the whole request again with the test's retry line. Else only the
+        pieces still missing are asked again. After an answer that broke off (the model wrote a drawn sound on without end) these are
+        the lines only, the one it broke off in at the end: the sounds keep the finder's text, and without a line there is no second
+        request. The answer's room: translate.piece_room (another program's model may think first: PIECE_TOKENS)."""
+        def ask(m, ns):
+            room = translate.piece_room([units[n] for n in ns]) if getattr(self.llm, "mode", "") == "managed" else translate.PIECE_TOKENS
+            return self.chat(jid, m, room, None, "page_pieces", temperature=0)
         msgs = translate.piece_messages(src, page_jpg, crops, nums)
-        best, why, answer = {}, None, None
-        for attempt in (1, 2):
-            m = msgs if attempt == 1 else translate.piece_retry(msgs, answer, why, nums)
-            try:
-                answer = self.chat(jid, m, translate.PIECE_TOKENS, None, "page_pieces", temperature=0)
-            except Stopped:
-                raise
-            except Exception:   # noqa: BLE001 - the first answer's pieces still count; a first failure goes to the caller
-                if attempt == 1:
-                    raise
-                break
-            got, why = translate.parse_pieces(answer, nums)
-            if len(got) > len(best):
-                best = got
-            if why is None:
-                break
-        return best
+        answer = ask(msgs, nums)
+        got, why = translate.parse_pieces(answer, nums)
+        if why is None:
+            return got
+        again = [n for n in nums if n not in got]
+        if why == translate.BROKE_OFF:
+            again = [n for n in again[1:] + again[:1] if units[n].get("kind") != "sfx"]
+        more = {}
+        try:
+            if again:
+                more, _why = translate.parse_pieces(ask(translate.piece_messages(src, page_jpg, crops, again) if got or why == translate.BROKE_OFF
+                                                        else translate.piece_retry(msgs, answer, why, nums), again), again)
+        except Stopped:
+            raise
+        except Exception as e:   # noqa: BLE001 - the first answer's pieces still count
+            why += f"; the second request failed ({type(e).__name__})"
+        self.log(f"[transapp] {jid} page {page}: {len(got)} of {len(nums)} found pieces copied at first ({why}), "
+                 f"{len(again)} asked again, {len(more)} came")
+        return {**more, **got}
 
     def _translate(self, jid, pages, on_page=None):
         job = self.read(jid)
@@ -4464,7 +4475,9 @@ class Jobs:
             # a line that lost a sentence is asked sentence by sentence in that same request (translate.by_sentence)
             pieces, whose = translate.by_sentence(
                 [{**u, "shown": u["seams"]} if u["id"] in seams else u for u in bad],
-                {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src)
+                {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src,
+                {u["id"] for u in bad if u.get("kind") != "sfx"
+                 and checks.broke_off(u["src"], translate.tr_of(res["units"][str(u["id"])]), src, dst)})
             parts = self._fit_parts(jid, page, pieces, src, dst, opts, glossary, prev, ctx, pic, locked)
         if parts:
             more, proven = {"units": {}, "names": {}}, set()
@@ -4483,7 +4496,7 @@ class Jobs:
                 more["names"].update({a: b for a, b in (got.get("names") or {}).items() if a not in more["names"]})
             sent = {u["id"] for part, _p in parts for u in part}
             if whose:
-                whole = translate.joined(more["units"], whose, dst)   # (a sentence in a part not asked has no answer)
+                whole = translate.joined(more["units"], whose, dst, pieces)   # (a sentence in a part not asked has no answer)
                 more["units"] = {str(u["id"]): {**res["units"][str(u["id"])], "tr": whole.get(u["id"], "")} for u in bad}
                 sent = {whose[n] for n in sent}
             bad = [u for u in bad if u["id"] in sent]

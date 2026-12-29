@@ -24,6 +24,7 @@ RING, INSIDE, REACH = 0.65, 0.55, 0.55
 RING_PAD = (12, 80)     # px: the ring round the box (half the box's short side, within these)
 WIDE_PAD = (48, 240)    # px: the wide window (the short side or a quarter of the long side, within these)
 MIN_RING_PX = 50        # fewer ground pixels in the ring than this: nothing to tell (no mark)
+FAINT = 50              # letters nearer than this to the colour round them (per channel, of 255) hardly show (usual ones: about 200)
 
 
 def _dominant(px):
@@ -81,19 +82,42 @@ def ground_of(m):
     return "plain" if m["ring"] >= RING and m["inside"] >= INSIDE and m["reach"] >= REACH else "art"
 
 
+def faint(im_np, u):
+    """Do a piece's letters hardly stand out from what they stand on (an artist's signature, nearly white on white)? The colour of
+    the box's edge is the ground; the strongest 1 % of the box's pixels stand for the letters. A panel's frame that runs along
+    an edge of the box (a signature stands just under it) is left out."""
+    H, W = np.asarray(im_np).shape[:2]
+    x0, y0, x1, y1 = [int(round(float(v))) for v in u["bbox"]]
+    c = np.asarray(im_np)[max(0, y0):max(0, min(H, y1)), max(0, x0):max(0, min(W, x1)), :3].astype(np.int16)
+    if c.shape[0] < 3 or c.shape[1] < 3:
+        return False
+    edge = np.median(np.concatenate([c[0], c[-1], c[:, 0], c[:, -1]]), axis=0)
+    d = np.abs(c - edge).max(axis=2)
+    for _side in range(4):
+        n = 0
+        while n < len(d) // 6 and np.median(d[n]) >= FAINT:
+            n += 1
+        d = np.rot90(d[n:])
+    return float(np.percentile(d, 99)) < FAINT
+
+
 def mark(im_np, units, tlab, blab):
     """Sets `ground` on every unit given that is off a balloon ("plain" / "art"; none when there is too little ground to
-    tell). The reader (detect) marks all its units; the finder's merge (qwen_merge) only the units it made."""
+    tell), and `faint` where its letters hardly show. The reader (detect) marks all its units; the finder's merge (qwen_merge)
+    only the units it made."""
     if im_np is None or tlab is None:
         return
     for u in units:
         if not isinstance(u, dict):
             continue
+        u.pop("faint", None)
         if u.get("bubble") is not None:
             u.pop("ground", None)
             continue
         try:
             g = ground_of(measure(im_np, tlab, blab, u))
+            if u.get("bbox") and faint(im_np, u):
+                u["faint"] = True
         except (ValueError, TypeError, IndexError, OverflowError):   # OverflowError: a non-finite box
             g = None
         if g:

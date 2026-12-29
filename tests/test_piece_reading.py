@@ -6,7 +6,9 @@ multi-block unit, empty, echo, missing; later stages keep it). Made-up pages and
 Usage: <python> tests/test_piece_reading.py"""
 import base64
 import io
+import json
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
@@ -96,6 +98,93 @@ check(P('Sure: {"1": "a", "3": "b",}', [1, 2, 3]) == ({1: "a", 3: "b"}, "missing
 check(P('{"x": 1}', [1]) == ({}, "the JSON object has none of the piece numbers"), "parse: none of the numbers")
 check(P("no json here", [1]) == ({}, "no JSON object"), "parse: no object")
 check(P('{"1": null, "2": 7, "9": "no"}', [1, 2]) == ({1: "", 2: "7"}, None), "parse: null -> '', number -> text, unasked dropped")
+# an answer that breaks off (its limit, mostly in a drawn sound written on without end) or does not parse: what stands whole counts
+OFF = translate.BROKE_OFF
+check(P('{"1": "a", "2": "b", "3": "clapclapclapclapclapclap', [1, 2, 3]) == ({1: "a", 2: "b"}, OFF), "parse: broken off inside a piece: the pieces before it")
+check(P('```json\n{"Piece 1": "a", "2": "clapclap', [1, 2]) == ({1: "a"}, OFF), "parse: … in an open code fence, 'Piece N' keys")
+check(P('{"1": "clapclapclap', [1, 2]) == ({}, OFF) and P('{', [1]) == ({}, OFF), "parse: … in the first piece: nothing, and told apart from no answer")
+check(P('{"1": "a", "2": "b"', [1, 2, 3]) == ({1: "a"}, OFF), "parse: … just behind a piece: that one is asked again (it may go on)")
+check(P('{"1": "a\nb", "2": "c"}', [1, 2]) == ({1: "a\nb", 2: "c"}, None), "parse: a real line break inside a text is no fault")
+check(P('{"1": "a", "2": "he said "no", then left", "3": "c"}', [1, 2, 3]) == ({1: "a"}, "no JSON object"),
+      "parse: a quote inside a text: the pieces before it, never half a text")
+check(P('{"1": "a", "7": "no", "1": "z", "2": "clap', [1, 2]) == ({1: "a"}, OFF), "parse: broken off: unasked dropped, the first of two counts")
+said = {1: 'He said "no", {then} left.', 2: "", 3: "あ\nい", 4: "C:\\x, \"5\": y", 5: "...", 6: "12, 13"}
+whole, wrong = json.dumps({str(k): v for k, v in said.items()}, ensure_ascii=False), []
+for cut in range(len(whole)):
+    part, why = P(whole[:cut], list(said))
+    if why is None or any(said[k] != v for k, v in part.items()) or list(part) != list(said)[:len(part)]:
+        wrong.append((cut, part, why))
+check(not wrong and P(whole, list(said)) == (said, None), f"parse: cut at every place: whole pieces only, in their order ({wrong[:2]})")
+U = [{"kind": "text", "src": "x" * 100}] * 3
+check(translate.piece_room(U) == 848 and translate.piece_room(U * 100) == translate.PIECE_TOKENS and translate.piece_room([{"src": None}, {}]) == 232,
+      "room: by the pieces and the letters the finder saw, never over the old limit")
+
+# ---- two or three letters the copy left out (checks.nothing_lost): back in the line, and the line is marked as read once only there
+for a, b, want in (("暗", "暗くて…", "暗くて…"), ("窓を閉めた。", "誰かが窓を閉めた。", "誰かが窓を閉めた。"), ("暗くて…", "暗くて…", "暗くて…"), ("暗い夜。", "暗くて…", "暗い夜。")):
+    one = {"finder": "fast", "w": 100, "h": 100, "blocks": [{"id": 1, "bbox": [0, 0, 9, 9], "found": True, "src": b}], "units": [{"id": 1, "blocks": [1], "bbox": [0, 0, 9, 9], "src": b}]}
+    translate.apply_piece_reading(one, {1: a}, "ja")
+    x = one["units"][0]
+    check(x["src"] == one["blocks"][0]["src"] == want and x["src_finder"] == b and bool(x.get("put_back")) == (want != a), f"few letters: {a} beside {b} -> {want} ({x})")
+
+# ---- the two requests of a page (jobs.Jobs._read_pieces), with a stand-in for the model
+import types  # noqa: E402
+from transapp import jobs  # noqa: E402
+
+
+def two(answers, kinds, mode="managed", src="CLAP CLAP"):
+    """-> (the copies, [(numbers asked, messages, room)], the log)."""
+    asked, log = [], []
+
+    def chat(jid, m, room, schema, name, temperature):
+        text = m[0]["content"][-1]["text"]
+        asked.append(([int(x) for x in re.search(r"Pieces to read: ([\d, ]+)\.", text)[1].split(",")], len(m), room, len(m[0]["content"])))
+        a = answers[len(asked) - 1]
+        if isinstance(a, Exception):
+            raise a
+        return a
+    me = types.SimpleNamespace(llm=types.SimpleNamespace(mode=mode), chat=chat, log=log.append)
+    us = {n: {"kind": "sfx" if k == "s" else "text", "src": src} for n, k in enumerate(kinds, 1)}
+    try:
+        return jobs.Jobs._read_pieces(me, "job", "004", "en", b"page", {n: b"crop" for n in us}, us, list(us)), asked, log
+    except Exception as e:   # noqa: BLE001
+        return e, asked, log
+
+
+def reply(ns, end="}"):
+    return "{" + ", ".join(f'"{n}": "line {n}"' for n in ns) + end
+
+
+LOOP = ', "%d": "' + "CLAP" * 900
+got, asked, log = two([reply([1], LOOP % 2), reply([4, 6])], "tsststss")
+check(got == {1: "line 1", 4: "line 4", 6: "line 6"} and [a[0] for a in asked] == [[1, 2, 3, 4, 5, 6, 7, 8], [4, 6]] and asked[1][1] == 1,
+      f"broken off in a sound: the pieces before it are kept, then the missing lines only, without the long answer ({got}, {asked})")
+check(asked[0][2] == 200 + 8 * 34 and asked[1][2] == 200 + 2 * 34 and asked[1][3] == 2 + 2 * 2 + 1, f"… each with the room and the pictures of its own pieces ({asked})")
+check(len(log) == 1 and "page 004: 1 of 8" in log[0] and OFF in log[0] and "2 asked again, 2 came" in log[0] and "CLAP" not in log[0] and "line" not in log[0],
+      f"… and the log says why, without a word of the page ({log})")
+got, asked, log = two([reply([1, 2], LOOP % 3)], "ttssss")
+check(got == {1: "line 1", 2: "line 2"} and len(asked) == 1, f"broken off and only sounds are missing: no second request ({got}, {asked})")
+got, asked, log = two([reply([1], LOOP % 2), reply([3], LOOP % 4)], "ttts".replace("s", "t"))
+check([a[0] for a in asked] == [[1, 2, 3, 4], [3, 4, 2]] and got == {1: "line 1", 3: "line 3"}, f"broken off in a line: that one is asked last; twice at most ({got}, {asked})")
+got, asked, log = two([LOOP[2:] % 1, "{" + LOOP[2:] % 3], "sstt")
+check(got == {} and len(asked) == 2, f"nothing in both answers: two requests, the finder's text stays ({got}, {asked})")
+got, asked, log = two([reply([1, 2, 4]), reply([3])], "ttst")
+check(got == {1: "line 1", 2: "line 2", 3: "line 3", 4: "line 4"} and asked[1][0] == [3], f"a piece left out: only that one again, a sound too ({got}, {asked})")
+got, asked, log = two(["I cannot read that.", reply([1, 2])], "ts")
+check(got == {1: "line 1", 2: "line 2"} and asked[1][:2] == ([1, 2], 3), f"no piece at all in the answer: the whole request again with the retry line, as before ({got}, {asked})")
+got, asked, log = two([reply([1, 2])], "ts")
+check(got == {1: "line 1", 2: "line 2"} and len(asked) == 1 and not log, "a good answer: one request, nothing in the log")
+got, asked, log = two([reply([1]), RuntimeError("away")], "tt")
+check(got == {1: "line 1"} and "RuntimeError" in log[0], f"the second request fails: the first answer's pieces count ({got}, {log})")
+check(isinstance(two([RuntimeError("away")], "tt")[0], RuntimeError), "the first request fails: the caller is told")
+check(isinstance(two([reply([1]), jobs.Stopped()], "tt")[0], jobs.Stopped), "a Stop stays a Stop")
+check(two([reply([1, 2])], "tt", mode="external")[1][0][2] == translate.PIECE_TOKENS, "another program's model (it may think first) keeps the full room")
+# the page with 29 times the same clapping between 7 lines
+kinds = "tsssssssssttt" + "s" * 7 + "tt" + "s" * 9 + "t" + "s" * 4
+lines = [n for n, k in enumerate(kinds, 1) if k == "t"]
+got, asked, log = two([reply([1], LOOP % 2), reply(lines[1:])], kinds, src="CLAPCLAP\nCLAPCLAP")
+check(len(kinds) == 36 and len(lines) == 7 and sorted(got) == lines and sum(a[2] for a in asked) < translate.PIECE_TOKENS,
+      f"the clapping page: every line is copied, with less room in all than one request had ({sorted(got)}, {[a[2] for a in asked]})")
+
 check(translate.too_long_for_context("the translator model answered 400: the request exceeds the available context size"),
       "halves: a 400 naming the context")
 check(not translate.too_long_for_context("the translator model answered 401: context") and
@@ -190,5 +279,193 @@ try:
 except Exception:   # noqa: BLE001
     ok = False
 check(ok, "damaged ids in blocks / a unit's block list are skipped")
+
+# ---- a copy that took the words of another piece along (the close-up shows the balloon next door too): checks.only_its_own takes them
+# out again. Made-up lines
+from transapp import checks  # noqa: E402
+L = checks._read_letters
+
+
+def own(copy, finder, others, sep=" "):
+    return checks.only_its_own(copy, finder, [(L(a), L(b), shown) for a, b, shown in others], sep)
+
+
+NEXT = "The kettle is boiling! Who left it on?"
+for copy, finder, others, sep, want, why in (
+        ("Where are my keys?! " + NEXT, "Where are my keys?!", [(NEXT, NEXT, True)], " ", "Where are my keys?!", "behind its own"),
+        (NEXT + " Where are my keys?!", "Where are my keys?!", [(NEXT, NEXT, True)], " ", "Where are my keys?!", "before its own"),
+        ("Where are The kettle is boiling! my keys?!", "Where are my keys?!", [(NEXT, NEXT, True)], " ", "Where are my keys?!", "in its middle, a part of the neighbour's"),
+        ("Where are my keys?! " + NEXT, "Where are my keys?!", [(NEXT, NEXT, False)], " ", "Where are my keys?!", "copied from the page picture: the close-up does not show it"),
+        ("Yes! Where are my keys?! " + NEXT, "Where are my keys?!", [("Yes! Yes, dear.", "Yes! Yes, dear.", True), (NEXT, NEXT, True)], " ", "Yes! Where are my keys?!", "three letters more are too few to tell"),
+        ("Come in. Where are my keys?! " + NEXT, "Where are my keys?!", [("Come in.", "Come in.", True), (NEXT, NEXT, True)], " ", "Where are my keys?!", "two neighbours"),
+        ("Where are my keys?! The ketlle is boiling! Who left it on?", "Where are my kevs?!", [("The kettle is boiIing! Who left it on?", NEXT, True)], " ", "Where are my keys?!", "a letter read otherwise here and there"),
+        ("“Where are my keys?!” “" + NEXT + "”", "Where are my keys?!", [(NEXT, NEXT, True)], " ", "“Where are my keys?!”", "each with its own quotes"),
+        ("“" + NEXT + "” “Where are my keys?!”", "Where are my keys?!", [(NEXT, NEXT, True)], " ", "“Where are my keys?!”", "… before its own"),
+        ("鍵はどこ？！やかんが沸いてるよ！", "鍵はどこ？！", [("やかんが沸いてるよ！", "やかんが沸いてるよ！", True)], "", "鍵はどこ？！", "Japanese"),
+        ("这里太冷了。我不去！你自己去吧…", "你自己去吧…", [("谁去开门？这里太冷了。我不去！", "谁去开门？这里太冷了。我不去！", False)], "", "你自己去吧…", "Chinese"),
+        ("열쇠 어디 있어?! 주전자가 끓고 있잖아!", "열쇠 어디 있어?!", [("주전자가 끓고 있잖아!", "주전자가 끓고 있잖아!", True)], " ", "열쇠 어디 있어?!", "Korean"),
+        ("Где мои ключи?! Чайник уже кипит!", "Где мои ключи?!", [("Чайник уже кипит!", "Чайник уже кипит!", True)], " ", "Где мои ключи?!", "Russian"),
+        (NEXT, "Tap tap tap tap tap", [("Ouch! " + NEXT, "Ouch! " + NEXT, True)], " ", "", "nothing of its own: empty, the finder's text stays")):
+    got = own(copy, finder, others, sep)
+    check(got == want, f"a neighbour's words are taken out, {why} ({got!r})")
+SAME = "Where are my keys?! The kettle is boiling!"
+for copy, finder, others, sep, why in (
+        (SAME, SAME, [(NEXT, NEXT, True)], " ", "the finder saw them here too"),
+        ("Tap tap tap tap", "Tap tap", [("Tap tap", "Tap tap", True)], " ", "a sound said more often than the finder saw"),
+        (SAME, "Where are my keys?!", [(NEXT, "What a morning!", True)], " ", "the other piece does not say them any more: they would leave the page"),
+        ("Where are my keys?! " + NEXT, "Where are my keys?!", [(NEXT, "The kettle is boiling!", True)], " ", "the other piece has lost the end of the line: it stands only here"),
+        (SAME, "Where are my keys?!", [("What a morning!", NEXT, True)], " ", "the finder did not see them there"),
+        (SAME, "Whoosh xx zzz", [(NEXT, NEXT, True)], " ", "what is left is not what the finder saw: the two readings differ anyway"),
+        ("Where are my keys?! Come in.", "Where are my keys?!", [("Come in.", "Come in.", False)], " ", "short words, and the close-up does not show them"),
+        ("Where are my unkettled keys?!", "Where are my keys?!", [("kettle", "kettle", True)], " ", "a part of a word"),
+        (NEXT, "Tap tap tap tap tap", [("Ouch! " + NEXT, "Ouch! " + NEXT, False)], " ", "a copy of nothing else, but not from the close-up"),
+        ("ANNA", "AMMA", [("ANNA, come here!", "ANNA, come here!", True)], " ", "a name on a sign that a balloon says too"),
+        ("鍵はどこ", "", [("鍵はどこ", "鍵はどこ", True)], "", "the finder has no text here"), ("", "Where", [(NEXT, NEXT, True)], " ", "no copy"),
+        ("Where are my keys?!", "Where are my keys?!", [], " ", "no other piece")):
+    got = own(copy, finder, others, sep)
+    check(got == copy, f"nothing is taken out: {why} ({got!r})")
+
+
+def two(copy_a, copy_b, box_b=(0, 60, 90, 100), seen_a="Where are my keys?!", seen_b=NEXT, **kw):
+    """A page of two found pieces and their copies -> its two units."""
+    page = {"finder": "fast", "w": 100, "h": 100, "blocks": [{"id": 5, "bbox": [0, 0, 90, 50], "found": True, "src": seen_a}, {"id": 6, "bbox": list(box_b), "found": True, "src": seen_b}],
+            "units": [{"id": 1, "blocks": [5], "bbox": [0, 0, 90, 50], "src": seen_a, **kw}, {"id": 2, "blocks": [6], "bbox": list(box_b), "src": seen_b}]}
+    n = translate.apply_piece_reading(page, {1: copy_a, 2: copy_b}, "en")
+    return page["units"], page["blocks"], n
+
+
+us, bs, n = two("Where are my keys?!\nThe kettle is boiling!\nWho left it on?", NEXT)
+check([x["src"] for x in us] == [x["src"] for x in bs] == ["Where are my keys?!", NEXT] and not any("put_back" in x for x in us) and n == 0,
+      f"a page: each balloon has its own words again, unit and block, no mark: both readings agree ({us})")
+us, bs, n = two(SAME, "Where are my keys?! " + NEXT)
+check([x["src"] for x in us] == ["Where are my keys?!", NEXT], f"a page: both copies took the other's words ({us})")
+us, bs, n = two(SAME, "Who left it on?")
+check([x["src"] for x in us] == ["Where are my keys?!", NEXT] and us[1].get("put_back") is True,
+      f"a page: the neighbour's own copy left them out: they are put back there first, then taken out here ({us})")
+us, bs, n = two(NEXT, NEXT, box_b=(0, 50, 90, 100), seen_a="Tap tap tap tap tap")
+check(us[0]["src"] == bs[0]["src"] == us[0]["src_finder"] == "Tap tap tap tap tap" and us[0]["put_back"] is True,
+      f"a page: nothing but the neighbour's words: the finder's text, read once only ({us[0]})")
+us, bs, n = two(SAME, "", box_b=(0, 60, 90, 100))
+check(us[0]["src"] == "Where are my keys?!" and us[1]["src"] == NEXT, "a page: the neighbour has the finder's text (its copy came back empty): its words all the same")
+
+
+# ---- copies that ARE another piece's text (the model answered the page's pieces in another order): each goes back to its own place, for the
+# whole page at once, and no text the finder saw leaves the page: checks.in_the_wrong_piece. Made-up lines; seen on real pages 12-29
+def page_of(seen, copies, src="en", apart=200):
+    """A page of found pieces one under the other (`apart` px: under 60 their close-ups show each other) -> (the texts, put_back?, number changed)."""
+    boxes = [[0, i * apart, 90, i * apart + 50] for i in range(len(seen))]
+    lay = {"finder": "fast", "w": 100, "h": 9000, "blocks": [{"id": i + 1, "bbox": b, "found": True, "src": t} for i, (b, t) in enumerate(zip(boxes, seen))],
+           "units": [{"id": i + 1, "blocks": [i + 1], "bbox": b, "src": t} for i, (b, t) in enumerate(zip(boxes, seen))]}
+    n = translate.apply_piece_reading(lay, {k + 1: c for k, c in enumerate(copies) if c is not None}, src)
+    if [u["src"] for u in lay["units"]] != [b["src"] for b in lay["blocks"]]:
+        return "unit and block differ", None, n
+    return [u["src"] for u in lay["units"]], [bool(u.get("put_back")) for u in lay["units"]], n
+
+
+A, B, D, E = "There! That is the last nail.", "We can dry both pairs of boots by the stove.", "We are late again.", "Then run!"
+for seen, copies, want, back, why in (
+        ([A, B], [B, A], [A, B], [0, 0], "two exchanged"),
+        ([A, B, D], [D, A, B], [A, B, D], [0, 0, 0], "three in a ring"),
+        ([A, B, D, E], [B, A, E, D], [A, B, D, E], [0, 0, 0, 0], "two pairs"),
+        ([A, B, D, E], ["Tap tap", A, B, D], [A, B, D, E], [0, 0, 0, 1], "a row of them one too far: the last one's text stood nowhere"),
+        ([A, B, D], [A, A, B], [A, B, D], [0, 0, 1], "… and the first one right"),
+        ([A, B, D], [A, B, B], [A, B, D], [0, 0, 1], "one said twice, one nowhere"),
+        (["There! Thut is the lost nail.", "We con dry both pairs of boots by the stowe."], [B, A], [A, B], [0, 0], "the better reading moves along, the finder's slips do not come back"),
+        (["Quiet!", "Only this once!"], ["Quiet! Only this once!", "Quiet!"], ["Quiet!", "Only this once!"], [0, 1], "one has both, the other the first one's"),
+        (["Mar-vel-lous!", "You did bring your own cup...", "...then we can have the tea now."], ["", "Mar-vel-lous!", "You did bring your own cup... ...then we can have the tea now."],
+         ["Mar-vel-lous!", "You did bring your own cup...", "...then we can have the tea now."], [0, 1, 0], "three in a chain; the dots before a sentence stay with it"),
+        (["Yes!", "No!"], ["No!", "Yes!"], ["Yes!", "No!"], [0, 0], "two short ones")):
+    for apart in (200, 55):
+        got, marks, _n = page_of(seen, copies, apart=apart)
+        check(got == want and marks == [bool(x) for x in back], f"every text at its own place: {why} ({got}, {marks})")
+PAGE = "Page seven of Birdlands: \"The Nests of Nightingales\", at once!"
+got, marks, _n = page_of(["Carlos!", PAGE], ["", "Carlos! Page seven of B \"The Nests of Nightin , at once!"], apart=55)
+check(got == ["Carlos!", PAGE] and marks == [False, True], f"the neighbour's word taken along, and words that break off: the finder's text ({got}, {marks})")
+got, marks, _n = page_of(["Carlos!", PAGE], ["Carlos!", "Page seven of B \"The Nests of Nightin , at once!"], apart=55)
+check(got[1].startswith("Page seven of B \""), f"… words that break off alone are left as before ({got})")
+for src, a, b, c in (("ja", "玄関にあるのは母の傘です", "先生が探していた鍵はこれですね", "もう行きましょう"), ("zh-hans", "这里太冷了，我不去！", "王小明，等一下！", "伞在我这里"),
+                     ("ko", "열쇠 어디 있어?!", "주전자가 끓고 있잖아!", "그럼 뛰어!"), ("ru", "Где мои ключи?!", "Чайник уже кипит!", "Тогда беги!"),
+                     ("fr", "C'est le dernier clou !", "On peut sécher les bottes ici...", "Bon voyage, Martine.")):
+    got = page_of([a, b, c], [b, c, a], src)
+    check(got[0] == [a, b, c] and not any(got[1]), f"… in {src} ({got})")
+for seen, copies, why in (
+        (["Quiet!", "Quiet!"], ["Quiet!", "Quiet!"], "two balloons that say the same"),
+        (["Quiet!", "Quiet!", A], ["Quiet!", "Quiet!", A], "… beside another one"),
+        (["Clop", "Clap"], ["Clap", "Clap"], "a sound the finder misread, the same one drawn beside it"),
+        (["AMMA", "Anna!"], ["ANNA", "Anna!"], "a name on a sign, and a balloon that calls it"),
+        ([A, B], [A, "We can try both bears of roots by the store."], "a line read otherwise"),
+        (["Tap tap", A], ["Whoosh! Who is there?", A], "a line the finder did not see at all"),
+        (["Yes", "Yes, dear, I am coming."], ["Yes", "Yes, dear, I am coming."], "one text begins with the other")):
+    got, marks, _n = page_of(seen, copies, apart=55)
+    check(got == copies and not any(marks), f"no copy is moved: {why} ({got}, {marks})")
+check(page_of(["Hallo", "", "!!!"], ["Hallo", "Hallo", "???"])[0] == ["Hallo", "Hallo", "???"], "a piece without letters in the finder's reading takes its copy as before")
+# … and copies that are only partly another piece's, pieces read badly by the finder, balloons of marks only
+KNOW, KNEW, LONG = "I know. Nothing to explane.", "I know. Nothing to explain.", "We can dry both pairs of boots by the stove before the evening is over."
+TWICE = "The wind rose. The light went out."
+for seen, copies, want, back, why in (
+        ([KNOW, LONG], [KNEW + " " + LONG, LONG], [KNEW, LONG], [0, 0], "its own text with a slip of the finder's, and the longer one next door: only that goes, no mark"),
+        ([KNOW, LONG], [LONG + " " + KNEW, LONG], [KNEW, LONG], [0, 0], "… the other way round"),
+        ([TWICE + " " + TWICE, A], [TWICE, TWICE], [TWICE, A], [0, 1], "a text the finder read twice over: the piece's own copy is as good as the one that gives way"),
+        (["Back to bed! Go!", "Zooom", D], ["Zium!", "And now you are awake again? Back to bed! Go!", D], ["And now you are awake again? Back to bed! Go!", "Zooom", D], [0, 1, 0], "the finder missed some of the words"),
+        (["!!!", A, B], [A, "!!!", B], ["!!!", A, B], [1, 0, 0], "a balloon of marks only exchanged with its neighbour"),
+        (["!!!", A, B], [A, B, "?!"], ["!!!", A, B], [1, 0, 0], "… and in a row"),
+        (["!!!", A], [A, A], [A, A], [0, 0], "… its copy stays where the other piece has its text")):
+    for apart in (200, 55):
+        got, marks, _n = page_of(seen, copies, apart=apart)
+        check(got == want and marks == [bool(x) for x in back], f"every text at its own place: {why} ({got}, {marks})")
+got, marks, _n = page_of(["什么？你是谁？", "谁在那儿？是我。"], ["什么？你是谁？", "什么？你是谁？"], "zh-hans")
+check(got == ["什么？你是谁？", "谁在那儿？是我。"] and marks == [False, True], f"a short line in Chinese said twice, one nowhere ({got}, {marks})")
+long = ["word%d and some more of it, " % i * 30 for i in range(3)]
+check(page_of(long, long[1:] + long[:1])[0] == [" ".join(x.split()) for x in long[1:] + long[:1]], "texts of more than READ_MOST letters are not compared")
+import time  # noqa: E402
+many = ["Line %d of a very full page, number %d." % (i, i * 7919) for i in range(150)]
+t0 = time.process_time()
+check(page_of(many, many)[0] == many and time.process_time() - t0 < 20, "150 pieces, all right: nothing moves, and it takes no time to speak of (%.1f s)" % (time.process_time() - t0))
+check(translate._in_close_up({"bbox": [10, 10, 50, 50]}, [[59, 10, 90, 50]]) and not translate._in_close_up({"bbox": [10, 10, 50, 50]}, [[60, 10, 90, 50]])
+      and not translate._in_close_up({"bbox": [10, 10, 50, 50]}, [None, "x", [20, 20, 20, 30], [1, 2]]) and not translate._in_close_up({}, []), "the close-up = the box and 10 px round it")
+# ---- a faint text off balloons with two different readings is a guess twice over: it stays as drawn (an artist's tiny signature)
+
+
+def faint(copy, seen="Fern", **kw):
+    page = {"finder": "fast", "w": 100, "h": 100, "blocks": [{"id": 1, "bbox": [60, 90, 90, 98], "found": True, "src": seen}],
+            "units": [{"id": 1, "kind": "text", "bubble": None, "blocks": [1], "bbox": [60, 90, 90, 98], "src": seen, "faint": True, **kw}]}
+    translate.apply_piece_reading(page, {1: copy}, "en")
+    return page["units"][0]
+
+
+u = faint("Queen of Diamonds")
+check(u.get("low") is True and u.get("keep_why") == "faint" and translate.keep_default(u, {}) is True, f"faint, read as two different texts: kept as drawn ({u})")
+check(translate.keep_default({**u, "keep": False}, {}) is False, "… until a person switches it to translate")
+for copy, kw, why in (("Queen of Diamonds", {"faint": False}, "letters that show"), ("Queen of Diamonds", {"bubble": 0}, "in a balloon"), ("Queen of Diamonds", {"kind": "sfx"}, "a sound"),
+                      ("Queen of Diamonds", {"hand": True}, "a text box a person added"), ("FERN!", {}, "both readings the same"), ("Ferns", {}, "nearly the same"), ("", {}, "no second reading")):
+    u = faint(copy, **kw)
+    check("keep_why" not in u and not u.get("low"), f"not kept for being faint: {why} ({u})")
+for copy, seen, why in (("え？", "え", "one letter, read alike twice"), ("えっ", "え", "… or with a small one behind it"),
+                        ("Nobody had been in the old house for years", "Naboby hed 6een im tne olb", "too long for a name: a line of the story")):
+    u = faint(copy, seen)
+    check("keep_why" not in u and not u.get("low"), f"not kept for being faint: {why} ({u})")
+check(faint("Queen of Diamonds", keep_why="logo")["keep_why"] == "logo", "a reason the reader gave stays")
+# the label of a close-up in the request is no text of the piece
+for copy, seen, want in (("Piece 1: Hello there", "Hello there", "Hello there"), ("piece 1：\nHello there", "Hello there", "Hello there"), ("Piece 1:", "Hello there", "Hello there"),
+                         ("Piece 2: Hello there", "Hello there", "Piece 2: Hello there"), ("Piece 1: the corner", "Piece I: the corner", "Piece 1: the corner"), ("One piece 1: no", "One piece 1: no", "One piece 1: no")):
+    u = faint(copy, seen, faint=False)
+    check(u["src"] == want, f"the request's label: {copy!r} is read as {u['src']!r}")
+
+import time  # noqa: E402
+import random  # noqa: E402
+rnd = random.Random(7)
+words = ["".join(rnd.choice("bdfgklmnprst") + rnd.choice("aeiou") for _ in range(rnd.randint(1, 4))) for _ in range(900)]
+for what, say in (("different lines", lambda i: " ".join(rnd.choice(words) for _ in range(16)).capitalize() + "."),
+                  ("nearly one line", lambda i: f"Number {i} says: the water in the river is cold today, take {i * 7} coats with you, and the lamp too.")):
+    many = {"finder": "fast", "w": 100, "h": 100, "blocks": [], "units": []}
+    for i in range(1, translate.PIECE_MAX + 1):
+        line, box = say(i), [0, i * 9, 90, i * 9 + 8]
+        many["blocks"].append({"id": i, "bbox": box, "found": True, "src": line})
+        many["units"].append({"id": i, "blocks": [i], "bbox": box, "src": line})
+    t0 = time.process_time()
+    translate.apply_piece_reading(many, {i: u["src"] + " " + many["units"][i % 400]["src"] for i, u in enumerate(many["units"], 1)}, "en")
+    took, right = time.process_time() - t0, sum(u["src"] == u["src_finder"] for u in many["units"])
+    check(took < 10 and right == (400 if what == "different lines" else 0),
+          f"a page of 400 pieces that all took the next one's words along, {what}: {took:.1f} s of work, {right} right")
 
 check.done()

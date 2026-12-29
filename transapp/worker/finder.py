@@ -776,7 +776,7 @@ def finder(job, names):
                 del used[p]
                 notes[p] = NOTE_EMPTY
     # the merge, page by page (layout and text mask written whole; the layout last, it marks the page done)
-    from . import drawn_shape, paper_box, see_through
+    from . import bare_shape, drawn_shape, paper_box, see_through
     for n, p in enumerate(pages, 1):
         emit(stage="placing found text", page=n, of=len(pages), name=p)
         lay = lays[p]
@@ -790,8 +790,12 @@ def finder(job, names):
         tl = np.asarray(Image.open(tp)) if os.path.isfile(tp) else None
         if p in used:
             src, items, drop = used[p]
-            from .qwen_merge import cut_joined, merge_page
+            from .qwen_merge import cut_joined, joined_rows, merge_page, part_finds, parted_outside, whole_again
+            lay, blab = bare_shape.again(lay, items, blab)   # (its balloons are looked for anew below, with the finder's words)
             was = len(lay.get("bubbles") or [])
+            blab = whole_again(lay, items, blab)
+            mended = blab is not held
+            items = part_finds(lay, joined_rows(lay, parted_outside(lay, items, im_np, blab), im_np, blab), im_np, blab)
             lay, blab = cut_joined(lay, items, im_np, blab)
             cut = len(lay.get("bubbles") or []) - was
             new, tl, added = merge_page(lay, items, im_np, blab, tl, opts)
@@ -809,10 +813,13 @@ def finder(job, names):
             emit(boxed_error=rec["boxed_error"], name=p)   # (the app logs it)
         new, blab, tl, drawn, wrong = drawn_shape.look(new, im_np, blab, tl, p)   # words on a face: the face is no balloon
         new, blab, seen, amiss = see_through.look(new, im_np, blab, tl, p)   # a balloon the drawing shines through: its own shape, not the panel's
+        new, blab, tl, bare, missed = bare_shape.look(new, im_np, blab, tl, p)   # a balloon without an outline, straight on the picture
         if seen:
             rec["through"] = seen
         if amiss:
             rec["through_error"] = amiss
+        if missed:
+            rec["bare_error"] = missed
         if wrong:
             rec["drawn_error"] = wrong
         if cut:
@@ -821,8 +828,11 @@ def finder(job, names):
             rec["boxed"] = boxed
         if drawn:
             rec["drawn"] = drawn
+        if bare:
+            rec["bare"] = bare
+        if drawn or bare:
             save_picture(Image.fromarray(tl.astype(np.int32), mode="I"), tp)
-        if boxed or cut or drawn or mended or seen:
+        if boxed or cut or drawn or mended or seen or bare:
             save_picture(Image.fromarray(blab), bp)   # (before the layout: a page stopped here is merged again, own_labels)
         write_json(os.path.join(log_dir, p + ".json"), rec)
         write_json(os.path.join(job, "layout", p + ".json"), new)

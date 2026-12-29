@@ -607,17 +607,21 @@ def halves(units, ask):
     return list(units[:i]), list(units[i:])
 
 
-def by_sentence(units, short, src):
+def by_sentence(units, short, src, broke=()):
     """The pieces of the line retry, a piece whose line lost a part of it (its id in `short`) as one piece per sentence: a
     small model that stops after a balloon's first sentence can stop there again when it is asked the same way, and a piece
     of one sentence has no such place. -> (pieces, {id asked: id of the unit}); the pieces are numbered 1, 2, 3 … in
     reading order. Nothing to cut: (units, {}). A piece with a reader's comment stays whole: the comment and the line so
     far (`wishes`) are about all of it, and would go along with every sentence. A sentence cut out is shown as it is: the
-    "shown" of its piece (`with_breaks`) holds all of them."""
+    "shown" of its piece (`with_breaks`) holds all of them. A piece whose line broke off at a pause (its id in `broke`:
+    `checks.broke_off`) is cut behind its pauses too."""
     cut = {}
     for u in units:
-        s = [x.strip() for x in checks.sentences(u.get("src") or "", src)] if u["id"] in short and not wishes([u], "", "") else []
-        if len(s) > 1 and "".join("".join(s).split()) == "".join(u["src"].split()):   # (every letter of the piece is asked)
+        text = checks._pause_folded(u.get("src")) if u["id"] in broke else u.get("src") or ""
+        s = [x.strip() for x in checks.sentences(text, src)] if u["id"] in short and not wishes([u], "", "") else []
+        if u["id"] in broke:
+            s = [y for x in s for y in checks.at_pauses(x, src)]
+        if len(s) > 1 and "".join("".join(s).split()) == "".join(text.split()):   # (every letter of the piece is asked)
             cut[u["id"]] = s
     if not cut:
         return units, {}
@@ -630,22 +634,24 @@ def by_sentence(units, short, src):
     return out, whose
 
 
-def joined(got, whose, dst):
+def joined(got, whose, dst, pieces=()):
     """The answers to `by_sentence`'s pieces -> {id of the unit: its whole line}, the sentences one after the other in the
-    source's order. A unit with a sentence that got no answer is left out: half a line is never put together."""
+    source's order. A unit with a sentence that got no answer is left out: half a line is never put together. `pieces` = what was
+    asked: a part that ended in a pause is closed with one, not with a full stop."""
     T = langs.target(dst)
-    lines = {}
+    lines, src = {}, {u["id"]: u.get("src") or "" for u in pieces}
     for n in sorted(whose):
-        lines.setdefault(whose[n], []).append(tr_of((got or {}).get(str(n))).strip())
+        lines.setdefault(whose[n], []).append((tr_of((got or {}).get(str(n))).strip(), src.get(n, "").rstrip(checks._SENT_CLOSE).endswith("…")))
     out = {}
     for i, parts in lines.items():
-        if not all(parts):
+        if not all(p for p, _paused in parts):
             continue
-        line = parts[0]
-        for p in parts[1:]:
+        line, paused = parts[0]
+        for p, later in parts[1:]:
             if line[-1].isalnum():   # (its sentence ended in the source: without a mark the two would read as one)
-                line += "。" if T.fullwidth_marks else "."
+                line += ("…" if T.fullwidth_marks else "...") if paused else "。" if T.fullwidth_marks else "."
             line += (" " if T.spaces else "") + p
+            paused = later
         out[i] = line
     return out
 
@@ -1620,7 +1626,8 @@ PIECE_CROP_MARGIN = 10      # page px around the box in a close-up
 PIECE_CROP_QUALITY = 92
 PIECE_RED = (230, 20, 20)
 PIECE_MAX = 400             # pieces of one page the decode child draws at most
-PIECE_TOKENS = 4096         # the answer's room
+PIECE_TOKENS = 4096         # the answer's room at most (piece_room)
+BROKE_OFF = "the answer broke off"   # parse_pieces: the answer has no end (it ran into its limit)
 # the label font: one of the app's own (bold, with digits), never a system path; Pillow's own font if it is missing
 PIECE_FONT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "fonts", "NanumGothic-Bold.ttf")
 
@@ -1778,10 +1785,41 @@ def _strip_answer(answer):
     return t.strip()
 
 
+def piece_room(units):
+    """How many tokens the answer of a copying request for these units may have, by the letters the finder saw. A model can write a drawn
+    sound on without end (a page with 29 times the same clapping: two answers of PIECE_TOKENS, six minutes, nothing usable). The good
+    copies of 167 pages need at most a quarter of this room; an answer that needs more is no loss (parse_pieces keeps its finished pieces)."""
+    return min(PIECE_TOKENS, 200 + 16 * len(units) + 2 * sum(len(str(u.get("src") or "")) for u in units))
+
+
+_NEXT_KEY = re.compile(r'\s*,?\s*(?=")')
+_COLON = re.compile(r"\s*:\s*")
+_VALUE_ENDS = re.compile(r'\s*(?:}|,\s*"[^"\d]{0,12}\d{1,4}"\s*:)')
+
+
+def _finished_pieces(t, numbers):
+    """{n: text} of the pieces that stand whole in an object that does not parse as one: from its start on, each value that ends
+    where the next key or the object's end follows (one that breaks off, or that a quote inside it cut short, ends the list)."""
+    out, read, i = {}, json.JSONDecoder(strict=False), t.find("{") + 1
+    while i:
+        try:
+            key, i = read.raw_decode(t, _NEXT_KEY.match(t, i).end())
+            v, i = read.raw_decode(t, _COLON.match(t, i).end())
+        except (ValueError, AttributeError, RecursionError):   # (AttributeError: no key or no colon there)
+            break
+        if not _VALUE_ENDS.match(t, i):
+            break
+        m = re.search(r"\d+", str(key))
+        if m and int(m[0]) in numbers:
+            out.setdefault(int(m[0]), v if isinstance(v, str) else ("" if v is None else json.dumps(v, ensure_ascii=False)))
+    return out
+
+
 def parse_pieces(answer, numbers):
     """The copying answer (the test's common.parse) -> ({n: text}, why or None): the first parsable JSON object from the left
     (a reasoning model's <think> part and a code fence removed); keys may be "3", 3 or "Piece 3"; why names what is
-    missing (no object, none of the numbers, missing pieces)."""
+    missing (no object, none of the numbers, missing pieces). An object that does not parse, or has no end (BROKE_OFF), still
+    gives the pieces that stand whole in it."""
     t = _strip_answer(answer)
     obj = None
     for s in [i for i, ch in enumerate(t) if ch == "{"]:
@@ -1817,7 +1855,10 @@ def parse_pieces(answer, numbers):
         if obj is not None:
             break
     if obj is None:
-        return {}, "no JSON object"
+        texts = _finished_pieces(t, numbers)
+        if len(texts) == len(set(numbers)):
+            return texts, None
+        return texts, BROKE_OFF if "{" in t and not t.endswith("}") else "no JSON object"
     texts = {}
     for k, v in obj.items():
         m = re.search(r"(\d+)", str(k))
@@ -1843,37 +1884,82 @@ def too_long_for_context(err):
     return bool(m) and int(m.group(1)) in (400, 413, 500) and any(w in low for w in ("context", "exceed", "too long", "n_ctx"))
 
 
+def _no_label(text, n, finder):
+    """A copy without the label its close-up had in the request ("Piece 3: …"), unless the finder saw that word in the piece too."""
+    m = re.match(r"\s*Piece\s*%d\s*[:：]" % n, text, re.I)
+    return text[m.end():] if m and "piece" not in (finder or "").casefold() else text
+
+
+def _in_close_up(u, boxes):
+    """Does the close-up of a piece (its box and PIECE_CROP_MARGIN round it) show any of these boxes?"""
+    x0, y0, x1, y1 = piece_box(u)
+    m = PIECE_CROP_MARGIN
+    for b in boxes:
+        b = piece_box({"bbox": b})
+        if not _empty_box(b) and min(x1 + m, b[2]) > max(x0 - m, b[0]) and min(y1 + m, b[3]) > max(y0 - m, b[1]):
+            return True
+    return False
+
+
 def apply_piece_reading(lay, texts, src, how="translator"):
     """The translator model's copy of the page's pieces: {n: text} (piece_units' numbers). Only units holding a block the
     finder placed (found) take it; the others keep the reader's text. A unit's new source = the reading with its line
     breaks folded as apply_reading folds them (the source's joiner); the old one is kept as "src_finder" on the unit, and
     on its block when the unit has one block only (block and unit then agree; a unit of several blocks keeps its blocks
-    as they are); words the finder saw and the copy leaves out are put back (checks.nothing_lost; "put_back" on the unit).
+    as they are); words the finder saw and the copy leaves out are put back (checks.nothing_lost; "put_back" on the unit), and
+    words the copy took from another piece of the page are taken out again (checks.only_its_own); a copy that is another piece's text
+    (two balloons exchanged, a row of them one too far) goes back to its own place, and a piece left without one keeps the finder's text
+    (checks.in_the_wrong_piece).
     An empty answer, none, or the instructions coming back keep the finder's text. A unit left with stray letters only
-    starts as "keep original". Marks the layout "finder_read" = how. -> number of units changed."""
+    starts as "keep original", and so does a text off balloons whose letters hardly show (`faint`, worker/ground.py) and whose
+    two readings are two different texts (checks.two_guesses): an artist's tiny signature, nearly white on white, was read as
+    two names nobody wrote and lettered; both are guesses, the drawn one stays (keep_why "faint"). Marks the layout "finder_read" = how. -> number of units changed."""
     sep = langs.source(src).joiner
     blocks = [b for b in _dicts(lay.get("blocks")) if _int(b.get("id")) is not None]
     found = {_int(b["id"]) for b in blocks if b.get("found")}
     by = {_int(b["id"]): b for b in blocks}
-    n = 0
-    for k, u in piece_units(lay):
+    n, rows, L = 0, {}, checks._read_letters
+    us = dict(piece_units(lay))
+    texts_of = {k: (u.get("src") or "",) * 2 for k, u in us.items()}   # {number: (what the finder saw, the text now)}
+    for k, u in us.items():
         ids = [i for i in (_int(x) for x in (u.get("blocks") if isinstance(u.get("blocks"), list) else [])) if i is not None]
         if k not in texts or not found.intersection(ids):
             continue
-        new = sep.join(str(texts[k] or "").split())
+        new = sep.join(_no_label(str(texts[k] or ""), k, u.get("src")).split())
         if not new or not_a_reading(new) or not_a_reading(new, _PIECE_INSTRUCTION):
             continue
         old = u.get("src") or ""
-        said, new = new, checks.nothing_lost(new, sep.join(old.split()), [sep.join(str(by[i].get("src") or "").split()) for i in ids if i in by], sep)
+        parts = [sep.join(str(by[i].get("src") or "").split()) for i in ids if i in by]
+        now = checks.nothing_lost(new, sep.join(old.split()), parts, sep)
+        texts_of[k] = (old, now)
+        rows[k] = (u, ids, old, new, now, parts)
+    where = {k: [by[i].get("bbox") for i in (_int(x) for x in (u.get("blocks") if isinstance(u.get("blocks"), list) else [])) if i in by]
+             for k, u in us.items()}
+    # copies that are another piece's text go to their own places first, for the whole page at once: from there on every piece is asked what it says now
+    back = {k: now != new for k, (_u, _ids, _old, new, now, _parts) in rows.items()}
+    moved = checks.in_the_wrong_piece({k: (L(old), L(rows[k][3] if k in rows else now), L(now), [q for q, bs in where.items() if q != k and _in_close_up(us[k], bs)])
+                                       for k, (old, now) in texts_of.items()})
+    for k, q in moved.items():
+        if q is None and not rows[k][2]:   # (the finder gave no text for it: the copy is all there is)
+            continue
+        old, parts = sep.join(rows[k][2].split()), rows[k][5]
+        now = checks.nothing_lost(rows[q][3], old, parts, sep) if q is not None else old
+        texts_of[k], back[k] = (rows[k][2], now), q is None or now != rows[q][3]
+    letters = {k: (L(a), L(b)) for k, (a, b) in texts_of.items()}
+    for k, (u, ids, old, _new, _now, _parts) in rows.items():
+        mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), [(*v, _in_close_up(u, where[q])) for q, v in letters.items() if q != k], sep)
+        new = mine or old   # (nothing of its own in it: the finder's text)
         u["src_finder"], u["src"] = old, new
         u.pop("put_back", None)
-        if new != said:
+        if back[k] or not mine:
             u["put_back"] = True   # (words read once only: the line is marked "Check", jobs.mark_readings)
         if len(ids) == 1 and ids[0] in by:
             b = by[ids[0]]
             b["src_finder"], b["src"] = b.get("src") or "", new
         if checks.junk_source(new, src):
             u["low"] = True
+        if u.get("faint") and u.get("bubble") is None and u.get("kind") == "text" and not u.get("hand") and checks.two_guesses(new, old):
+            u["low"], u["keep_why"] = True, u.get("keep_why") or "faint"
         n += new != old
     lay["finder_read"] = how
     return n

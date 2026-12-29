@@ -194,6 +194,21 @@ with headless.Session(cfg_of(**stand), user="u-rr", log=lambda *a: None) as s:
           "retry: no usable answer: the finder's text stays (and the page is marked done)")
     check(all(u["src"].startswith("よみ") for u in got["002"][2]), "retry: the next page is copied")
     fake.piece_answers = []
+# the first answer breaks off inside a piece (its limit): its finished pieces are kept, one more request for the lines missing
+with headless.Session(cfg_of(**stand), user="u-ro", log=lambda *a: None) as s:
+    n0 = len(fake.requests)
+    fake.piece_answers = ['{"1": "よみ1", "2": "' + "パチ" * 500]
+    j = s.new(files, {"src": "ja", "dst": "en"}, jid="reader-off")
+    job = s.run(j)
+    got = found_of(s, j)
+    rq = reads(n0)
+    kinds = [u["kind"] for u in got["001"][0]["units"]]
+    want = [n for n in list(range(3, len(kinds) + 1)) + [2] if kinds[n - 1] != "sfx"]
+    check(job["state"] == "done" and len(rq) == 3 and FakeLLM.piece_numbers(rq[1]) == want and len(rq[1]["messages"]) == 1,
+          f"broken off: page 1 asked once more, for the missing lines only, without the long answer ({[FakeLLM.piece_numbers(r) for r in rq]}, {kinds})")
+    check(all(u["src"].startswith("よみ") and "パチ" not in u["src"] for p in ("001", "002") for u in got[p][2] if u["kind"] != "sfx"),
+          "broken off: every line of both pages is the translator's copy, nothing of the half piece")
+    fake.piece_answers = []
 # a request too long for the model's context: halves (as the test's run_model)
 with headless.Session(cfg_of(**stand), user="u-rh", log=lambda *a: None) as s:
     n0 = len(fake.requests)
@@ -260,6 +275,9 @@ with headless.Session(cfg_of(**stand), user="u-stockfail", log=lambda *a: None) 
     said.clear()
     check(s.jobs._worker_event(j, {"drawn_error": "KeyError", "name": "001"}, 2) is None and len(said) == 1 and "page 001" in said[0] and "KeyError" in said[0],
           f"… a failed look for faces: the same ({said})")
+    said.clear()
+    check(s.jobs._worker_event(j, {"bare_error": "KeyError", "name": "003"}, 2) is None and len(said) == 1 and "page 003" in said[0] and "KeyError" in said[0]
+          and "without an outline" in said[0], f"… a failed look for balloons without an outline: the same ({said})")
     lays = {p: json.load(open(os.path.join(s.dir(j), "layout", p + ".json"), encoding="utf-8")) for p in ("001", "002")}
     check(all(l.get("finder") == "fast" for l in lays.values()),
           "…the pages keep the fast finder's result (finder=fast)")

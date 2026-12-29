@@ -424,18 +424,62 @@ def _set(xy, text, f, anchor="mm", ends=None):
     return out, y, base
 
 
+def _lacks(ink, out, w):
+    """(the size of the largest piece missing in `out`, an outline of w px round the letters `ink` (L masks); the distance of each pixel to the letters)"""
+    import cv2
+    import numpy as np
+    far = cv2.distanceTransform((np.asarray(ink) < 128).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE)
+    gone = ((far <= w - 1) & (np.asarray(out) < 128)).astype(np.uint8)
+    return int(cv2.connectedComponentsWithStats(gone)[2][1:, 4].max()) if gone.any() else 0, far
+
+
+_gaps = {}
+
+
+def _has_gaps(f):
+    """Does the font library leave pieces out of this font's outlines? (Noto Serif: the hiragana ko has none along its top.)"""
+    k = (f.path, f.index)
+    if k not in _gaps:
+        from PIL import Image, ImageDraw
+        g, ink, out = f.font_variant(size=44), Image.new("L", (88, 88)), Image.new("L", (88, 88))
+        ImageDraw.Draw(ink).text((22, 66), "\u3053", font=g, fill=255, anchor="ls")
+        ImageDraw.Draw(out).text((22, 66), "\u3053", font=g, fill=255, anchor="ls", stroke_width=5)
+        _gaps[k] = _lacks(ink, out, 5)[0] > 100
+    return _gaps[k]
+
+
+def outline(d, xy, text, f, colour, w, **how):
+    """d.text of a line and an outline of `w` px in one colour; where the font library leaves a piece of the outline out, it is drawn from
+    the letters themselves."""
+    if w > 0 and _has_gaps(f):
+        import numpy as np
+        from PIL import Image, ImageChops, ImageDraw
+        l, t, r, b = d.textbbox(xy, text, font=f, stroke_width=w, **how)
+        l, t, r, b = math.floor(l) - 2, math.floor(t) - 2, math.ceil(r) + 2, math.ceil(b) + 2
+        ink, out = Image.new("L", (r - l, b - t)), Image.new("L", (r - l, b - t))
+        at = (xy[0] - l, xy[1] - t)
+        ImageDraw.Draw(ink).text(at, text, font=f, fill=255, **how)
+        ImageDraw.Draw(out).text(at, text, font=f, fill=255, stroke_width=w, stroke_fill=255, **how)
+        gone, far = _lacks(ink, out, w)
+        if gone >= 0.01 * f.size ** 2:   # (more than a speck)
+            whole = Image.fromarray((np.clip(w + 0.5 - far, 0.0, 1.0) * 255).astype(np.uint8), "L")
+            d.bitmap((l, t), ImageChops.lighter(out, whole), fill=colour)
+            return
+    d.text(xy, text, font=f, fill=colour, stroke_width=w, stroke_fill=colour, **how)
+
+
 def write(d, xy, text, f, fill, anchor="mm", stroke_width=0, stroke_fill=None, ends=None):
     """d.text for a line in a font of `font()`, its middle at `xy` (anchor "mm") or its left end ("lm"): the signs the font lacks come
     from the font that lends them, on the same baseline, and a comma or full stop at the leg of its letter gets more room. ends: from
     where to where the line may reach."""
     out, y, anchor = _set(xy, text, f, anchor, ends)
-    if len(out) == 1:
+    if len(out) == 1 and not (stroke_width and _has_gaps(out[0][1])):
         t, g, x = out[0]
         d.text((x, y), t, font=g, fill=fill, anchor=anchor, stroke_width=stroke_width, stroke_fill=stroke_fill)
         return
     for ink, w in ((stroke_fill or fill, stroke_width), (fill, 0)) if stroke_width else ((fill, 0),):   # (every outline, then every fill)
         for t, g, x in out:
-            d.text((x, y), t, font=g, fill=ink, anchor=anchor, stroke_width=w, stroke_fill=ink)
+            outline(d, (x, y), t, g, ink, w, anchor=anchor)
 
 
 # look-alikes for characters a font cannot draw (empty boxes otherwise); tried in order, the first the font has wins

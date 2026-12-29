@@ -218,6 +218,36 @@ check(ground_of(white, [piece()], labels(BOX), None) == ["plain"] and ground.mar
 _inf = piece(box=[10, 10, float("inf"), 50])
 check(ground_of(white, [_inf], labels(BOX)) == [None], "a non-finite box: no mark (translated), no failure")
 check(ground_of(white, [piece(block="x")], labels(BOX)) in (["plain"], [None]), "a malformed block id does not fail the page")
+# ---- letters that hardly show (`faint`): an artist's signature, nearly white on white
+for name, back, ink, want in (("nearly white on white", 255, 225, True), ("nearly black on black", 8, 44, True), ("grey on white", 255, 150, False),
+                              ("black on white", 255, 0, False), ("light yellow on white", 255, (255, 250, 215), True), ("yellow on white", 255, (255, 240, 60), False),
+                              ("dark grey on grey", 110, 52, False)):
+    im = np.full((H, W, 3), back, np.uint8)
+    letters(im, BOX, ink)
+    u = piece(faint=not want)
+    ground.mark(im, [u], labels(BOX), None)
+    check(u.get("faint", False) is want and u.get("ground") == "plain", f"letters {name}: {'faint' if want else 'not faint'} ({u})")
+for ink, want in ((225, True), (0, False)):   # (a panel's frame just inside the box, on each side)
+    for z in (np.s_[196:204, :], np.s_[236:244, :], np.s_[:, 96:104], np.s_[:, 296:304]):
+        im = np.full((H, W, 3), 255, np.uint8)
+        letters(im, BOX, ink)
+        im[z] = 0
+        u = piece()
+        ground.mark(im, [u], labels(BOX), None)
+        check(u.get("faint", False) is want, f"a frame along the box's edge, letters {ink}: {'faint' if want else 'not faint'} ({u})")
+im = np.full((H, W, 3), 255, np.uint8)
+im[215:225, 150:166] = 0   # (2 % of the box)
+u = piece()
+ground.mark(im, [u], labels(BOX), None)
+check("faint" not in u, "a few thin black letters in a large box are not faint")
+im = np.full((H, W, 3), 255, np.uint8)
+letters(im, BOX, 225)
+u = piece(bubble=0, faint=True)
+ground.mark(im, [u], labels(BOX), None)
+check("faint" not in u, "a balloon's text gets no such mark (an old one goes)")
+us = [piece(box=b) for b in ([5, 5, 6, 6], [10, 10, float("nan"), 50], [W - 2, 0, W + 90, 40], [-50, -50, -10, -10])] + [{**piece(), "bbox": None}, {**piece(), "bbox": [1, 2]}]
+ground.mark(im, us, labels(BOX), None)
+check(not any("faint" in x for x in us), "a sliver, a box off the page or no box: no mark, no failure")
 
 # one made-up page per case, end to end (mark -> left -> keep): narration translated, drawn art left, a sound word left
 case = white.copy()
