@@ -1809,6 +1809,29 @@ def _shared(a, b):
     return sum(m.size for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size > 1)
 
 
+def _much(t):
+    """Are a text's letters many enough to say something? (A Chinese character says as much as two letters; the same one over and over, a sound, does not.)"""
+    return max(len(t), 2 * len({c for c in t if "\u3400" <= c <= "\u9fff"})) >= 2 * SEEN_RUN
+
+
+def _stands_in(text, seen):
+    """Does a text say what the finder saw in another piece: all of it, or most of its letters, and those in one stretch about as long? (Over a
+    long text the pairs of letters of any short sentence are found somewhere.)"""
+    least, room = (GUESS_SHARED if len(seen) >= 2 * SEEN_RUN else SEEN_SAME) * len(seen), len(seen) // 4 + 2
+    if seen in text or _shared(text, seen) < least:
+        return seen in text
+    return len(text) <= len(seen) + 2 * room or any(
+        m.size > 1 and _shared(text[max(0, m.a - m.b - room):m.a - m.b + len(seen) + room], seen) >= least
+        for m in difflib.SequenceMatcher(None, text, seen, autojunk=False).get_matching_blocks())
+
+
+def _both(text, a, b):
+    """Is a text these two, one behind the other?"""
+    k = len(b)
+    return 0 < k < len(text) and any(_shared(x, a) >= SEEN_SAME * len(a) and _shared(y, b) >= SEEN_SAME * k
+                                     for x, y in ((text[:-k], text[-k:]), (text[k:], text[:k])))
+
+
 def in_the_wrong_piece(page):
     """The pieces whose copy is ANOTHER piece's text: the translator model sometimes answers a page's pieces in another order (two
     balloons exchanged, or a row of them each with the words of the one before, and the last one's words nowhere). The finder read every
@@ -1820,7 +1843,11 @@ def in_the_wrong_piece(page):
     it): then the other piece must have lost its text, or the finder saw this piece's text only once and it is a long one, stands in
     another copy, or has no letter of the copy (of a copy under SEEN_RUN letters only if the close-up shows the other). A piece in which
     the finder saw marks only ("!!!") gives a long copy back where the other piece lost its text. A copy that begins or ends with this
-    piece's own text is `only_its_own`'s matter."""
+    piece's own text is `only_its_own`'s matter.
+    A copy can also be only an END of the text next door: the close-up of a piece shows a corner of it, down to one letter and its mark
+    ("...cold!" -> "d!"), and the piece's own sentence is nowhere, or in the copy of a third piece before or behind that one's own. The
+    finder's text counts then, if the piece next door still says those words, no other piece has this text by the finder's reading, and
+    the third piece's copy shows that it is right, or it is a clear one (`_much`, not one sound over and over)."""
     def differ(a, b):   # (a text and a part of it are one text; a "we" in a long line is no part)
         few, more = sorted((a, b), key=len)
         return 2 * _shared(a, b) < SEEN_APART * (len(a) + len(b)) and not (few in more and (len(few) >= SEEN_RUN or len(more) < 2 * SEEN_RUN))
@@ -1829,9 +1856,6 @@ def in_the_wrong_piece(page):
         k = len(seen) + 2
         return len(seen) >= SEEN_RUN and max(_shared(copy[:k], seen), _shared(copy[-k:], seen)) >= SEEN_SAME * len(seen)
 
-    def much(t):   # (a Chinese character says as much as two letters; the same one over and over, a sound, does not)
-        return max(len(t), 2 * len({c for c in t if "\u3400" <= c <= "\u9fff"})) >= 2 * SEEN_RUN
-
     def says(text, seen):   # (a long text is known again with more letters read otherwise: hand-drawn ones)
         return seen in text or _shared(text, seen) >= (GUESS_SHARED if len(seen) >= 2 * SEEN_RUN else SEEN_SAME) * len(seen)
     ps = {n: p for n, p in page.items() if max(map(len, p[:3])) <= READ_MOST}
@@ -1839,25 +1863,69 @@ def in_the_wrong_piece(page):
     for n, (seen, copy, _now, near) in ps.items():
         if not copy or not differ(copy, seen) or holds(copy, seen):
             continue
-        long = much(copy)
+        long = _much(copy)
         of = [m for m, p in ps.items() if m != n and (copy == p[0] or long and copy in p[0] or len(copy) >= SEEN_RUN and 2 * len(copy) >= len(p[0]) and says(p[0], copy)
                                                       or len(p[0]) >= 2 * SEEN_RUN and p[0] in copy and not says(p[2], p[0])) and differ(p[0], seen)]
         # (the last one: the finder missed some of its words, and it says something else now)
         if not of or not seen and all(says(ps[m][2], ps[m][0]) for m in of):
             continue
-        there = [m for m, p in ps.items() if m != n and says(p[2], seen)]   # (the pieces that say what the finder saw here)
+        there = [m for m, p in ps.items() if m != n and _stands_in(p[2], seen)]   # (the pieces that say what the finder saw here)
         twin = any(says(ps[m][0], seen) for m in there)   # (it saw this text twice: this one can be too many)
         if long or any(not says(ps[m][2], ps[m][0]) for m in of) or not twin and (
-                much(seen) or any(len(seen) >= SEEN_RUN or ps[m][2] == seen for m in there)
+                _much(seen) or any(len(seen) >= SEEN_RUN or ps[m][2] == seen for m in there)
                 or not set(copy) & set(seen) and (len(copy) >= SEEN_RUN or set(of) & set(near))):
             whose[n] = of
-    gone = dict.fromkeys(whose)
+
+    def an_end(n):   # (is this copy only an end of the text next door, and the finder's text here to be trusted?)
+        seen, copy, _now, near = ps[n]
+        if not seen or not copy or _shared(copy, seen) > SEEN_FEW:
+            return False
+
+        def next_door(theirs, now):   # (from SEEN_RUN letters on the finder may have slips in them)
+            return _stands_in(now, copy) and (_shared(theirs, copy) >= GUESS_SHARED * len(copy) if len(copy) >= SEEN_RUN else theirs.startswith(copy) or theirs.endswith(copy))
+        if not any(next_door(ps[m][0], ps[m][2]) for m in near if m in ps) or any(_stands_in(p[0], seen) for m, p in ps.items() if m != n):
+            return False
+        there = [p for m, p in ps.items() if m != n and _stands_in(p[2], seen)]
+        if there:   # (the model read it too, in another piece's copy: that one's own words and these)
+            return all(_both(p[2], seen, p[0]) for p in there)
+        return _much(seen) and 3 * len({seen[k:k + 2] for k in range(len(seen) - 1)}) > len(seen)
+    gone = dict.fromkeys([*whose, *(n for n in ps if n not in whose and an_end(n))])
     for n, of in whose.items():
         if not any(m in gone or says(ps[m][2], ps[m][0]) or _shared(ps[m][2], ps[m][0]) >= _shared(ps[n][1], ps[m][0]) > 0 for m in of):
             gone[of[0]] = None   # (its text stood only in a copy that gives way; one read as well by its own copy did not)
     for n in gone:
         gone[n] = max((m for m, of in whose.items() if n in of and says(ps[m][1], ps[n][0])), key=lambda m: (_shared(ps[m][1], ps[n][0]), -len(ps[m][1])), default=None)
     return gone
+
+
+def _starts(text, i):
+    """Where the sentence with its first letter at i begins: its opening marks, and dots that stand apart ("cup... ...then we")."""
+    while text[i - 1] in _OPENS[2:]:
+        i -= 1
+    dots = i - len(text[:i].rstrip(".…"))
+    return i - dots if dots and text[:i - dots][-1:].isspace() else i
+
+
+def _short_word_out(copy, own, others):
+    """For only_its_own: a copy without a shown neighbour's whole text of SEEN_FEW letters and more, too few for a stretch of SEEN_RUN ("Hey!"
+    in one balloon, "Hey! Mind the step!" in the copy of the next one). Only where it stands before or behind all of this piece's own words
+    and apart from them, the other piece still says it, the finder saw nothing like it here, and both readings agree without it."""
+    a = [(x, i) for i, c in enumerate(copy) for x in _read_letters(c)]
+    has = "".join(x for x, _i in a)
+
+    def apart(k):   # (a blank or a mark before letter k; a hyphen, an apostrophe, a vowel sign stand inside a word too)
+        return any(c.isspace() or unicodedata.category(c)[0] in "PS" and c not in "-'\u2019" for c in copy[a[k - 1][1] + 1:a[k][1]])
+    for seen, now, shown in others:
+        n = len(seen)
+        if not shown or not SEEN_FEW <= n < min(SEEN_RUN, len(has)) or seen not in now or seen in own:
+            continue
+        for front in (True, False):
+            k = n if front else len(has) - n   # (the first letter behind the cut)
+            word, rest = (has[:k], has[k:]) if front else (has[k:], has[:k])
+            if word == seen and max(len(rest), len(own)) - _shared(rest, own) <= len(own) // SEEN_ONE and apart(k):
+                i = _starts(copy, a[k][1])
+                return (copy[i:] if front else copy[:i]).strip()
+    return copy
 
 
 def only_its_own(copy, finder, others, sep=" "):
@@ -1868,7 +1936,8 @@ def only_its_own(copy, finder, others, sep=" "):
     here, the other piece still says them (no word leaves the page), and what is left is what the finder saw here: both readings then
     agree. From SEEN_RUN letters in a row on, twice as many where the close-up does not show the other piece; whole words only in a
     script with spaces. A copy of nothing but a shown neighbour's words -> "": the finder's text is the piece's own; so it is where what
-    is left is only a part of it (words that break off). Copies that ARE another piece's text: `in_the_wrong_piece`, before this."""
+    is left is only a part of it (words that break off). A neighbour's one short word: `_short_word_out`. Copies that ARE another piece's
+    text: `in_the_wrong_piece`, before this."""
     a = [(x, i) for i, c in enumerate(copy or "") for x in _read_letters(c)]
     has, own = "".join(x for x, _i in a), _read_letters(finder)
     if not own or max(len(has), len(own)) > READ_MOST:
@@ -1880,7 +1949,7 @@ def only_its_own(copy, finder, others, sep=" "):
                 more.append((at, m.a))
             at = m.a + m.size
     if not more:
-        return copy
+        return _short_word_out(copy, own, others)
 
     def apart(i):   # (as in nothing_lost: a word begins or ends here)
         return not (0 < i < len(copy) and _SPELT.match(copy[i]) and (_SPELT.match(copy[i - 1]) or i > 1 and copy[i - 1] in "-'\u2019" and _SPELT.match(copy[i - 2])))
@@ -1913,21 +1982,17 @@ def only_its_own(copy, finder, others, sep=" "):
     if left == has or 2 * _shared(left, own) < SEEN_SAME * (len(left) + len(own)):
         return "" if left != has and len(left) < len(own) and _shared(left, own) >= SEEN_SAME * len(left) >= SEEN_SAME * 2 * SEEN_RUN else copy
     out, k = [], 0
-
-    def starts(i):   # (an opening mark, and dots that stand apart: "cup... ...then we")
-        while copy[i - 1] in _OPENS[2:]:
-            i -= 1
-        dots = i - len(copy[:i].rstrip(".…"))
-        return i - dots if dots and copy[:i - dots][-1:].isspace() else i
     while k < len(a):   # (from letter to letter: the marks behind a letter are its own, an opening one is the next letter's)
         k1 = k + 1
         while k1 < len(a) and bool(theirs[k1]) == bool(theirs[k]):
             k1 += 1
-        i0, i1 = starts(a[k][1]) if k else 0, starts(a[k1][1]) if k1 < len(a) else len(copy)
+        i0, i1 = _starts(copy, a[k][1]) if k else 0, _starts(copy, a[k1][1]) if k1 < len(a) else len(copy)
         if not theirs[k]:
+            if k and not out and finder.lstrip()[0] in ".…":   # (two sentences' dots in one go, no blank between them: half are its own)
+                i0 -= (i0 - len(copy[:i0].rstrip(".…"))) // 2
             out.append(copy[i0:i1].strip())
         k = k1
-    return sep.join(out)
+    return _short_word_out(sep.join(out), own, others)
 
 
 def two_guesses(src, finder):

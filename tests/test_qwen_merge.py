@@ -296,8 +296,12 @@ try:
 except projfile._Bad:
     check(True, "a project file whose chain is no list of numbers: refused")
 # (the finder's box round one of two joined balloons' words is much too wide: its letters counted as half as large again, the two texts passed for
-# the lines of one, and one balloon stayed empty. The size then comes from the rows of letters themselves: row_size)
+# the lines of one, and one balloon stayed empty. The size then comes from the rows of letters themselves: row_sizes)
 from transapp.worker import detect  # noqa: E402
+
+
+def row_size(im, mask, box, text, src):
+    return M.row_sizes(im, mask, [(box, text)], src)[0]
 
 
 def lines_of(rows, x, y, size, im):
@@ -323,14 +327,14 @@ def wide_box(gap, more, src="ko", size=22, second=(4, 5), shape=(112, 58, 100, 4
     lay = {"page": "001", "w": W, "h": H, "src": src, "ocr": "x", "panels": [[0, 0, W, H]], "blocks": [], "units": [],
            "bubbles": [{"bbox": [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1], "score": 0.9}]}
     finds = [{"box": [one[0], one[1], one[2] + more, one[3]], "text": text, "kind": "bubble", "score": 1.0},
-             {"box": two, "text": "일어나봐\n시작한다고", "kind": "bubble", "score": 1.0}]
+             {"box": two, "text": "문닫아봐\n춥단말이야", "kind": "bubble", "score": 1.0}]
     return lay, im, bl.astype(np.uint8), finds
 
 
 for more in (0, 40, 90, 140):
     lay, im, bl, finds = wide_box(26, more)
     f = finds[0]
-    size = M.row_size(im, bl == 1, f["box"], f["text"], "ko")
+    size = row_size(im, bl == 1, f["box"], f["text"], "ko")
     plain = detect.block_size({"bbox": f["box"], "src": f["text"]}, None, "ko")
     check(size == plain if more == 0 else 17 <= size <= 22 and size <= plain, f"a box {more} px too wide: letters of {size:.1f} px (22 with their gaps; the box alone says {plain:.1f})")
     new_lay, bl2 = M.cut_joined(lay, finds, im, bl)
@@ -345,25 +349,65 @@ check([t for t, _b in got] == [f["text"] for f in finds] and sorted(b for _t, b 
 once = M.cut_joined(new_lay, finds, im, bl2)
 check(once[0] is new_lay and once[1] is bl2, "... and cut once")
 lay, im, bl, finds = wide_box(26, 90)
-seen, real = [], M.row_size
-M.row_size = lambda *a: seen.append(a) or real(*a)
+seen, real = [], M.row_sizes
+M.row_sizes = lambda *a: seen.append(a) or real(*a)
 M.cut_joined(lay, finds, im, bl)
-M.row_size = real
+M.row_sizes = real
 check(not seen, "two balloons the boxes' sizes part already: the cut stays that one, the letters are not asked")
 f = finds[0]
 wide = detect.block_size({"bbox": f["box"], "src": f["text"]}, None, "ko")
 for text, what in ((f["text"].replace("\n", " "), "its lines are not told"), (f["text"] + "\n그래", "more lines than rows of letters"), ("걱정하지마 걱정하지마 걱정\n성냥은있어서 성냥은있어서\n손을잡고 손을잡고 손을", "far more words than the rows hold")):
-    check(M.row_size(im, bl == 1, f["box"], text, "ko") == detect.block_size({"bbox": f["box"], "src": text}, None, "ko"), f"a wide box, {what}: the size its box gives, as before")
-check(M.row_size(np.full_like(im, 250), bl == 1, f["box"], f["text"], "ko") == wide and M.row_size(im, np.zeros_like(bl, bool), f["box"], f["text"], "ko") == wide, "... no ink, or none of it on the balloon: as before")
-check(M.row_size(im, bl == 1, f["box"], "", "ko") > 0, "... no words: the box's short side, no fault")
-check(M.row_size(im, bl == 1, [-30, -20, W + 40, H + 30], f["text"], "ko") > 0, "... a box past the page's edges: no fault")
+    check(row_size(im, bl == 1, f["box"], text, "ko") == detect.block_size({"bbox": f["box"], "src": text}, None, "ko"), f"a wide box, {what}: the size its box gives, as before")
+check(row_size(np.full_like(im, 250), bl == 1, f["box"], f["text"], "ko") == wide and row_size(im, np.zeros_like(bl, bool), f["box"], f["text"], "ko") == wide, "... no ink, or none of it on the balloon: as before")
+check(row_size(im, bl == 1, f["box"], "", "ko") > 0, "... no words: the box's short side, no fault")
+check(row_size(im, bl == 1, [-30, -20, W + 40, H + 30], f["text"], "ko") > 0, "... a box past the page's edges: no fault")
 im = np.full((H, W, 3), 250, np.uint8)   # (three columns of eight letters, the box a column and a half too wide)
 for i in range(3):
     for j in range(8):
         im[100 + j * 22 + 2:100 + (j + 1) * 22 - 2, 200 + i * 22 + 2:200 + (i + 1) * 22 - 2] = 20
 col, said = [200, 100, 300, 276], "しんぱいしないで\nマッチはもってい\nるからてをつない"
-size, plain = M.row_size(im, np.ones((H, W), bool), col, said, "ja"), detect.block_size({"bbox": col, "src": said}, None, "ja")
+size, plain = row_size(im, np.ones((H, W), bool), col, said, "ja"), detect.block_size({"bbox": col, "src": said}, None, "ja")
 check(17 <= size <= 22 < plain, f"vertical columns in a box too wide: letters of {size:.1f} px by the columns (22 with their gaps; the box alone says {plain:.1f})")
+# (the finder's box misses the first of the three rows, and it wrote two lines: the rows it shows do not tell the size, the text beside it does)
+def hollow(im):
+    """Block letters as outlines: solid ones fill most of a close box, and the ground's colour would be theirs."""
+    dark = im[:, :, 0] == 20
+    im[np.logical_and.reduce([np.roll(dark, k, ax) for ax in (0, 1) for k in (-4, 4)]) & dark] = 250
+    return im
+
+
+def row_missed(gap, more):
+    """wide_box, the first find without its first row."""
+    lay, im, bl, finds = wide_box(gap, more, shape=(105, 76, 95, 44, 70))
+    x0, y0, x1, y1 = finds[0]["box"]
+    finds[0].update(box=[x0, y0 + 23, x1, y1], text="걱정하지마아아 성냥은있어서\n손을잡고요")
+    return lay, hollow(im), bl, finds
+
+
+lay, im, bl, finds = row_missed(17, 140)
+texts, plain = [(f["box"], f["text"]) for f in finds], [detect.block_size({"bbox": f["box"], "src": f["text"]}, None, "ko") for f in finds]
+size = M.row_sizes(im, bl == 1, texts, "ko")
+check(row_size(im, bl == 1, *texts[0], "ko") == plain[0] and size == [plain[1]] * 2 and size[0] <= 22 < plain[0],
+      f"a row of letters outside the box: alone the size its box gives ({plain[0]:.1f}), beside a text with rows as high that one's ({size[0]:.1f}; 22 with their gaps)")
+check(M.row_sizes(im, bl == 1, texts[::-1], "ko") == size[::-1], "... whichever comes first")
+check(detect.joined_lobes(bl == 1, [f["box"] for f in finds], plain, im) is None, "... by the boxes' sizes the two balloons are one")
+new_lay, bl2 = M.cut_joined(lay, finds, im, bl)
+got = [(u["src"], u["bubble"]) for u in M.merge_page(new_lay, finds, im, bl2, None, dict(OPTS, src="ko", rtl=False))[0]["units"]]
+check([t for t, _b in got] == [f["text"] for f in finds] and sorted(b for _t, b in got) == [0, 1], f"... with it two, each its own words ({got})")
+big, (x0, y0, x1, y1) = im.copy(), finds[1]["box"]   # (the words beside it in letters half as large again: another lettering)
+big[y0:y1, x0:x1] = 250
+hollow(big)
+at = lines_of((3, 2), (x0 + x1) // 2, y0, 33, big)
+hollow(big)
+other = [texts[0], (at, "문닫아\n춥다")]
+check(M.row_sizes(big, bl == 1, other, "ko") == [plain[0], detect.block_size({"bbox": at, "src": other[1][1]}, None, "ko")], "... rows of another height tell nothing about it: the size its box gives")
+check(M.row_sizes(im, bl == 1, [], "ko") == [], "... no texts, no sizes")
+lay, im, bl, finds = row_missed(18, 180)
+texts = [(f["box"], f["text"]) for f in finds]
+parts = detect.joined_lobes(bl == 1, [b for b, _t in texts], M.row_sizes(im, bl == 1, texts, "ko"), im)
+check(parts is not None and len(parts[0]) == 2, "a box that reaches far out of the balloon: its letters' size parts the two")
+new_lay, bl2 = M.cut_joined(lay, finds, im, bl)
+check(new_lay is lay and bl2 is bl and M.balloon_at(finds[0]["box"], lay["bubbles"], bl) == 0, "... but alone it would stand in neither of them: they stay one, no text loses its balloon")
 lay, im, bl, finds = wide_box(4, 90, second=(6, 5))   # (the lines of ONE text in a balloon that is a little narrower in the middle)
 bl = np.where(((xx - 215) / 150) ** 2 + ((yy - 205) / 115) ** 2 <= 1, 1, 0).astype(np.uint8)
 one = M.cut_joined(dict(lay, bubbles=[{"bbox": [65, 90, 366, 321], "score": 0.9}]), finds, im, bl)
@@ -391,9 +435,17 @@ check([f["text"] for f in got] == TWO.split("\n\n") and got[0]["box"][3] < 230 <
 new_lay, bl2 = M.cut_joined(lay, got, im, bl)
 new = M.merge_page(new_lay, got, im, bl2, None, opts)[0]
 check([u["src"] for u in new["units"]] == TWO.split("\n\n") and len({u["bubble"] for u in new["units"]}) == 2, f"... two lines, each in its own balloon ({[(u['src'], u['bubble']) for u in new['units']]})")
-check(M.part_finds(lay, [dict(finds[0], text=TWO.replace("\n\n", "\n"))], im, bl)[0]["text"] == TWO.replace("\n\n", "\n"), "... no blank line: one find")
+ONE = TWO.replace("\n\n", "\n")
+got = M.part_finds(lay, [dict(finds[0], text=ONE)], im, bl)
+check([f["text"] for f in got] == TWO.split("\n\n") and got[0]["box"][3] < 230 < 280 < got[1]["box"][1] and not any("part" in f for f in got), "... no blank line: the wide gap between its rows tells, the neck beside it")
+for what, text in (("its lines are not told", ONE.replace("\n", " ")), ("more lines than rows", ONE + "\nNow!"), ("fewer", ONE.replace("\n", " ", 1))):
+    check(M.part_finds(lay, [dict(finds[0], text=text)], im, bl)[0]["text"] == text, f"... {what}: one find")
 lay, finds, im, bl = paragraphs(((xx - 230) / 150) ** 2 + ((yy - 255) / 140) ** 2 <= 1, rows, TWO)
 check(M.part_finds(lay, finds, im, bl) is finds, "two paragraphs in one balloon: one find")
+one = [dict(finds[0], text=ONE)]
+check(M.part_finds(lay, one, im, bl) is one, "... without a blank line, a wide gap in it: one find")
+lay, finds, im, bl = paragraphs(both, [(178, 7), (207, 8), (236, 8), (265, 8), (294, 8), (323, 7)], "Mind the pan!\nIt is\nstill too hot\nand there is\nno cloth\nhere.")
+check(M.part_finds(lay, finds, im, bl) is finds, "one text that runs on through the neck: one find")
 check(M.part_finds(lay, finds, im, None) is finds and M.part_finds(dict(lay, bubbles=[]), finds, im, bl) is finds, "... no balloons, no map: the finds as they are")
 # (one find over a drawn sound and the balloon under it; and the rows of a balloon the layout does not know, found one by one)
 def written(shape, rows, ground=110):
@@ -406,12 +458,53 @@ def written(shape, rows, ground=110):
     return im
 
 
+def aslant(at, rx=133, ry=58, power=2.8):
+    """Flat balloons grown together broadly, each a little to the right of the one above, two rows of words in each."""
+    shape = np.zeros((H, W), bool)
+    for cx, cy in at:
+        shape |= np.abs((xx - cx) / rx) ** power + np.abs((yy - cy) / ry) ** power <= 1
+    im = written(shape, [(cx - 6 * n, cy + dy, n) for cx, cy in at for dy, n in ((-26, 11), (6, 13))])
+    ys, xs = np.nonzero(shape)
+    lay = {"page": "001", "w": W, "h": H, "src": "en", "panels": [[0, 0, W, H]], "blocks": [], "units": [],
+           "bubbles": [{"bbox": [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1], "score": 0.9}]}
+    finds = [{"box": [cx - 80, cy - 28, cx + 82, cy + 28], "text": SAID3[i], "kind": "bubble", "score": 1.0} for i, (cx, cy) in enumerate(at)]
+    return lay, finds, im, shape.astype(np.uint8)
+
+
+# (three balloons set aslant in one outline: whichever neck was looked at, one side of it was two balloons, hollow, no balloon's shape: no cut at all,
+# and one text ran down through all three. Seen on a drawn page on 12-29; two alone, or three on thin bridges, were parted)
+SAID3 = ["We leave\nat sunrise.", "The bridge\nis open.", "And bring\nthe lantern.", "Then come\nback home."]
+AT = [(150, 100), (225, 191), (300, 282), (375, 373), (450, 464)]   # (even steps: the deepest notch on the left is one neck's, that on the right the other's)
+for n, at, how in ((2, AT, {}), (3, AT, {"rx": 125, "ry": 52}), (3, AT, {"rx": 125, "ry": 52, "power": 2}), (4, AT, {"rx": 125, "ry": 52}),
+                   (3, [(150, 100), (240, 205), (352, 303)], {"rx": 140}), (3, [(300, 100), (188, 191), (263, 282)], {"rx": 125, "ry": 52, "power": 2})):
+    lay, finds, im, bl = aslant(at[:n], **how)
+    new_lay, bl2 = M.cut_joined(lay, finds, im, bl)
+    new = M.merge_page(new_lay, finds, im, bl2, None, opts)[0]
+    check([u["src"] for u in new["units"]] == SAID3[:n] and len({u["bubble"] for u in new["units"]}) == n and bool(((bl2 > 0) == (bl > 0)).all()), f"{n} balloons aslant in one outline: each its own words, the whole map shared ({[(u['src'], u['bubble']) for u in new['units']]})")
+    one = [{"box": [min(f["box"][0] for f in finds), finds[0]["box"][1], max(f["box"][2] for f in finds), finds[-1]["box"][3]], "text": "\n".join(SAID3[:n]), "kind": "bubble", "score": 1.0}]
+    got = M.part_finds(lay, one, im, bl)
+    check([f["text"] for f in got] == SAID3[:n] and all(detect._inside(f["box"], g["box"]) > 0.95 for f, g in zip(got, finds)), f"... one single find over all of them, no blank line: {n} finds ({[f['text'] for f in got]})")
+bow = (((xx - 300) / 250) ** 2 + ((yy - 300) / 230) ** 2 <= 1) & ~(((xx - 420) / 240) ** 2 + ((yy - 300) / 120) ** 2 <= 1)
+im = written(bow, [(200, 130, 16), (80, 290, 9), (200, 440, 16)])
+lay = {"page": "001", "w": W, "h": H, "src": "en", "panels": [[0, 0, W, H]], "blocks": [], "units": [], "bubbles": [{"bbox": [50, 70, 551, 531], "score": 0.9}]}
+finds = [{"box": b, "text": t, "kind": "bubble", "score": 1.0} for b, t in (([198, 126, 362, 154], "Over the hill,"), ([78, 286, 172, 314], "round it,"), ([198, 436, 362, 464], "and home again."))]
+same = M.cut_joined(lay, finds, im, bow.astype(np.uint8))
+check(same[0] is lay, "three texts in one hollow shape without a neck (a caption that bends round a head): it stays one")
+for left, right, r in ((250, 320, 50), (270, 350, 70), (290, 320, 70)):
+    bitten = (((xx - 300) / 200) ** 2 + ((yy - 300) / 230) ** 2 <= 1) & ((xx - 100) ** 2 + (yy - left) ** 2 > r * r) & ((xx - 500) ** 2 + (yy - right) ** 2 > r * r)
+    im = written(bitten, [(260, y + dy, 8) for y in (170, 285, 400) for dy in (0, 32)])
+    lay = {"page": "001", "w": W, "h": H, "src": "en", "panels": [[0, 0, W, H]], "blocks": [], "units": [], "bubbles": [{"bbox": [100, 70, 501, 531], "score": 0.9}]}
+    finds = [{"box": [258, y - 2, 340, y + 54], "text": t, "kind": "bubble", "score": 1.0} for y, t in zip((170, 285, 400), SAID3)]
+    same = M.cut_joined(lay, finds, im, bitten.astype(np.uint8))
+    check(same[0] is lay, f"one balloon behind two heads, a round bite on each side ({left}, {right}, {r}), three paragraphs: it stays one")
+
+
 egg = ((xx - 260) / 170) ** 2 + ((yy - 330) / 60) ** 2 <= 1
 im = written(egg, [(170, 300, 18), (150, 334, 22)])
 im[190:240, 180:330:12] = (240, 200, 60)   # (the drawn sound over it)
 bl = egg.astype(np.uint8)
 lay = {"page": "001", "w": W, "h": H, "src": "fr", "panels": [[80, 170, 460, 520]], "blocks": [], "units": [], "bubbles": [{"bbox": [90, 270, 431, 391], "score": 0.7}]}
-SAID = "Yes! It is a warm one, but a bit too short."
+SAID = "Ned! It is a cold day, get a cap and scarf."
 finds = [{"box": [84, 172, 500, 440], "text": "Krring !!\n" + SAID, "kind": "bubble", "score": 1.0}]
 got = M.parted_outside(lay, finds, im, bl)
 check([(f["text"], f["kind"]) for f in got] == [("Krring !!", "sfx"), (SAID, "bubble")] and got[0]["box"][3] <= 270 and got[0]["box"][2] <= 460 and M.balloon_at(got[1]["box"], lay["bubbles"], bl) == 0,
@@ -421,7 +514,7 @@ check([(u["src"], u["bubble"]) for u in new["units"]] == [("Krring !!", None), (
 low = [dict(finds[0], box=[84, 262, 500, 470], text=SAID + "\nHe turned round and went away.")]
 got = M.parted_outside(lay, low, im, bl)
 check([(f["text"], f["kind"]) for f in got] == [(SAID, "bubble"), ("He turned round and went away.", "bubble")] and got[1]["box"][1] > 385, "... words under the balloon the same, a sentence stays text")
-for what, one in (("its own words on two lines", dict(finds[0], text=SAID.replace("one, ", "one,\n"))), ("words on one line", dict(finds[0], text="Krring !! " + SAID)),
+for what, one in (("its own words on two lines", dict(finds[0], text=SAID.replace("day, ", "day,\n"))), ("words on one line", dict(finds[0], text="Krring !! " + SAID)),
                   ("no room above it for the words", dict(finds[0], box=[84, 262, 500, 395]))):
     f = [one]
     check(M.parted_outside(lay, f, im, bl) is f, f"a find larger than its balloon, {what}: as it was")

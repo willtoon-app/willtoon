@@ -305,7 +305,14 @@ for copy, finder, others, sep, want, why in (
         ("这里太冷了。我不去！你自己去吧…", "你自己去吧…", [("谁去开门？这里太冷了。我不去！", "谁去开门？这里太冷了。我不去！", False)], "", "你自己去吧…", "Chinese"),
         ("열쇠 어디 있어?! 주전자가 끓고 있잖아!", "열쇠 어디 있어?!", [("주전자가 끓고 있잖아!", "주전자가 끓고 있잖아!", True)], " ", "열쇠 어디 있어?!", "Korean"),
         ("Где мои ключи?! Чайник уже кипит!", "Где мои ключи?!", [("Чайник уже кипит!", "Чайник уже кипит!", True)], " ", "Где мои ключи?!", "Russian"),
-        (NEXT, "Tap tap tap tap tap", [("Ouch! " + NEXT, "Ouch! " + NEXT, True)], " ", "", "nothing of its own: empty, the finder's text stays")):
+        (NEXT, "Tap tap tap tap tap", [("Ouch! " + NEXT, "Ouch! " + NEXT, True)], " ", "", "nothing of its own: empty, the finder's text stays"),
+        ("Oh! Where are my keys?!", "Where are my keys?!", [("Oh!", "Oh!", True)], " ", "Where are my keys?!", "its whole text, one word of two letters"),
+        ("¡EH! ¡La sopa quema! ¡CUIDADO!", "¡La sopa quema! ¡CUIDADO!", [("¡EH!", "¡EH!", True)], " ", "¡La sopa quema! ¡CUIDADO!", "… the opening mark stays with its own sentence"),
+        ("Where are my keys?! Hey!", "Where are my keys?!", [("Hey!", "Hey!", True)], " ", "Where are my keys?!", "… behind its own"),
+        ("Oh! ...where are my keys?!", "...where are my keys?!", [("Oh!", "Oh!", True)], " ", "...where are my keys?!", "… the dots before a sentence stay with it"),
+        ("Oh! Where are my keys?! " + NEXT, "Where are my keys?!", [("Oh!", "Oh!", True), (NEXT, NEXT, True)], " ", "Where are my keys?!", "a short one and a long one"),
+        ("え？！鍵はどこ？！", "鍵はどこ？！", [("え？！", "え？！", True)], "", "え？！鍵はどこ？！", "… not one letter alone"),
+        ("ねえ！鍵はどこ？！", "鍵はどこ？！", [("ねえ！", "ねえ！", True)], "", "鍵はどこ？！", "… Japanese")):
     got = own(copy, finder, others, sep)
     check(got == want, f"a neighbour's words are taken out, {why} ({got!r})")
 SAME = "Where are my keys?! The kettle is boiling!"
@@ -319,6 +326,17 @@ for copy, finder, others, sep, why in (
         ("Where are my keys?! Come in.", "Where are my keys?!", [("Come in.", "Come in.", False)], " ", "short words, and the close-up does not show them"),
         ("Where are my unkettled keys?!", "Where are my keys?!", [("kettle", "kettle", True)], " ", "a part of a word"),
         (NEXT, "Tap tap tap tap tap", [("Ouch! " + NEXT, "Ouch! " + NEXT, False)], " ", "a copy of nothing else, but not from the close-up"),
+        ("Oh! Where are my keys?!", "Where are my keys?!", [("Oh!", "Oh!", False)], " ", "a word of two letters, and the close-up does not show the other piece"),
+        ("Oh! Where are my keys?!", "Where are my keys?!", [("Oh!", "Ah!", True)], " ", "… and the other piece says something else now"),
+        ("Oh! Where are my keys?!", "Oh! Where are my keys?!", [("Oh!", "Oh!", True)], " ", "… and the finder saw it here too"),
+        ("No! No, not my keys?!", "No, not my keys?!", [("No!", "No!", True)], " ", "… and it is one of this piece's own words"),
+        ("Oh! Where are the keys, then?!", "Where are my keys?!", [("Oh!", "Oh!", True)], " ", "… and what is left is not what the finder saw"),
+        ("Oh! Where are my keys?!", "Where are my keys?!", [("Oh! Yes, dear.", "Oh! Yes, dear.", True)], " ", "… and it is only a part of what the other piece says"),
+        ("Where are my Oh! keys?!", "Where are my keys?!", [("Oh!", "Oh!", True)], " ", "… and it stands in the middle"),
+        ("Ohne where are my keys?!", "ne where are my keys?!", [("Oh!", "Oh!", True)], " ", "… and it is the beginning of a longer word"),
+        ("Uh-oh, where are my keys?!", "oh, where are my keys?!", [("Uh!", "Uh!", True)], " ", "… and a hyphen makes it one word with the next"),
+        ("Qu'est-ce que c'est ?!", "est-ce que c'est ?!", [("Qu !", "Qu !", True)], " ", "… or an apostrophe"),
+        ("मकान खोलो अभी!", "न खोलो अभी!", [("मक!", "मक!", True)], " ", "… or only a vowel sign stands between"),
         ("ANNA", "AMMA", [("ANNA, come here!", "ANNA, come here!", True)], " ", "a name on a sign that a balloon says too"),
         ("鍵はどこ", "", [("鍵はどこ", "鍵はどこ", True)], "", "the finder has no text here"), ("", "Where", [(NEXT, NEXT, True)], " ", "no copy"),
         ("Where are my keys?!", "Where are my keys?!", [], " ", "no other piece")):
@@ -342,6 +360,8 @@ check([x["src"] for x in us] == ["Where are my keys?!", NEXT], f"a page: both co
 us, bs, n = two(SAME, "Who left it on?")
 check([x["src"] for x in us] == ["Where are my keys?!", NEXT] and us[1].get("put_back") is True,
       f"a page: the neighbour's own copy left them out: they are put back there first, then taken out here ({us})")
+us, bs, n = two("Oh! " + NEXT, "Oh!", box_b=(0, 50, 90, 100), seen_a=NEXT, seen_b="Oh!")
+check([x["src"] for x in us] == [x["src"] for x in bs] == [NEXT, "Oh!"] and not any("put_back" in x for x in us), f"a page: two balloons that touch, the first one's short shout is said once ({us})")
 us, bs, n = two(NEXT, NEXT, box_b=(0, 50, 90, 100), seen_a="Tap tap tap tap tap")
 check(us[0]["src"] == bs[0]["src"] == us[0]["src_finder"] == "Tap tap tap tap tap" and us[0]["put_back"] is True,
       f"a page: nothing but the neighbour's words: the finder's text, read once only ({us[0]})")
@@ -383,6 +403,61 @@ got, marks, _n = page_of(["Carlos!", PAGE], ["", "Carlos! Page seven of B \"The 
 check(got == ["Carlos!", PAGE] and marks == [False, True], f"the neighbour's word taken along, and words that break off: the finder's text ({got}, {marks})")
 got, marks, _n = page_of(["Carlos!", PAGE], ["Carlos!", "Page seven of B \"The Nests of Nightin , at once!"], apart=55)
 check(got[1].startswith("Page seven of B \""), f"… words that break off alone are left as before ({got})")
+# … and copies that are only an end of the text next door (the close-up shows a corner of it), the piece's own sentence nowhere, or in the copy of a third one
+ROOF, FETCH = "Who sat on the roof?!", "We fetch a ladder!"
+JA, ZH, KO = (("今夜は寒いよ！", "窓をしめて、暖炉に火をつけよう。", "そのあいだに猫をさがしてくるね。"), ("外面好冷！", "把窗户关上，再生个火。", "我去找猫，马上回来。"),
+              ("밖이 춥다!", "창문을 닫고 불을 피우자.", "나는 고양이를 찾아볼게."))
+for lang, (one, own2, third), ends in (("en", (ROOF, FETCH, D), ("on the roof?!", "the roof?!", "Who sat", "roof?!", "of?!", "f?!")),
+                                       ("ja", JA, ("寒いよ！", "いよ！", "よ！", "今夜")), ("zh-hans", ZH, ("好冷！", "冷！", "外面")), ("ko", KO, ("춥다!", "다!", "밖이"))):
+    gap = "" if lang in ("ja", "zh-hans") else " "
+    for end in ends:
+        got, marks, _n = page_of([one, own2, third], [one, end, third], lang, 55)
+        check(got == [one, own2, third] and marks == [False, True, False], f"a copy that is only an end of the text next door: the piece has its own again ({end!r}: {got}, {marks})")
+        for both in (own2 + gap + third, third + gap + own2):
+            got, marks, _n = page_of([one, own2, third], [one, end, both], lang, 55)
+            check(got == [one, own2, third] and marks == [False, True, False], f"… its own sentence in the third one's copy: each has its own, once ({end!r}, {both!r}: {got}, {marks})")
+got, marks, _n = page_of([ROOF, FETCH, D], ["Who sat", "the roof?!", D], apart=55)
+check(got == [ROOF, FETCH, D] and marks == [True, True, False], f"… the end was missing next door too: it is put back there ({got}, {marks})")
+got, marks, _n = page_of(["Who sat on the rooif?!", FETCH, D], [ROOF, "roof?!", D], apart=55)
+check(got == [ROOF, FETCH, D], f"… the finder has a letter too many in the text next door ({got}, {marks})")
+got, marks, _n = page_of([ROOF, "Come!", D], [ROOF, "the roof?!", "Come! " + D], apart=55)
+check(got == [ROOF, "Come!", D], f"… a short one, and the third copy shows that it is right ({got}, {marks})")
+for name, both in (("Birgit!", "We are late again. Birgit!"), ("Tom!", "Tom! We are late again.")):
+    got, marks, _n = page_of([ROOF, name, FETCH, D], [ROOF, "the roof?!", FETCH, both], apart=55)
+    check(got == [ROOF, name, FETCH, D], f"… a name, in the copy of a piece further off: taken out there too ({got}, {marks})")
+for x, y, copy in (("窓をしめて、暖炉に火をつけよう...", "...そのあいだに猫をさがしてくるね。", "窓をしめて、暖炉に火をつけよう......そのあいだに猫をさがしてくるね。"),
+                   ("窓をしめて、暖炉に火をつけよう……", "そのあいだに猫をさがしてくるね。", "窓をしめて、暖炉に火をつけよう……そのあいだに猫をさがしてくるね。")):
+    got, marks, _n = page_of([JA[0], x, y], [JA[0], "よ！", copy], "ja", 55)
+    check(got == [JA[0], x, y], f"… the dots between two sentences go where the finder saw them ({got}, {marks})")
+got, marks, _n = page_of([ROOF, FETCH, "Tap tap tap"], [ROOF, "the roof?!", FETCH], apart=55)
+check(got == [ROOF, FETCH, "Tap tap tap"], f"… the third copy is the lost sentence alone: it goes back to its place, as before ({got}, {marks})")
+for lang, seen, copies, why in (
+        ("en", [ROOF, "The roof?!", D], [ROOF, "The roof?!", D], "a balloon that says the last words next door again"),
+        ("ko", [KO[0], "춥다!", KO[2]], [KO[0], "춥다!", KO[2]], "… two characters, a whole word"), ("zh-hans", [ZH[0], "好冷！", ZH[2]], [ZH[0], "好冷！", ZH[2]], "… in Chinese"),
+        ("ja", [JA[0], "寒いよ！", JA[2]], [JA[0], "寒いよ！", JA[2]], "… in Japanese"),
+        ("en", [ROOF, "Tne rocf?!", D], [ROOF, "The roof?!", D], "… read badly by the finder"), ("ko", [KO[0], "줍다", KO[2]], [KO[0], "춥다!", KO[2]], "… in Korean"),
+        ("en", [ROOF, "Tne rocf?! lil", D], [ROOF, "The roof?!", D], "… and with lines of the drawing read as letters"),
+        ("en", [ROOF, "Yes!", D], [ROOF, "the roof?!", D], "the finder saw a few letters here only: they can be a slip"),
+        ("en", [ROOF, "lililililili", D], [ROOF, "the roof?!", D], "the same letters over and over: hatching, no text"),
+        ("en", [ROOF, FETCH, D], [ROOF, "sat", D], "a few letters from the middle: no corner of it"),
+        ("en", [ROOF, FETCH, D, FETCH], [ROOF, "the roof?!", D, FETCH], "the finder saw this text in another piece too")):
+    got, marks, _n = page_of(seen, copies, lang, 55)
+    check(got[:2] == copies[:2] and not marks[1], f"the copy stays: {why} ({got}, {marks})")
+got, marks, _n = page_of([ROOF, FETCH, D], [ROOF, "the roof?!", D], apart=200)
+check(got == [ROOF, "the roof?!", D] and not any(marks), f"the copy stays: the close-up does not show the text next door ({got}, {marks})")
+got = checks.in_the_wrong_piece({1: (L(ROOF), L("Who sat there?!"), L("Who sat there?!"), [2]), 2: (L(FETCH), L("the roof?!"), L("the roof?!"), [1])})
+check(got == {}, f"the copy stays: next door the words are not said any more, they would leave the page ({got})")
+for text, a, b, want in ((FETCH + D, FETCH, D, True), (D + FETCH, FETCH, D, True), (FETCH, FETCH, D, False), (FETCH + NEXT, FETCH, D, False), (FETCH, FETCH, "", False)):
+    check(checks._both(L(text), L(a), L(b)) is want, f"is a text these two, one behind the other ({text!r}, {a!r}, {b!r})")
+# (the pairs of letters of a short sentence are found all over a long text: that text does not say it)
+FAR = "Weather for the week: fresh wind, chilly at night, a late thaw, ladies' day at the pier, dry on Sunday, then rain."
+check(checks._shared(L(FAR), L(FETCH)) >= checks.GUESS_SHARED * len(L(FETCH)) and not checks._stands_in(L(FAR), L(FETCH)), "letters scattered over a long text are no sentence in it")
+got = checks.in_the_wrong_piece({1: (L(ROOF), L(ROOF), L(ROOF), [2]), 2: (L(FETCH), L("on the roof?!"), L("on the roof?!"), [1]), 3: (L(FAR), L(FAR), L(FAR), [])})
+check(got == {2: None}, f"… so the lost sentence is known as lost ({got})")
+for text, seen, want, why in (
+        ("Well then. " + FETCH + " " + NEXT, FETCH, True, "in the middle of a longer one"), (NEXT + " We fetoh a laddcr!", FETCH, True, "… a letter read otherwise here and there"),
+        (FETCH, FETCH, True, "the same"), (NEXT, FETCH, False, "another sentence"), ("", FETCH, False, "no text")):
+    check(checks._stands_in(L(text), L(seen)) is want, f"does a text say it: {why}")
 for src, a, b, c in (("ja", "玄関にあるのは母の傘です", "先生が探していた鍵はこれですね", "もう行きましょう"), ("zh-hans", "这里太冷了，我不去！", "王小明，等一下！", "伞在我这里"),
                      ("ko", "열쇠 어디 있어?!", "주전자가 끓고 있잖아!", "그럼 뛰어!"), ("ru", "Где мои ключи?!", "Чайник уже кипит!", "Тогда беги!"),
                      ("fr", "C'est le dernier clou !", "On peut sécher les bottes ici...", "Bon voyage, Martine.")):

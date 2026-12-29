@@ -124,8 +124,11 @@ def other_halves(bubbles, i):
     return [j for j in named(i) if i in named(j)]
 
 
+IN_IT = 0.6   # balloon_at: so much of a find's box lies in the balloon's
+
+
 def balloon_at(bx, bubbles, blab=None):
-    """The balloon a find lies in (over 0.6 of it in the balloon's box; the one that holds most), or None. Of two joined balloons
+    """The balloon a find lies in (over IN_IT of it in the balloon's box; the one that holds most), or None. Of two joined balloons
     ("pair") the one whose own place on the map it stands on: their boxes lie over one another. And a balloon that has no place on the map
     under the find, because others took it (the layout model drew one round three; a see-through balloon on a patch of plain ground), gives it
     to the one that has."""
@@ -133,7 +136,7 @@ def balloon_at(bx, bubbles, blab=None):
     bub, best = None, 0.0
     for bi, bb in enumerate(bubbles):
         s = 0.0 if bb.get("drawn") else detect._inside(bx, bb["bbox"])   # (a face: worker/drawn_shape.py)
-        if s > 0.6 and s > best:
+        if s > IN_IT and s > best:
             best, bub = s, bi
     if bub is None or blab is None:
         return bub
@@ -149,48 +152,72 @@ def balloon_at(bx, bubbles, blab=None):
     return bub
 
 
+ROWS_APART = 1.0    # part_finds: a gap this many times as high as a row of letters is wider than between two lines of one text
+
+
+def rows_apart(ink, lines):
+    """The lines of a find in the groups that wide gaps between its rows of letters make (ROWS_APART): [(first y, last y, their words)]; [] when the
+    rows are not as many as the lines."""
+    rows = letter_rows(ink)
+    if len(rows) != len(lines) or len(rows) < 2:
+        return []
+    out, high = [], max(b - a + 1 for a, b, _w in rows)
+    for (a, b, _w), line in zip(rows, lines):
+        if out and a - out[-1][1] - 1 < ROWS_APART * high:
+            out[-1] = (out[-1][0], b, out[-1][2] + "\n" + line)
+        else:
+            out.append((a, b, line))
+    return out
+
+
 def part_finds(lay, finds, im_np, blab):
-    """Before cut_joined: a find that the finder wrote with a blank line in it (two paragraphs: rare) and that lies over two balloons grown together
-    is one find for each paragraph: its lines part at the gap there, and the balloon's shape parts there too
-    (detect.joined_lobes). -> the finds, the given list when there is none."""
+    """Before cut_joined: a find that lies over two balloons grown together, or more, is one find for each: where the finder wrote a blank line
+    (two paragraphs: rare), its lines part at the gap there, else where its rows of letters stand wide apart (rows_apart); and the balloon's
+    shape parts there too (detect.joined_lobes; without a blank line by its usual rules). -> the finds, the given list when there is none."""
     from . import detect
     bubbles, out = lay.get("bubbles") or [], []
     for f in finds if blab is not None and bubbles else ():
         said = [p for p in re.split(r"\n[^\S\n]*(?:\n[^\S\n]*)+", (f.get("text") or "").strip()) if p.strip()]
-        bi = balloon_at(f["box"], bubbles, blab) if len(said) > 1 else None
-        if bi is None or "pair" in bubbles[bi]:
+        lines = [p for p in (f.get("text") or "").split("\n") if p.strip()]
+        bi = balloon_at(f["box"], bubbles, blab) if len(lines) > 1 else None
+        if bi is None or "pair" in bubbles[bi] or len(said) < 2 and detect.block_vertical(f["box"], lay["src"]):
             continue
         mask = np.asarray(blab) == bi + 1
         x0, y0, x1, y1 = [int(v) for v in f["box"]]
         ink = detect._ink_in(im_np, np.pad(mask[max(0, y0 - 9):y1 + 9, max(0, x0 - 9):x1 + 9], 1).astype(np.uint8), f["box"], (max(0, x0 - 9) - 1, max(0, y0 - 9) - 1))
         if ink is None:
             continue
-        rows, many = np.unique(ink[1]), [len(p.split("\n")) for p in said]
-        high, tops, ends = (rows[-1] - rows[0] + 1) / sum(many), [int(rows[0])], []
-        for n in np.cumsum(many)[:-1]:   # (the widest gap between two rows of letters near the place where the count of the lines puts it)
-            near = np.flatnonzero((np.diff(rows) > 2) & (np.abs((rows[1:] + rows[:-1]) / 2 - rows[0] - n * high) < 0.6 * high))
-            if not len(near):
-                break
-            g = int(near[np.diff(rows)[near].argmax()])
-            tops.append(int(rows[g + 1]))
-            ends.append(int(rows[g]))
-        ends.append(int(rows[-1]))
-        if len(tops) != len(said) or any(a >= b for a, b in zip(tops, ends)):
+        wrote = len(said) > 1
+        if wrote:
+            rows, many = np.unique(ink[1]), [len(p.split("\n")) for p in said]
+            high, tops, ends = (rows[-1] - rows[0] + 1) / sum(many), [int(rows[0])], []
+            for n in np.cumsum(many)[:-1]:   # (the widest gap between two rows of letters near the place where the count of the lines puts it)
+                near = np.flatnonzero((np.diff(rows) > 2) & (np.abs((rows[1:] + rows[:-1]) / 2 - rows[0] - n * high) < 0.6 * high))
+                if not len(near):
+                    break
+                g = int(near[np.diff(rows)[near].argmax()])
+                tops.append(int(rows[g + 1]))
+                ends.append(int(rows[g]))
+            ends.append(int(rows[-1]))
+        else:
+            apart = rows_apart(ink, lines)
+            tops, ends, said = ([g[k] for g in apart] for k in range(3))
+        if len(said) < 2 or len(tops) != len(said) or any(a >= b for a, b in zip(tops, ends)):
             continue
         boxes = []
         for a, b in zip(tops, ends):
             x = ink[0][(ink[1] >= a) & (ink[1] <= b)]
             boxes.append([float(x.min()), float(a), float(x.max() + 1), float(b + 1)])
-        got = detect.joined_lobes(mask, boxes, [detect.block_size({"bbox": b, "src": p}, None, lay["src"]) for b, p in zip(boxes, said)], im_np, detect.LOBE_SOLID_TWO)
+        got = detect.joined_lobes(mask, boxes, [detect.block_size({"bbox": b, "src": p}, None, lay["src"]) for b, p in zip(boxes, said)], im_np, detect.LOBE_SOLID_TWO if wrote else detect.LOBE_SOLID)
         if got is not None:   # (paragraphs that stand in one part stay one)
             new = []
             for b, p, s in zip(boxes, said, got[1]):
                 if new and new[-1][2] == s:
                     q = new[-1][0]
-                    new[-1] = [min(q[0], b[0]), q[1], max(q[2], b[2]), b[3]], new[-1][1] + "\n\n" + p, s
+                    new[-1] = [min(q[0], b[0]), q[1], max(q[2], b[2]), b[3]], new[-1][1] + ("\n\n" if wrote else "\n") + p, s
                 else:
                     new.append((b, p, s))
-            out.append((f, [dict(f, box=b, text=p, part=True) for b, p, _s in new]))
+            out.append((f, [dict(f, box=b, text=p, **({"part": True} if wrote else {})) for b, p, _s in new]))
     return [n for f in finds for n in next((new for g, new in out if g is f), [f])] if out else finds
 
 
@@ -354,26 +381,44 @@ def whole_again(lay, finds, blab):
     return blab
 
 
-WIDE = 0.75   # row_size: a find's box is larger than its words when these take less than this share of it
+WIDE = 0.75        # row_sizes: a find's box is larger than its words when these take less than this share of it
+AS_HIGH = 0.2      # … and two texts are one lettering when the heights of their rows differ by no more than this share
 
 
-def row_size(im_np, mask, box, text, src):
-    """A text's letter size (px) for cut_joined: from its box, as everywhere (detect.block_size). Where the finder framed clearly more than the
-    words, that size is too large (30 px for letters of 20), and two texts a line and more apart passed for the lines of one: there it is
-    what its rows of letters (columns, where the text is vertical) are wide together, shared by its letters. Only when they are as many as the
-    text's lines. `mask`: the balloon on the map (HxW bool); ink beside it is none of the text's."""
+def row_sizes(im_np, mask, texts, src):
+    """The letter sizes (px) of one balloon's texts [(box, text)] for cut_joined: from their boxes, as everywhere (detect.block_size). Where the
+    finder framed clearly more than the words, that size is too large (30 px for letters of 20), and two texts a line and more apart passed
+    for the lines of one: there it is what the text's rows of letters (columns, where it is vertical) are wide together, shared by its
+    letters. Only when they are as many as its lines; if the rows do not tell (the finder's box misses one of them, or its lines are not
+    the drawn ones), the text counts as one beside it whose rows are as high: one lettering. `mask`: the balloon on the map (HxW bool);
+    ink beside it is none of the texts'."""
     from . import detect
     from .. import langs
-    size = detect.block_size({"bbox": box, "src": text}, None, src)
-    many = sum(bool(x.strip()) for x in (text or "").split("\n"))
-    x0, y0, x1, y1 = max(0, int(box[0]) - 9), max(0, int(box[1]) - 9), int(box[2]) + 9, int(box[3]) + 9
-    ink = detect._ink_in(im_np, np.pad(mask[y0:y1, x0:x1], 1).astype(np.uint8), box, (x0 - 1, y0 - 1)) if many else None
-    if ink is None or (np.ptp(ink[0]) + 1) * (np.ptp(ink[1]) + 1) >= WIDE * (box[2] - box[0]) * (box[3] - box[1]):
-        return size
-    rows = letter_rows(ink[::-1] if detect.block_vertical(box, src) else ink)
-    own = sum(w for _a, _b, w in rows) / langs.text_em(text, src)
-    # (rows much higher than that: not all of the words were seen, or no letters)
-    return min(size, own) if len(rows) == many and own >= LOOSE_MARKS * max(b - a + 1 for a, b, _w in rows) else size
+    out, told, unsure = [], [], []
+    for box, text in texts:
+        size = detect.block_size({"bbox": box, "src": text}, None, src)
+        out.append(size)
+        many = sum(bool(x.strip()) for x in (text or "").split("\n"))
+        x0, y0, x1, y1 = max(0, int(box[0]) - 9), max(0, int(box[1]) - 9), int(box[2]) + 9, int(box[3]) + 9
+        ink = detect._ink_in(im_np, np.pad(mask[y0:y1, x0:x1], 1).astype(np.uint8), box, (x0 - 1, y0 - 1)) if many else None
+        if ink is None:
+            continue
+        rows = letter_rows(ink[::-1] if detect.block_vertical(box, src) else ink)
+        own, high = sum(w for _a, _b, w in rows) / langs.text_em(text, src), max(b - a + 1 for a, b, _w in rows)
+        if (np.ptp(ink[0]) + 1) * (np.ptp(ink[1]) + 1) < WIDE * (box[2] - box[0]) * (box[3] - box[1]):
+            if len(rows) != many or own < LOOSE_MARKS * high:   # (rows much higher than that: not all of the words were seen, or no letters)
+                unsure.append((len(out) - 1, high))
+                continue
+            out[-1] = min(size, own)
+        told.append((out[-1], high))
+    for i, high in unsure:
+        out[i] = min(out[i], max((s for s, h in told if abs(h - high) <= AS_HIGH * h), default=out[i]))
+    return out
+
+
+def _reach(m):
+    ys, xs = np.nonzero(m)
+    return [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1]
 
 
 def cut_joined(lay, finds, im_np, blab):
@@ -401,9 +446,11 @@ def cut_joined(lay, finds, im_np, blab):
         sizes = [detect.block_size({"bbox": b, "src": s}, None, src) for b, s in texts]
         got = detect.joined_lobes(mask, boxes, sizes, im_np, solid)
         if got is None or len(got[0]) < len(texts):   # (two texts in one part: once more by the letters themselves, where a box is too wide)
-            own = [row_size(im_np, mask, b, s, src) for b, s in texts]
+            own = row_sizes(im_np, mask, texts, src)
             more = detect.joined_lobes(mask, boxes, own, im_np, solid) if own != sizes else None
-            got = more if more is not None and len(more[0]) > (len(got[0]) if got else 1) else got
+            if more is not None and len(more[0]) > (len(got[0]) if got else 1) and all(
+                    detect._inside(b, _reach(more[0][k])) > IN_IT for b, k in zip(boxes[:len(mine)], more[1])):
+                got = more   # (a box that reaches far out of its part would count as standing in no balloon: balloon_at)
         if got is None:
             continue
         if len(bubbles) + len(got[0]) > 251:

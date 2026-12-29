@@ -1946,8 +1946,9 @@ def apply_piece_reading(lay, texts, src, how="translator"):
         now = checks.nothing_lost(rows[q][3], old, parts, sep) if q is not None else old
         texts_of[k], back[k] = (rows[k][2], now), q is None or now != rows[q][3]
     letters = {k: (L(a), L(b)) for k, (a, b) in texts_of.items()}
+    lost = {k for k, q in moved.items() if q is None}   # (their own words can stand in any copy, a close-up that shows them or not)
     for k, (u, ids, old, _new, _now, _parts) in rows.items():
-        mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), [(*v, _in_close_up(u, where[q])) for q, v in letters.items() if q != k], sep)
+        mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), [(*v, q in lost or _in_close_up(u, where[q])) for q, v in letters.items() if q != k], sep)
         new = mine or old   # (nothing of its own in it: the finder's text)
         u["src_finder"], u["src"] = old, new
         u.pop("put_back", None)

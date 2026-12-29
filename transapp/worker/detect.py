@@ -185,6 +185,8 @@ BROAD = 2.0           # ... then this, for a broad bridge (each balloon is still
 LOBE_LOOSE = ((1.0, 0.8, 0), (0.4, 0.5, 0))   # ... second look, spikes and tails off: (texts so many times LOBE_APART apart, neck at most this share of the narrower one's width, notches so many letters deep)
 LOBE_DEEP = ((0.6, 0.9, 0.75), (0.9, 1.25, 0.5))   # ... or a broad neck between two deep notches (a small balloon on a large one is hardly wider than its neck: texts well apart), also in a map as full as LOBE_SOLID_TWO (of 340 balloons with two texts on ordinary pages 4 have a pair of notches between them, 3 are two balloons, the fourth: 1.16 wide, 0.57 deep)
 LOBE_LIKE = (5, 0.7, 0.76, 1.2)   # ... but not across ONE shout or cloud: so many other notches this deep (share of the pair's shallower one), the neck this share of the wider part's width, the deeper one at most so many times the deepest other
+CHAIN = (8, 16)       # _neck, chain: looked for among so many texts at most, by so many of the deepest notches (each cut asks for the next one)
+OUT_AGAIN = 0.3       # _more_notches: between two notches the outline comes out again by so much of the notch's depth (three balloons on real pages: 0.4 to 1.2; one bite: 0, its rough edge 0.2)
 LOBE_MORE = 0.03      # ... each of the two fills so much more of its own than the pair, and 0.9 at least
 PAPER_JOINED = 0.9    # a region with several texts that fills less of its hull than this = joined balloons: one per text
 
@@ -1540,6 +1542,8 @@ def joined_lobes(mask, boxes, sizes=None, im=None, solid=LOBE_SOLID):
             maps[0][z], maps[1][z] = mask[z] & first, mask[z] & ~first
             got = maps, got[1]
     got = got or _neck(mask, boxes, sizes, im, True, solid)
+    if got is None and 2 < len(boxes) <= CHAIN[0]:
+        got = _neck(mask, boxes, sizes, im, chain=True) or _neck(mask, boxes, sizes, im, True, solid, True)
     if got is None:
         return None
     maps, side = list(got[0]), list(got[1])
@@ -1618,13 +1622,44 @@ def filled_up(im, part, free, own=(), rest=()):
     return got
 
 
-def _neck(mask, boxes, sizes=None, im=None, loose=False, solid=LOBE_SOLID):
+def _more_notches(c, d):
+    """The other notches beside the deepest one between two corners of an outline's hull (`c`: the outline's points, `d`: one of its convexityDefects),
+    which are not reported: a chain of three has two on each side. Between it and the deepest one the outline comes out again, by the balloon in
+    the middle; along one round bite (a head in front of the balloon) it does not, and that is one notch (OUT_AGAIN). -> [(the point, how deep it is)]."""
+    import cv2
+    s, e, f = (int(v) for v in d[:3])
+    p, out = c.reshape(-1, 2).astype(float), []
+
+    def over(way):
+        """How far each point of the way lies off the straight line between its ends (+ and - are its two sides)."""
+        a, q = way[-1] - way[0], way - way[0]
+        return (a[0] * q[:, 1] - a[1] * q[:, 0]) / max(1.0, float(np.hypot(*a)))
+    along = p[e] - p[s]
+    deep = np.sign(over(p[[s, f, e]])[1])
+    inward = np.array([-along[1], along[0]]) / max(1.0, float(np.hypot(*along)))
+    inward *= np.sign((p[f] - p[s]) @ inward) * 4 * float(np.ptp(p, axis=0).max())
+    for i, j in ((s, f), (f, e)):
+        way = p[np.arange(i, j + 1 + (len(p) if j < i else 0)) % len(p)]
+        q = np.round(np.vstack([way, way[-1] + inward, way[0] + inward])).astype(np.int32).reshape(-1, 1, 2)   # (closed far inside: only what faces outwards counts)
+        try:
+            more = cv2.convexityDefects(q, cv2.convexHull(q, returnPoints=False)) if len(way) > 8 else None
+        except cv2.error:   # (it crosses itself)
+            continue
+        for k, depth in [(int(m[2]), m[3] / 256) for m in (more.reshape(-1, 4) if more is not None else ()) if m[2] < len(way)]:
+            if (-deep * over(way[k:] if j == f else way[:k + 1])).max() >= OUT_AGAIN * depth:
+                out.append((way[k], depth))
+    return out
+
+
+def _neck(mask, boxes, sizes=None, im=None, loose=False, solid=LOBE_SOLID, chain=False):
     """Two balloons grown together that the layout model found as one: its map `mask` has a neck between two notches of its outline,
     each side is a balloon's shape of its own with texts of its own (`boxes`), no text stands on the neck, and the texts are farther
     apart than the lines of one text. (Two speakers' or two moments' words became one piece, and one of the balloons stayed empty.)
     `sizes`: the texts' letter sizes (px; without them a box's short side: right for one line, far too much for columns side by side),
     `im`: the picture, to go by the letters instead of the boxes' corners. `loose`: a shout's spikes and a tail do not count for a balloon's shape
     (_bodies); then the texts are clearly apart, or the neck is narrow (LOBE_LOOSE), or it lies between two deep notches (LOBE_DEEP).
+    `chain`: a side with two texts or more need not be a balloon's shape when it has such a neck itself (three set aslant, one below the other:
+    two of them together are hollow, and no cut was ever made); and every notch counts, not the deepest on each side only.
     -> (the maps of the two, for each box 0 or 1), or None."""
     import cv2
     known = [s for s in sizes or [] if s]
@@ -1645,10 +1680,26 @@ def _neck(mask, boxes, sizes=None, im=None, loose=False, solid=LOBE_SOLID):
         notches = cv2.convexityDefects(c, cv2.convexHull(c, returnPoints=False))
     except cv2.error:   # (an outline that crosses itself)
         return None
-    at = [(c[int(d[2])].reshape(-1).astype(float), d[3] / 256) for d in (notches.reshape(-1, 4) if notches is not None else ()) if d[3] / 256 >= min([0.05 * min(m.shape)] + ([0.5 * min(known)] if loose else []))]
+    notches, least = notches.reshape(-1, 4) if notches is not None else (), min([0.05 * min(m.shape)] + ([0.5 * min(known)] if loose else []))
+    at = [(c[int(d[2])].reshape(-1).astype(float), d[3] / 256) for d in notches if d[3] / 256 >= least]
+    if chain:
+        at = sorted(at + [n for d in notches if d[3] / 256 >= least for n in _more_notches(c, d) if n[1] >= least], key=lambda n: -n[1])[:CHAIN[1]]
     line = max(min([b[2] - b[0], b[3] - b[1]] + ([LOBE_APART * s] if s else [])) for b, s in zip(boxes, sizes or [None] * len(boxes)))
     pts = [None if im is None else _ink_in(im, full, b, (x0, y0)) for b in boxes]
     pts = [(np.array([q[0], q[2], q[0], q[2]]), np.array([q[1], q[1], q[3], q[3]])) if p is None else p for p, q in zip(pts, boxes)]
+
+    def chained(parts, full_by):
+        """Is each of the two parts a balloon's shape, or one that a neck of its own parts again between its texts?"""
+        for p, k in zip(parts, big):
+            if _solidity(p) < full_by:
+                mine = [i for i, (x, y) in enumerate(pts) if np.mean(lab[np.clip((y - y0).astype(int), 0, lab.shape[0] - 1), np.clip((x - x0).astype(int), 0, lab.shape[1] - 1)] == k) > 0.5]
+                if len(mine) < 2:
+                    return False
+                part = np.zeros(mask.shape, bool)
+                part[ys, xs] = (lab == k)[ys - y0, xs - x0]
+                if _neck(part, [boxes[i] for i in mine], [sizes[i] for i in mine] if sizes else None, im, loose, solid, len(mine) > 2) is None:
+                    return False
+        return True
     best = None
     ways = LOBE_TWO if solid != LOBE_SOLID else LOBE_LOOSE + LOBE_DEEP if whole < LOBE_SOLID else LOBE_DEEP
     for i, (a, deep) in enumerate(at):
@@ -1687,9 +1738,9 @@ def _neck(mask, boxes, sizes=None, im=None, loose=False, solid=LOBE_SOLID):
                 alike = [d for p, d in at if p is not a and p is not b and d >= like * min(deep, deep2)]
                 if len(alike) >= many and neck >= across * max(wide) and max(deep, deep2) <= stands * max(alike):
                     continue   # (two of the many notches all round one balloon: two paragraphs in a shout)
-                if min(_solidity(p) for p in bodies) < 0.9 or not any(gap >= g and neck <= w * min(wide) and min(deep, deep2) >= d * min(known) for g, w, d in ways):
+                if not any(gap >= g and neck <= w * min(wide) and min(deep, deep2) >= d * min(known) for g, w, d in ways) or min(_solidity(p) for p in bodies) < 0.9 and not (chain and chained(bodies, 0.9)):
                     continue
-            elif neck > LOBE_NECK * min(wide) or min(_solidity(lab == k) for k in big) < max(0.9, whole + LOBE_MORE):
+            elif neck > LOBE_NECK * min(wide) or min(_solidity(p) for p in bodies) < max(0.9, whole + LOBE_MORE) and not (chain and chained(bodies, max(0.9, whole + LOBE_MORE))):
                 continue
             on = [np.bincount(lab[np.clip((y - y0).astype(int), 0, lab.shape[0] - 1), np.clip((x - x0).astype(int), 0, lab.shape[1] - 1)], minlength=n)[big] for x, y in pts]
             held = [int(v.argmax()) for v in on]
