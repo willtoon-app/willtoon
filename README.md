@@ -134,7 +134,7 @@ The one line above checks for git and Python 3.12, 3.13 or 3.14 (for anything mi
 changes nothing), gets the app into a `willtoon` folder, runs the installer and starts the app. It needs no administrator
 rights and installs nothing system-wide. Step by step instead:
 
-1. **Get the code:** `git clone <this repository>` (or download the ZIP and unpack it).
+1. **Get the code:** `git clone https://github.com/willtoon-app/willtoon.git` (or download the ZIP and unpack it).
 2. **Install:** Windows: double-click **`install.bat`**. Linux: run **`./install.sh`**. PowerShell: **`.\install.ps1`**. It
    makes a Python environment in `.venv`, downloads the models (about 55 GB) and fonts, checks each file's SHA-256 and
    writes `config.toml`. If it stops (network, power), run it again: downloads continue where they stopped.

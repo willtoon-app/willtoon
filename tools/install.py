@@ -469,11 +469,18 @@ def table(items, title):
     log(f"\n{title}")
     rows = [("STATE", "NAME", "FILE", "SIZE", "WHERE")]
     for it in items:
-        st = it.state + (f" ({it.note})" if it.note else "")
+        st = it.state + (f" ({it.note})" if it.note and it.state != "optional" else "")
         rows.append((st, it.name, it.file, human(it.e["size"]), it.where()))
     w = [max(len(r[i]) for r in rows) for i in range(4)]
     for r in rows:
         log("  " + "  ".join(r[i].ljust(w[i]) for i in range(4)) + "  " + r[4])
+    # an optional file's note is a whole sentence: once below the table, or it makes every line wider than a terminal
+    notes = {}
+    for it in items:
+        if it.note and it.state == "optional":
+            notes.setdefault(it.note, []).append(it.file)
+    for note, names in notes.items():
+        log(f"  optional ({names[0]}{f' and {len(names) - 1} more' if len(names) > 1 else ''}): {note}")
     count = {}
     for it in items:
         count[it.state] = count.get(it.state, 0) + 1

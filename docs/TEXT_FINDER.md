@@ -13,7 +13,7 @@ at only the pages it doubts; otherwise the full model looks at every page, which
 found, as written, from the page with the pieces numbered and a close-up of each (in our side-by-side test it copied the letters more faithfully than the finder model);
 `reader = "finder"` in config.toml's `[finder]` section keeps the finder model's own reading instead. The usual translator, eraser and letterer follow.
 
-It is **on by default** in every build: the app on your own PC. The finder
+It is **on by default**. The finder
 looks for text on the whole page and does not depend on the balloons being found first.
 
 **It needs** the finder's own model files (37.1 GB on disk, from Hugging Face `unsloth/Qwen4-35B-A3B-GGUF`; our own builds use a faster trimmed copy that is not published) and enough graphics card memory

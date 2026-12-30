@@ -1625,4 +1625,38 @@ printf '#!/usr/bin/env bash\\necho "install.sh $*" >> "{DID}"\\n' > "$d/install.
     said = [re.search(r"Ubuntu 22\.04: (.*)\"$", src(n), re.M).group(1) for n in ("install.sh", "bootstrap.sh")]
     check(said[0] == said[1], "both scripts name the same way for Ubuntu 22.04")
 
+    # start.sh before the installer has run (or after it was stopped): a plain sentence, no error text of Python's own
+    for whole in (False, True):
+        root, app = machine({})
+        shutil.copy(os.path.join(REPO, "start.sh"), os.path.join(app, "start.sh"))
+        with open(os.path.join(root, "bin", "python3"), "w", encoding="utf-8") as f:
+            f.write(f'#!/bin/sh\n[ "$1" = -c ] && {"exit 0" if whole else "{ echo Traceback; exit 1; }"}\necho "python3 $*" >> "{DID}"\n')
+        os.chmod(os.path.join(root, "bin", "python3"), 0o755)
+        rc, out, did, got = go(root, app, "bash", "start.sh", "--config", "x.toml")
+        if whole:
+            check(rc == 0 and did == ["python3 -m transapp --config x.toml"], f"start.sh with the app's packages starts the app, options passed on ({rc}, {did})")
+        else:
+            check(rc == 1 and "run ./install.sh first" in out and "Traceback" not in out and not did,
+                  f"start.sh without them names ./install.sh and starts nothing ({rc}, {did}, {out[-200:]!r})")
+
+# ---------------------------------------------------------------- the table of files: a long note does not widen every line
+
+
+class _Row:
+    def __init__(self, state, note, file):
+        self.state, self.note, self.name, self.file, self.e = state, note, "alpha", file, {"size": 5}
+
+    def where(self):
+        return "models/alpha/" + self.file
+
+
+_long = "a made-up note about these files, far longer than one line of a terminal is wide, " * 3
+_out = io.StringIO()
+with contextlib.redirect_stdout(_out):
+    _count = inst.table([_Row("have", "", "a.bin"), _Row("optional", _long, "b.bin"), _Row("optional", _long, "c.bin")], "Files")
+_lines = _out.getvalue().splitlines()
+check(max(len(ln) for ln in _lines if "models/alpha/" in ln) < 80 and _out.getvalue().count(_long) == 1
+      and any(ln.startswith("  optional (b.bin and 1 more): ") for ln in _lines) and _count == {"have": 1, "optional": 2},
+      f"the table's lines stay short; a note stands once below them, with its files ({_count})")
+
 check.done()

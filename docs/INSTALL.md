@@ -4,7 +4,7 @@ Back to the [README](../README.md).
 
 The one line for a fresh machine stands in the [README](../README.md#install-in-one-line). It checks for git and Python 3.12, 3.13 or 3.14 (for anything missing it prints the command that adds it and changes nothing; it needs no sudo or administrator rights and installs nothing system-wide), clones the app into a `willtoon` folder, runs the installer (step 2) and starts the app. In a clone, `./bootstrap.sh` does the same right there. Or step by step:
 
-1. **Get the code:** `git clone <this repository>` (or download the ZIP and unpack it).
+1. **Get the code:** `git clone https://github.com/willtoon-app/willtoon.git` (or download the ZIP and unpack it).
 2. **One click:** Windows: double-click **`install.bat`**. Linux: run **`./install.sh`**. PowerShell: **`.\install.ps1`**. It also sets up the text finder: its model and a llama.cpp build that fits the machine (below). `--start` (PowerShell: `-Start`) starts the app at the end.
    It makes a Python environment in `.venv` with the app's packages, downloads every model, font and program file the
    app needs (list: [MODELS.md](MODELS.md)), checks each one's SHA-256, writes `config.toml`,
