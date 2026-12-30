@@ -1,5 +1,7 @@
 # Willtoon for your AI agent
 
+[![Indexed on TensorBlock MCP Index](https://mcp-index.tensorblock.co/v1/servers/github-willtoon-app-willtoon-9699b06e/badge.svg)](https://www.tensorblock.co/mcp/servers/github-willtoon-app-willtoon-9699b06e)
+
 [Willtoon](https://willtoon.com) translates comics from and into many languages and letters the translation back into
 the page. With this connector your own AI agent works in the Willtoon app on your computer. It fits Claude Desktop,
 Claude Code, the ChatGPT desktop app, Codex, Gemini CLI, VS Code, Cursor and any other app that can start a local MCP
