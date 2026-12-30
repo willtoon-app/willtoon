@@ -739,6 +739,7 @@ i18nPack("zh-hant", {
     "fault.dropped": "這句台詞的翻譯可能不完整。",
     "fault.droppedT": "這句似乎比原圖說得少：說到一半就停了，或比這兩種語言通常的長度短得多。請檢查。",
     "fault.reading": "程式不確定是否正確辨識了這句台詞。",
+    "fault.foreign_script": "這句台詞裡有其他語言的文字。",
     "fault.joined": "已重新接回整句",
     "fault.joinedT": "模型把這一段寫成了兩行、用了同一個編號。現已接回成一行；這一段的譯文仍值得再看一遍。",
     "fault.not_erased": "沒有擦淨",

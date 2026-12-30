@@ -739,6 +739,7 @@ i18nPack("de", {
     "fault.dropped": "Die Übersetzung dieser Zeile ist womöglich unvollständig.",
     "fault.droppedT": "Diese Zeile scheint weniger zu sagen als das Original: Sie bricht mittendrin ab oder ist viel kürzer, als es bei diesen Sprachen üblich ist. Bitte prüfe sie.",
     "fault.reading": "Die App ist sich nicht sicher, ob sie diese Zeile richtig gelesen hat.",
+    "fault.foreign_script": "Diese Zeile enthält Buchstaben aus einem anderen Alphabet.",
     "fault.joined": "Zeile wieder zusammengeführt",
     "fault.joinedT": "Das Modell hat diesen Teil auf zwei Zeilen mit derselben Nummer verteilt. Sie wurden wieder zu einer Zeile zusammengeführt; lies den Teil trotzdem einmal durch.",
     "fault.not_erased": "nicht ausradiert",

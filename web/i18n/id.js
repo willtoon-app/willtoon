@@ -739,6 +739,7 @@ i18nPack("id", {
     "fault.dropped": "Terjemahan baris ini mungkin belum lengkap.",
     "fault.droppedT": "Baris ini tampaknya memuat lebih sedikit daripada teks aslinya: berhenti di tengah, atau jauh lebih pendek daripada biasanya untuk bahasa-bahasa ini. Silakan periksa baris ini.",
     "fault.reading": "Aplikasi tidak yakin baris ini terbaca dengan benar.",
+    "fault.foreign_script": "Baris ini berisi huruf dari alfabet lain.",
     "fault.joined": "baris disatukan kembali",
     "fault.joinedT": "Model menulis bagian ini dalam dua baris dengan nomor yang sama. Keduanya disatukan kembali menjadi satu baris; tetap periksa bagian ini.",
     "fault.not_erased": "tidak terhapus",

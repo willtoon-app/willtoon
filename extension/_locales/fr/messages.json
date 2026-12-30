@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Traducteur de manga par Willtoon"},
+  "description": {"message": "Clic droit sur une image de manga, manhwa ou webtoon pour la lire en anglais, dans les mêmes bulles. 3 pages gratuites par jour."},
+  "menu": {"message": "Traduire cette image en anglais"},
+  "how": {"message": "Faites un clic droit sur une image de BD et choisissez « $MENU$ ».", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "Ouvrir notre traducteur gratuit"},
+  "firstTitle": {"message": "Votre page en anglais, dans un instant"},
+  "firstText": {"message": "Willtoon prend uniquement l’image sur laquelle vous cliquez. Ses bulles sont envoyées pour être traduites ; nous ne les gardons pas."},
+  "firstButton": {"message": "Traduire l’image"},
+  "askTitle": {"message": "Encore un clic"},
+  "askText": {"message": "Cette image vient de $SITE$. Votre navigateur va vous demander si Willtoon peut la récupérer à cette adresse.", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "Récupérer l’image"},
+  "getting": {"message": "Récupération de l’image…"},
+  "sorryTitle": {"message": "Ce site garde ses images pour lui"},
+  "sorryText": {"message": "Si vous pouvez enregistrer l’image, faites-le puis déposez-la sur notre page. Le reste fonctionne de la même façon."},
+  "bigTitle": {"message": "Cette image est très lourde"},
+  "original": {"message": "Afficher l’original"},
+  "english": {"message": "Afficher en anglais"}
+}

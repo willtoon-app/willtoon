@@ -244,8 +244,8 @@ check(sorted(out) == ["1", "2", "3"] and s["1"]["state"] == "done" and s["1"]["b
 check(s["2"]["state"] == "answered" and s["2"]["by"] == "app" and s["2"]["code"] == "same" and "reply" not in s["2"] and "was" not in s["2"]
       and s["3"]["code"] == "kept", "app_result same / kept: answered, with the code as the answer")
 ap([{"op": "set", "page": "001", "line": 2, "note": "try again"}], dd=d2)
-marks.queue_app(d2, "001", units(d2, "001"))
-marks.app_result(d2, "001", {"2": "failed"})
+marks.queue_app(d2, "001", units(d2, "001"), T0 + 25)
+marks.app_result(d2, "001", {"2": "failed"}, now=T0 + 26)
 m = marks.load(d2)["pages"]["001"]["lines"]["2"]
 check(m["state"] == "waiting" and "queued" not in m and "was" not in m and m["note"] == "try again", "app_result failed: the mark waits again")
 s, _ = ap([{"op": "reply", "page": "001", "line": 3, "text": "The size is fine for this frame."}], "agent", dd=d2)

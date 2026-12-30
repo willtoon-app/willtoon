@@ -739,6 +739,7 @@ i18nPack("vi", {
     "fault.dropped": "Bản dịch của dòng này có thể chưa đầy đủ.",
     "fault.droppedT": "Dòng này có vẻ thiếu ý so với bản gốc: bị ngắt giữa chừng, hoặc ngắn hơn nhiều so với độ dài thông thường giữa các ngôn ngữ này. Vui lòng kiểm tra lại.",
     "fault.reading": "Ứng dụng không chắc đã đọc đúng dòng này.",
+    "fault.foreign_script": "Dòng này có chữ từ bảng chữ cái khác.",
     "fault.joined": "đã nối lại dòng",
     "fault.joinedT": "Mô hình đã tách đoạn này thành hai dòng cùng một số. Hai dòng đã được nối lại thành một; bạn vẫn nên đọc lại đoạn này.",
     "fault.not_erased": "chưa xóa",

@@ -372,6 +372,55 @@ new, lab, tl = split("two texts in one balloon", p, WORDS, truth(P9))
 erased("… its erase", p, a, new, lab, tl)
 
 
+# ---- rows of ONE text that the finder gave one by one, in a balloon that touches the next one: one line in the whole balloon, the next one keeps its own
+UP, LOW = oval((250, 170), (150, 88)), oval((430, 330), (150, 88))
+ROW1, ROW2, ROW3 = ((250, 140), ("I will wait",)), ((250, 171), ("for you here",)), ((250, 202), ("until noon.",))
+NEXT = (430, 330), ("Then hurry,", "it is late.")
+
+
+def pieces(words, thick=None, areas=(UP, LOW)):
+    """take on these words -> (its four, the page, the picture without the words, [(source, balloon, blocks)]). `thick`: this text's strokes are drawn twice as thick."""
+    p, a, _ink = scene(ONE, areas, words)
+    if thick is not None:
+        im, (x0, y0, x1, y1) = np.array(p.im), p.blocks[thick]["bbox"]
+        im[y0:y1, x0:x1] = cv2.erode(im[y0:y1, x0:x1], np.ones((3, 3), np.uint8))
+        p.im = Image.fromarray(im)
+    lay = layout(p)
+    held = copy.deepcopy(lay), p.blab.copy(), p.tlab.copy()
+    got = bs.take(lay, np.array(p.im), p.blab, p.tlab)
+    check(lay == held[0] and np.array_equal(p.blab, held[1]) and np.array_equal(p.tlab, held[2]), "(what it was given is unchanged)")
+    return got, p, a, [(u["src"], u["bubble"], u["blocks"]) for u in got[0]["units"]]
+
+
+for words, first in (([ROW1, ROW2, ROW3, NEXT], 3), ([ROW1, ROW2, ((250, 202), ("Ann comes.",)), NEXT], 3), ([ROW1, ROW2, NEXT], 2), ([ROW2, NEXT, ROW1], 2)):
+    (new, lab, tl, n), p, a, got = pieces(words)
+    if first == 2 and words[0] is ROW2:
+        want = [("Then hurry, it is late.", 0, [2]), ("I will wait for you here", 1, [3, 1])]
+    else:
+        want = [(" ".join(" ".join(w[1]) for w in words[:first]), 0, list(range(1, first + 1))), ("Then hurry, it is late.", 1, [first + 1])]
+    check(got == want and n == len(new["bubbles"]) == lab.max() == 2, f"{first} rows of one text given one by one: one line in one balloon, the next one its own ({got}, {n})")
+    if n == 2:
+        k = want.index(next(w for w in want if w[0].startswith("I will")))
+        g, t = lab == k + 1, truth(UP) & ~truth(LOW)
+        check((g & t).sum() >= 0.93 * t.sum() and new["bubbles"][k]["bbox"] == next(u for u in new["units"] if u["bubble"] == k)["bbox"], f"... all of the balloon is its place ({(g & t).sum() / t.sum():.3f})")
+        check(all(new["blocks"][b - 1]["bubble"] == u["bubble"] and (tl == b).any() and set(np.unique(lab[tl == b])) == {u["bubble"] + 1} for u in new["units"] for b in u["blocks"]), "... each row's letters are still its own, on that balloon")
+        erased("... their erase", p, a, new, lab, tl)
+for what, words, thick in (("the upper one is a whole sentence", [((250, 140), ("I will wait!",)), ROW2, NEXT], None), ("the lower one is lettered much thicker, a shout", [ROW1, ROW2, NEXT], 1),
+                           ("far apart", [((250, 128), ("I will wait",)), ((250, 205), ("for you here",)), NEXT], None),
+                           ("two rows each", [((250, 140), ("I will wait", "for you here")), ((250, 202), ("until the bell", "rings again")), NEXT], None),
+                           ("side by side", [((180, 172), ("I will",)), ((318, 184), ("for you",)), NEXT], None),
+                           ("rows of a list with labels", [((250, 140), ("Story: Ann Lee",)), ((250, 171), ("Art: Ben Poe",)), NEXT], None),
+                           ("rows of a list with marks", [((250, 140), ("- two eggs",)), ((250, 171), ("- a lemon",)), NEXT], None),
+                           ("rows of a list with numbers", [((250, 140), ("1. wash the pan",)), ((250, 171), ("2. dry the pan",)), NEXT], None),
+                           ("a title and the line under it", [((250, 140), ("Chapter Three",)), ((250, 171), ("The Long Way",)), NEXT], None)):
+    (new, lab, _tl, n), p, a, got = pieces(words, thick)
+    check(n == len(new["bubbles"]) == lab.max() and [g[2] for g in got] == [[1], [2], [3]], f"two texts in one balloon, {what}: two lines ({got}, {n})")
+
+
+check([bs._own_row(a, b, "en") for a, b in (("I think that", "I am late"), ("at half past", "8:30 in the morning"), ("it weighs", "1.5 kilos"), ("come back", "at 8:30 then"), ("\u305d\u308c\u306f", "\u30fb\u30fb\u30fb\u3060\u304b\u3089"), ("I WILL WAIT", "FOR YOU HERE"), ("\ub098\ub294 \uc5ec\uae30\uc11c", "\uae30\ub2e4\ub9b4\uac8c"))] == [False] * 7
+      and not bs._own_row("Ich gebe euch eine", "Lektion darin", "de") and all(bs._own_row(a, b, "en") for a, b in (("\uae00: \ud558\ub098", "\uadf8\ub9bc: \ub458"), ("\u2460 egg", "\u2461 lemon"), ("(1) egg", "(2) lemon"), ("Story by Ann", "Art by Ben"))), "what begins a row of its own, and what only looks like it")
+
+
 def box(p, i, b):
     """Text i's box as the reader gives it, its mask the whole box."""
     p.blocks[i]["bbox"], p.units[i]["bbox"] = list(b), list(b)
@@ -396,17 +445,26 @@ p.tlab[c[1]:c[3], c[0]:c[2]] = 2
 new, lab, tl = split("a text whose only line another box holds too", p, WORDS, truth(P9))
 erased("… its erase", p, a, new, lab, tl)
 
-# ---- one balloon read as four pieces, a line each, every box a little low, so that it begins in the line above: each piece keeps its own line
+# ---- one balloon read as four pieces, a line each, every box a little low, so that it begins in the line above: each piece keeps its own line,
+# and where the four are rows of one text, they are one text with all four lines
 WIDER = oval((380, 280), (230, 108))
-FOUR = [((380, 280 + 31 * (i - 1.5)), (row,)) for i, row in enumerate(("When my bread is", "done, I will bring you", "a slice or two, and none", "of it is soggy."))]
-p, a, ink = scene(ONE, [WIDER], FOUR)
-for i, (up, down) in enumerate(((10, 29), (13, 36), (6, 46), (3, 34))):
-    x0, _, x1, _ = p.blocks[i]["bbox"]
-    y = FOUR[i][0][1]
-    box(p, i, [x0, int(y - up), x1, int(y + down)])
-new, lab, tl = split("four pieces of one balloon", p, FOUR, truth(WIDER))
-erased("… its erase", p, a, new, lab, tl)
-LAST = [((380, 250), ("How nice of you to", "be here with us again")), ((380, 306), ("Ma - ri - an - ne !",))]
+for texts in (("My bread is done.", "I will bring you some.", "A slice or two, no more.", "None of it is soggy."), ("When my bread is", "done, I will bring you", "a slice or two, and none", "of it is soggy.")):
+    FOUR = [((380, 280 + 31 * (i - 1.5)), (row,)) for i, row in enumerate(texts)]
+    p, a, ink = scene(ONE, [WIDER], FOUR)
+    for i, (up, down) in enumerate(((10, 29), (13, 36), (6, 46), (3, 34))):
+        x0, _, x1, _ = p.blocks[i]["bbox"]
+        y = FOUR[i][0][1]
+        box(p, i, [x0, int(y - up), x1, int(y + down)])
+    if texts[0].endswith("."):
+        new, lab, tl = split("four pieces of one balloon", p, FOUR, truth(WIDER))
+    else:
+        new, lab, tl, n = bs.take(layout(p), np.array(p.im), p.blab, p.tlab)
+        got, both = new["units"], ((lab == 1) & truth(WIDER)).sum() / ((lab > 0) | truth(WIDER)).sum()
+        check(n == 1 and len(got) == 1 and got[0]["src"].split() == " ".join(texts).split() and got[0]["blocks"] == [1, 2, 3, 4] and both >= 0.93
+              and not (ink & (lab != 1)).any() and not (ink & (tl == 0)).any(),
+              f"four rows of one text: one line in the whole balloon, its letters are all there ({n}, {both:.3f}, {[(u['src'], u['blocks']) for u in got]})")
+    erased("… its erase", p, a, new, lab, tl)
+LAST = [((380, 250), ("How nice of you to", "be here with us again.")), ((380, 306), ("Ma - ri - an - ne !",))]
 p, a, ink = scene(ONE, [WIDER], LAST)
 b, c = p.blocks[0]["bbox"], p.blocks[1]["bbox"]
 box(p, 0, [b[0], b[1], b[2], c[1] + 25])
@@ -422,7 +480,7 @@ check(n == 1 and new["units"][1]["bubble"] is None and not (own & (tl != 1)).any
       f"a text under a balloon, its box begins in the last line there: the line stays the balloon's ({n}, {int((own & (tl != 1)).sum())} px)")
 
 # ---- a line's last letters outside every box: they go with their line, though the other text's letters are as near
-WORDS = [((330, 96), ("Here they come,", "all the way from there")), ((330, 142), ("My old Captain Orlo!!!",))]
+WORDS = [((330, 96), ("Here they come,", "all the way from there!")), ((330, 142), ("My old Captain Orlo!!!",))]
 p, a, ink = scene(ONE, [P9], WORDS)
 b, c = p.blocks[0]["bbox"], p.blocks[1]["bbox"]
 box(p, 1, [c[0], c[1], c[2] - 46, c[3]])

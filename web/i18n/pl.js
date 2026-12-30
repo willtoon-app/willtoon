@@ -739,6 +739,7 @@ i18nPack("pl", {
     "fault.dropped": "Tłumaczenie tego wiersza może być niepełne.",
     "fault.droppedT": "Ten wiersz zdaje się mówić mniej niż oryginał: urywa się w połowie albo jest znacznie krótszy niż zwykle w tych językach. Sprawdź go.",
     "fault.reading": "Aplikacja nie ma pewności, że dobrze odczytała ten wiersz.",
+    "fault.foreign_script": "Ten wiersz zawiera litery z innego alfabetu.",
     "fault.joined": "wiersz scalony z powrotem",
     "fault.joinedT": "Model zapisał ten fragment w dwóch wierszach o tym samym numerze. Zostały scalone z powrotem w jeden wiersz; warto go jeszcze przeczytać.",
     "fault.not_erased": "nie wymazano",

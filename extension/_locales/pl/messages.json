@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Tłumacz mangi od Willtoon"},
+  "description": {"message": "Kliknij prawym obraz mangi, manhwy lub webtoona i czytaj po angielsku, w tych samych dymkach. Trzy darmowe strony dziennie."},
+  "menu": {"message": "Przetłumacz ten obraz na angielski"},
+  "how": {"message": "Kliknij prawym przyciskiem obraz komiksu i wybierz „$MENU$”.", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "Otwórz nasz darmowy tłumacz"},
+  "firstTitle": {"message": "Twoja strona po angielsku, już za chwilę"},
+  "firstText": {"message": "Willtoon bierze tylko ten obraz, który klikniesz. Jego dymki są wysyłane do tłumaczenia; nie przechowujemy ich."},
+  "firstButton": {"message": "Przetłumacz obraz"},
+  "askTitle": {"message": "Jeszcze jedno kliknięcie"},
+  "askText": {"message": "Ten obraz pochodzi z serwisu $SITE$. Przeglądarka zapyta, czy Willtoon może go stamtąd pobrać.", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "Pobierz obraz"},
+  "getting": {"message": "Pobieranie obrazu…"},
+  "sorryTitle": {"message": "Ta strona nie dzieli się obrazami"},
+  "sorryText": {"message": "Jeśli możesz zapisać obraz, zapisz go i upuść na naszej stronie. Reszta działa tak samo."},
+  "bigTitle": {"message": "Ten obraz jest bardzo duży"},
+  "original": {"message": "Pokaż oryginał"},
+  "english": {"message": "Pokaż po angielsku"}
+}

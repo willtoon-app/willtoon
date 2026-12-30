@@ -153,4 +153,36 @@ check(checks.foreign_script("", "ko") == "", "an empty line: nothing")
 f = checks.line_faults("クン", "CRASH КРАК", "ja", "en")
 check("source_script" in f and "foreign_script" not in f, "a script the old check already names is not named twice")
 
+# a script no target uses (Thai, Arabic, Greek ...), half-width katakana, and a Latin word in small letters in a Cyrillic line
+FOREIGN = [("ja", "もう少しน้ำを飲もう", "thai"), ("ja", "雨だกね", "thai"), ("ko", "비가 مطر 와요", "arabic"), ("en", "Bring the νερό now.", "greek"),
+           ("de", "Der גשם kommt.", "hebrew"), ("zh-hant", "快下बारिश了", "devanagari"), ("vi", "Trời ฝน rồi", "thai"),
+           ("ko", "그래 ﾊｲ 좋아", "kana"), ("en", "Hey ㄟ!", "bopomofo"), ("ru", "Это parte дома.", "latin"), ("uk", "Бери umbrella й ходімо.", "latin"),
+           ("en", "Take the (red)ノート.", "kana"), ("ru", "Открой pdf, please.", "latin")]
+for lg, line, want in FOREIGN:
+    got = checks.foreign_script(line, lg, "", "")
+    check(got == want, f"foreign_script {lg}: {want} found ({got!r})")
+    for s_lang, s in (("ja", "雨が降るね"), ("ko", "비가 오네요"), ("fr", "Il va pleuvoir.")):
+        if s_lang != lg:
+            f = checks.line_faults(s, line, s_lang, lg)
+            check({"foreign_script", "source_script"} & set(checks.hard(f)), f"... a hard fault from {s_lang} into {lg} ({f})")
+FINE = [("ja", "うわあ(´Д`)", "", ""), ("ko", "뭐야 (ﾟДﾟ)", "", ""), ("en", "Whatever ¯\\_(ツ)_/¯", "", ""),
+        ("ja", "そうだね(´・ω・`)", "", ""), ("en", "Oh no ಠ_ಠ", "", ""), ("ja", "これはβ版だよ", "", ""), ("en", "Just 5 µm, the 1ª time, 3 ℓ.", "", ""),
+        ("ja", "看板にน้ำとある", "น้ำって書いてある", "ko"), ("zh-hant", "他ㄅㄅ叫", "", ""), ("ja", "ラーメンー！ ﾊｲ", "", ""),
+        ("ru", "Включи iPhone, WiFi и MP3.", "", ""), ("ru", "Это Ludwig van Beethoven!", "", ""), ("ru", "Пиши на post@example.com или example.com", "", ""),
+        ("ru", "На двери написано «open».", "ドアにopenって書いてある", "ja"), ("uk", "Тоді ходімо, ok?", "", ""),
+        ("en", "Yay! ヽ(´▽｀)ﾉ", "", ""), ("ko", "좋아 (ﾉ◕ヮ◕)ﾉ", "", ""), ("de", "Na und (´_ゝ`)", "", ""), ("en", "Hooray (^▽^)ノ", "", ""),
+        ("ru", "Напиши мне на e-mail.", "", ""), ("uk", "Відкрий той pdf.", "", ""), ("ru", "Там есть wifi?", "", "")]
+for lg, line, s, s_lang in FINE:
+    got = checks.foreign_script(line, lg, s, s_lang)
+    check(got == "", f"foreign_script {lg}: nothing in {line!r} ({got!r})")
+    f = checks.line_faults(s or "...", line, s_lang or "fr", lg)
+    check(not {"source_script", "foreign_script"} & set(f), f"... nor among its faults ({f})")
+check(checks.foreign_script("Это gardeners!", "ru", "Look, the gardeners!", "en") == "latin", "a word an English piece prints, left as it is: found")
+check(checks.foreign_script("Это lumora!", "ru", "Lumora!", "en", ("lumora",)) == "", "... a spelling the glossary holds: fine")
+for a, b, line in (("桜", "Sakura (桜)", "Sakura (桜) is here."), ("ナナ", "Nana น", "Nana น is here.")):
+    f = checks.line_faults(a + "が来た。", line, "ja", "en", glossary={a: b}, locked=(a,))
+    check(not {"source_script", "foreign_script"} & set(f), f"a name spelled so by a person: fine ({f})")
+check("source_script" in checks.line_faults("桜が来た。", "Sakura (桜) is here.", "ja", "en", glossary={"桜": "Sakura (桜)"}), "... the model's own spelling is no excuse")
+check(checks.foreign_script("Дверь: bam bam", "ru", "쾅쾅", "ko", sfx=True) == "", "a sound in small Latin letters: fine")
+
 check.done()

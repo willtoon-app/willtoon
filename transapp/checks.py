@@ -1002,8 +1002,8 @@ def echo(src, tr, src_lang, dst_lang):
 _SCRIPT_OK = {
     "ko": ("hangul", "han", "latin"),
     "ja": ("kana", "han", "latin"),
-    "zh-hans": ("han", "latin"),
-    "zh-hant": ("han", "latin"),
+    "zh-hans": ("han", "latin", "bopomofo"),
+    "zh-hant": ("han", "latin", "bopomofo"),
     "ru": ("cyrillic", "latin"),
     "uk": ("cyrillic", "latin"),
 }
@@ -1011,21 +1011,71 @@ _SCRIPT_OK_DEFAULT = ("latin",)
 # The scripts a line can carry that some target does not use. Han is left out of the "unused" test for ko (Hanja is
 # honest Korean) and `source_script` already answers kana / Han in a Korean line and Hangul / kana in a Chinese one.
 _SCRIPT_KEYS = (("cyrillic", "cyrillic"), ("hangul", "hangul"), ("kana", "kana"))
+# The script of any letter, by its Unicode name ("THAI CHARACTER KO KAI", "HALFWIDTH KATAKANA LETTER A"): `counts` has a
+# class for five scripts only, a letter of another one was seen by no check. Signs that only look like letters (µ, ª, ℓ, the
+# long mark ー) have no such name or are no plain letter.
+_SCRIPT_NAME = re.compile(r"(?:HALFWIDTH |FULLWIDTH )?([A-Z]+)\b.* (?:LETTER|SYLLABLE|CHARACTER|IDEOGRAPH)\b")
+_SCRIPT_SAME = {"katakana": "kana", "hiragana": "kana", "cjk": "han"}
+_SCRIPT_USED = {s for scripts in _SCRIPT_OK.values() for s in scripts}
+# (´Д`) (ﾟДﾟ) (ツ) (´_ゝ`): the mouth or the face of a drawn face, no word; and its arms: ヽ(´▽`)ノ (ﾉ◕ヮ◕)ﾉ
+_FACE = re.compile(r"(?<=[^\w\s]|[ﾟ_])[Ддツヮゝ](?=[^\w\s]|ﾟ)|[ヽヾノﾉ](?=[(（])|(?<=[(（])[ノﾉ](?=[^\w\s])|(?<=[)）])[ノﾉ]")
+# small Latin words that everyday Russian and Ukrainian write so: the net and the kinds of files (e-mail, wifi, pdf)
+_SMALL_USED = frozenset("mail email wifi www http https com net org pdf zip jpg jpeg png gif txt".split())
+_LATIN_WORDS = re.compile(r"[A-Za-zÀ-ɏḀ-ỿ]+(?:[ '’.&-]+[A-Za-zÀ-ɏḀ-ỿ]+)*")
 
 
-def foreign_script(tr, dst_lang):
+def _script_name(ch):
+    """The script of a letter in small letters ("thai", "kana", "greek"), "" for a sign that is no letter."""
+    m = _SCRIPT_NAME.match(unicodedata.name(ch, "")) if unicodedata.category(ch) in ("Lu", "Ll", "Lt", "Lo") else None
+    return _SCRIPT_SAME.get(m.group(1).lower(), m.group(1).lower()) if m else ""
+
+
+def _small_latin(tr, src, src_lang, held):
+    """True for a Cyrillic line with a Latin word in small letters, three or more ("это parte дома"): a word of another
+    language left in it. Fine: a name, a title or a brand (a capital anywhere in the words that stand together: "Ludwig van
+    Beethoven", "iPhone"), an address or a tag, the words of _SMALL_USED, a spelling
+    the glossary holds, a word a Japanese, Korean or Chinese piece itself prints in Latin letters."""
+    for _kind, tok in verbatim_tokens(tr):
+        tr = tr.replace(tok, "\n")
+    have = " ".join([str(x) for x in held] + ([] if src_lang and langs.target(src_lang).script == "latin" else [src]))
+    have = _SMALL_USED.union(_words_latin(have.casefold()))
+    return any(len(w) >= 3 and w not in have for m in _LATIN_WORDS.finditer(tr) if m.group(0).islower()
+               for w in _words_latin(m.group(0)))
+
+
+def _words_latin(text):
+    return re.findall(r"[A-Za-zÀ-ɏḀ-ỿ]+", text)
+
+
+def foreign_script(tr, dst_lang, src="", src_lang="", held=(), sfx=False):
     """Letters of a script this target language never uses — the narrow gap `source_script` cannot see: a Cyrillic word
     inside a Korean, Japanese or Chinese line (a kept sound effect the model echoed in the wrong script),
     Hangul in a Cyrillic line, kana in a Korean line that is otherwise clean.
 
     Conservative on purpose: one letter of a script the language never uses is already a fault (there is no honest
     one-letter Cyrillic use inside Korean), Latin is always allowed (names, sound effects), and Han is allowed for ja and
-    both Chinese targets and never counted here for ko. -> the script's name, or "" when nothing is out of place."""
+    both Chinese targets and never counted here for ko.
+
+    A script no target uses (Thai, Arabic, Greek ...) is one too, unless the piece `src` prints letters of it. One such letter
+    alone among marks is a face, not a word: (´ω`), ಠ_ಠ; a lone Greek letter may also touch a word (β版). In a Cyrillic line
+    a Latin word in small letters counts as well (_small_latin; `held`: the glossary's spellings), but not in a sound
+    effect. -> the script's name, or "" when nothing is out of place."""
+    tr = _FACE.sub("", tr or "")
     c = counts(tr)
     allowed = _SCRIPT_OK.get(dst_lang, _SCRIPT_OK_DEFAULT)
     for script, key in _SCRIPT_KEYS:
         if script not in allowed and c[key]:
             return script
+    names = [_script_name(ch) for ch in tr if unicodedata.category(ch)[0] != "M"]   # (a vowel mark parts no word)
+    printed = {_script_name(ch) for ch in src or ""}
+    for i, s in enumerate(names):
+        if not s or s in allowed:
+            continue
+        near = names[max(0, i - 1):i] + names[i + 1:i + 2]
+        if s in _SCRIPT_USED or (s not in printed and (s in near or (s != "greek" and any(near)))):
+            return s
+    if "cyrillic" in allowed and c["cyrillic"] and not sfx and _small_latin(tr, src or "", src_lang, held):
+        return "latin"
     return ""
 
 
@@ -1034,7 +1084,8 @@ def line_faults(src, tr, src_lang, dst_lang, honorifics="drop", glossary=None, l
     hard (HARD): empty, echo (the source came back, by its letters), source_lang (a Latin-to-Latin direction whose line
     is mostly the source language's function words: Spanish / Portuguese / German line that is still English),
     source_script (letters of the source language's own script left in the line: kana or Hangul in a Chinese line, kana in
-    a German one, Hangul in a Russian one; Han characters alone are fine in Chinese), no_target_script (letters, but none
+    a German one, Hangul in a Russian one; Han characters alone are fine in Chinese), foreign_script (letters of another
+    script the target never uses, see there), no_target_script (letters, but none
     of the target language's script), no_letters (only dots or marks for a line of words), label (a piece label or id
     copied in), mixed (lower-case Latin letters glued to Hangul or kana inside one word: a name half transliterated,
     "모건하son"), stray_latin (a lone Latin letter in a Korean / Japanese line that is no word of the source: an OCR slip
@@ -1089,19 +1140,23 @@ def line_faults(src, tr, src_lang, dst_lang, honorifics="drop", glossary=None, l
         e = echo(src, tr, src_lang, dst_lang)
         if e:
             out.append(e)
-    # letters of the source's script that the target language does not use
-    if script == "hangul" and (c["kana"] or c["han"]):
+    # letters of the source's script that the target language does not use (a spelling a person set may hold any: 桜 in a name)
+    bare = _FACE.sub("", tr)
+    for a in locked:
+        bare = bare.replace(str((glossary or {}).get(a) or "\n"), " ")
+    o = counts(bare)
+    if script == "hangul" and (o["kana"] or o["han"]):
         out.append("source_script")
-    elif script == "kana" and c["hangul"]:
+    elif script == "kana" and o["hangul"]:
         out.append("source_script")
-    elif script == "han" and (c["hangul"] or c["kana"]):
+    elif script == "han" and (o["hangul"] or o["kana"]):
         out.append("source_script")
-    elif script in ("latin", "cyrillic") and (c["hangul"] or c["kana"] or c["han"]
-                                              or (script == "latin" and c["cyrillic"])):
+    elif script in ("latin", "cyrillic") and (o["hangul"] or o["kana"] or o["han"]
+                                              or (script == "latin" and o["cyrillic"])):
         out.append("source_script")
     # a script this target never uses that the branch above cannot name: a Cyrillic word in a Korean / Japanese / Chinese
     # line, Hangul in a Cyrillic one (a kept sound effect the model echoed in another script)
-    if "source_script" not in out and foreign_script(tr, dst_lang):
+    if "source_script" not in out and foreign_script(bare, dst_lang, src, src_lang, (glossary or {}).values(), sfx):
         out.append("foreign_script")
     if own == 0 and letters(tr) - c["digit"] >= 2 and "echo" not in out and "source_script" not in out \
             and "source_lang" not in out:
@@ -1217,46 +1272,77 @@ def name_faults(src, tr, glossary, src_lang, locked=()):
 # "PLAN B" stays "플랜 B", "ＰＣつけて" may become "PC 켜 줘". A letter glued to a word is no slip (A형, Tシャツ, 100g),
 # and two capitals are kept as an acronym. In a Korean / Japanese source a Latin run with no letter or digit within a
 # space of it (a lone "Ｗ" after a dash at the end of a line) is no word either: it is the same slip in the reading.
+# A letter that a sign joins to more is part of a name on both sides, whatever the other side prints (F-15J, K-POP for
+# 케이팝, S.O.S, Q&A, L'Arc, A+): a hyphen before any word, one of the signs between Latin letters or digits, a plus behind.
+# A dash is no such sign, and neither is a hyphen behind a Korean / Japanese / Chinese word ("…라고-W" is the slip).
+# A source also prints a letter alone on purpose: in brackets or quotation marks of its own (「Ｘ」, (A)), before a colon, a
+# sharp or a flat (Q:, C#), as an initial (J. Smith). A slip stands behind a dash or a "!", never so.
 _WORDISH = r"A-Za-zＡ-Ｚａ-ｚ0-9０-９가-힣ㄱ-ㅣぁ-ヿ㐀-鿿々"
 _LONE_LATIN = re.compile(r"(?<![%s])[A-Za-zＡ-Ｚａ-ｚ]{1,2}(?![%s])" % (_WORDISH, _WORDISH))
 _LATIN_RUN = re.compile(r"[A-Za-zＡ-Ｚａ-ｚ]+")
 _NEAR_WORD = re.compile(r"[%s] ?$" % _WORDISH)
 _WORD_NEAR = re.compile(r"^ ?[%s]" % _WORDISH)
+_HYPHENS = r"\-‐‑−－"
+_JOINS = _HYPHENS + r".．&＆/／'’・·"
+_LATIN_DIGIT = r"A-Za-zＡ-Ｚａ-ｚ0-9０-９"
+_NAME_GOES_ON = re.compile(r"[%s][%s]|[%s][%s]|[+＋]" % (_HYPHENS, _WORDISH, _JOINS, _LATIN_DIGIT))
+_NAME_BEFORE = re.compile(r"[%s][%s]$" % (_LATIN_DIGIT, _JOINS))
+_ON_PURPOSE = re.compile(r"[:：#＃♯♭]|[.．] ?[%s]" % _WORDISH)
+_LETTER_OPENS, _LETTER_CLOSES = "(（[［「『【〈《<＜\"“'‘", ")）]］」』】〉》>＞\"”'’"
+
+
+def _in_name(text, m):
+    """Is this Latin run joined by a sign to more of a name (F-15J, S.O.S, A+)?"""
+    return bool(_NAME_GOES_ON.match(text, m.end()) or _NAME_BEFORE.search(text[max(0, m.start() - 2):m.start()]))
+
+
+def _on_purpose(text, m):
+    """Does this Latin run of a source stand alone on purpose (「Ｘ」, Q:, C#, J. Smith)?"""
+    i = _LETTER_OPENS.find(text[m.start() - 1]) if m.start() else -1
+    return bool(_ON_PURPOSE.match(text, m.end())) or (i >= 0 and text[m.end():m.end() + 1] == _LETTER_CLOSES[i])
 
 
 def _source_latin_words(src, src_lang):
     """The Latin runs a source prints as words (upper case, full-width read as half-width)."""
     out = set()
     for m in _LATIN_RUN.finditer(src or ""):
-        if src_lang in ("ko", "ja") and not (_NEAR_WORD.search(src[:m.start()]) or _WORD_NEAR.match(src[m.end():])):
+        if src_lang in ("ko", "ja") and not (_NEAR_WORD.search(src[:m.start()]) or _WORD_NEAR.match(src[m.end():])
+                                             or _in_name(src, m) or _on_purpose(src, m)):
             continue   # alone among marks: a reading slip, no word
         out.add(m.group(0).translate(_FULL_LATIN).upper())
     return out
 
 
-def stray_latin(tr, src, src_lang, dst_lang):
-    """-> the lone Latin runs of a Korean / Japanese / Chinese line that are OCR slips (see above); [] for other targets
-    (a Latin-script target's letters are its own, and a Cyrillic target's line has no Hangul / kana to confuse them)."""
+def _stray_runs(tr, src, src_lang, dst_lang):
+    """stray_latin's runs as matches in the line (a slip's letter may also stand in a name of the same line)."""
     if dst_lang not in ("ko", "ja", "zh-hans", "zh-hant"):
         return []
     have = _source_latin_words(src, src_lang)
     out = []
     for m in _LONE_LATIN.finditer(tr or ""):
         w = m.group(0).translate(_FULL_LATIN)
-        if w.upper() in have or (len(w) == 2 and (w.isupper() or w.upper() in _SHORT_WORDS)):
+        if w.upper() in have or (len(w) == 2 and (w.isupper() or w.upper() in _SHORT_WORDS)) or _in_name(tr, m):
             continue
         if dst_lang == "ja" and w.lower() in ("w", "ww"):   # ｗ = laughing in a Japanese chat line
             continue
-        out.append(m.group(0))
+        out.append(m)
     return out
+
+
+def stray_latin(tr, src, src_lang, dst_lang):
+    """-> the lone Latin runs of a Korean / Japanese / Chinese line that are OCR slips (see above); [] for other targets
+    (a Latin-script target's letters are its own, and a Cyrillic target's line has no Hangul / kana to confuse them)."""
+    return [m.group(0) for m in _stray_runs(tr, src, src_lang, dst_lang)]
 
 
 def drop_stray_latin(tr, src, src_lang, dst_lang):
     """The line without its stray Latin letters (stray_latin), with the spaces around them tidied; unchanged when none."""
-    if not stray_latin(tr, src, src_lang, dst_lang):
+    runs = _stray_runs(tr, src, src_lang, dst_lang)
+    if not runs:
         return tr
-    bad = set(stray_latin(tr, src, src_lang, dst_lang))
-    t = _LONE_LATIN.sub(lambda m: "" if m.group(0) in bad else m.group(0), tr)
+    t = tr
+    for m in reversed(runs):
+        t = t[:m.start()] + t[m.end():]
     t = re.sub(r"[ \t]{2,}", " ", t)
     return re.sub(r"\s+(?=[,.!?…、。！？])", "", t).strip()
 
@@ -1993,6 +2079,95 @@ def only_its_own(copy, finder, others, sep=" "):
             out.append(copy[i0:i1].strip())
         k = k1
     return _short_word_out(sep.join(out), own, others)
+
+
+_WORD = re.compile("[^\\W_]+(?:[-'\u2019][^\\W_]+)*")
+_DOTS = " .\u2026\u30fb\uff65\u00b7\u22ef"
+SEEN_CUT = 0.8   # cut_short: a copy with less than this share of the finder's letters, all but one of its own the finder's, broke off
+
+
+def cut_short(copy, finder, others=(), sep=" "):
+    """The translator model's copy of a piece, mended from the finder's reading where it breaks a word or a sentence off. (Text that stands
+    clearly in the picture and that the finder read whole: "Mend the lantern, please" comes back as "Mend the lant please".) Only
+    letters left out; where the two read a letter otherwise the copy stays: it is the better one far more often. In a script with spaces a
+    word that is only the beginning or the end of the finder's word at its place -> the whole word; in one without, where the two readings
+    are one text otherwise -> the letters left out, back in their place. A copy under SEEN_CUT of the finder's letters, all but one of
+    its own the finder's in their order (with spaces: and a word broken off among them) -> the finder's text.
+    Not what the finder has too many: a letter said again beside itself (but a Chinese character is often doubled in earnest), a mark read
+    as a letter ("No!" -> "Nol"), a text found twice, words that stand in another piece (`others`: the letters of their texts now), Latin
+    letters in a Chinese or Japanese text, the small kana beside kanji, a letter inside a word of a script with spaces. A copy of marks
+    only ("!") for READ_LEAST different letters and more is no reading of them: the finder's text; but one of dots only ("...") says that
+    no letters are to be seen there, and stays."""
+    a, b = ([(x, i) for i, c in enumerate(t or "") for x in _read_letters(c)] for t in (copy, finder))
+    has, whole = "".join(x for x, _i in a), "".join(x for x, _i in b)
+    if not b or has == whole or max(len(a), len(b)) > READ_MOST:
+        return copy
+    if not a:
+        return finder if (copy or "").strip(_DOTS) and len(set(whole)) >= READ_LEAST and not any(whole in t for t in others) and (sep or not any(map(_SPELT.match, whole))) else copy
+    ops = [o for o in difflib.SequenceMatcher(None, has, whole, autojunk=False).get_opcodes() if o[0] != "equal"]
+
+    def bare(j0, j1):   # (the finder's letters j0:j1 without the small kana beside kanji that say how they are read: three a kanji at most)
+        k0, k1 = b[j0][1], b[j1 - 1][1] + 1
+        return _read_letters(_RUBY.sub(lambda m: m.group() if len(m.group()) > 3 * max(len(_KANJI.match(t).group()) for t in (
+            finder[:k0 + m.start()][::-1], finder[k0 + m.end():])) else "", finder[k0:k1]))
+    gone = [(j0, j1) for _t, _i0, _i1, j0, j1 in ops if j1 > j0]   # (the finder's letters that the copy does not have there)
+    same = len(whole) - sum(j1 - j0 for j0, j1 in gone)
+    out = [run for run in (bare(j0, j1) for j0, j1 in gone) if run]
+    if not out or not sep and any(_SPELT.match(c) for run in out for c in run):
+        return copy
+
+    def again(run, before, after):   # (letters said once more: "Nooo", "hahaha")
+        n = len(run)
+        return not set(run) - set(before[-n:]) or not set(run) - set(after[:n])
+
+    def stands(run, t):   # (a letter says less in a script with spaces: twice as many there)
+        n = max(SEEN_RUN * (1 + bool(sep)), (len(run) + 1) // 2)
+        return any(run[k:k + n] in t for k in range(len(run) - n + 1))
+
+    def marks(t):   # (the marks right behind a word, up to a blank)
+        return re.match(r"\S*", t).group()
+    ws, fs = ([(m.start(), m.end(), _read_letters(m.group())) for m in _WORD.finditer(t)] if sep else [] for t in (copy, finder))
+    at = [(i, i + 1, i, i + 1) for i in range(len(ws))]   # [words i0:i1 of the copy stand at the place of the finder's j0:j1]
+    if len(ws) != len(fs):
+        at = [o[1:] for o in difflib.SequenceMatcher(None, [w[2] for w in ws], [f[2] for f in fs], autojunk=False).get_opcodes() if o[0] == "replace"]
+    broke = not sep or any(SEEN_FEW <= len(w) < len(f) and (f.startswith(w) if first else f.endswith(w)) for i0, i1, j0, j1 in at
+                           for first, w, f in ((True, ws[i0][2], fs[j0][2]), (False, ws[i1 - 1][2], fs[j1 - 1][2])))
+    if broke and len(whole) >= READ_LEAST and len(has) < SEEN_CUT * (same + sum(map(len, out))) and len(has) - same <= min(1, same - 1) \
+            and set("".join(out)) - set(has) and not any(stands(run, t) for run in out for t in (has, *others)):
+        return finder
+    put = []   # [(where in the copy, the letters left out there)]
+    for i, j in ((i0 + k, j0 + k) for i0, i1, j0, j1 in at if i1 - i0 == j1 - j0 for k in range(i1 - i0)):
+        (i0, i1, w), (j0, j1, f) = ws[i], fs[j]
+        n = len(f) - len(w)
+        if n < 1 or not w:
+            continue
+        letter = [k for k in range(j0, j1) for _x in _read_letters(finder[k])]
+        up = str.upper if len(w) > 1 and copy[i0:i1].isupper() else str
+        behind, seen = marks(copy[i1:]), marks(finder[j1:])
+        if f.startswith(w) and not again(f[-n:], w, fs[j + 1][2] if j + 1 < len(fs) else "") and (seen or not behind):
+            put.append((i1, up(finder[letter[len(w) - 1] + 1:j1]) + (seen.rstrip(_OPENS) if not behind else "")))
+        elif f.endswith(w) and not again(f[:n], fs[j - 1][2] if j else "", w) and (finder[:j0][-1:].strip() or not copy[:i0][-1:].strip()):
+            put.append((i0, up(finder[j0:letter[n]])))
+    for _t, i, _i1, j0, j1 in ops if not sep and same == len(has) else ():
+        i0, i1 = a[i - 1][1] + 1 if i else 0, a[i][1] if i < len(a) else len(copy)
+        k0, k1 = b[j0][1], b[j1 - 1][1] + 1
+        run, words = whole[j0:j1], finder[k0:k1]
+        there = copy[i0:i1].strip()   # (the copy's marks at that place, and the finder's before the letters and behind them)
+        before, behind = finder[b[j0 - 1][1] + 1 if j0 else 0:k0].strip(), finder[k1:b[j1][1] if j1 < len(b) else len(finder)].strip()
+        if len(run) < SEEN_RUN and run == bare(j0, j1) and (_KANJI.fullmatch(run) or not again(run, whole[:j0], whole[j1:])) and (before or behind or not there):
+            put.append((i1 if there and before else i0, words + (marks(behind) if not there else "")))
+    def shared(t):
+        return sum(m.size for m in difflib.SequenceMatcher(None, t, whole, autojunk=False).get_matching_blocks())
+    new, now, both = copy, has, shared(has)
+    for i, words in reversed(put):
+        t = new[:i] + words + new[i:]
+        letters = _read_letters(t)
+        n = shared(letters)
+        if n - both >= len(letters) - len(now):   # (else they are in the copy already, in the word beside: "In to" for "Into")
+            new, now, both = t, letters, n
+    if both < SEEN_SAME * len(now):
+        return copy   # (much of it read otherwise: a mix of two readings is neither)
+    return new
 
 
 def two_guesses(src, finder):

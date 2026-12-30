@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Dịch manga Willtoon"},
+  "description": {"message": "Nhấp chuột phải vào hình ảnh manga, manhwa, webtoon để đọc tiếng Anh trong bong bóng thoại cũ. Miễn phí 3 trang mỗi ngày."},
+  "menu": {"message": "Dịch hình ảnh này sang tiếng Anh"},
+  "how": {"message": "Nhấp chuột phải vào hình ảnh truyện và chọn “$MENU$”.", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "Mở trang dịch miễn phí"},
+  "firstTitle": {"message": "Trang tiếng Anh của bạn sẽ có ngay"},
+  "firstText": {"message": "Willtoon chỉ lấy hình ảnh bạn nhấp vào. Các bong bóng thoại được gửi đi để dịch và chúng mình không lưu lại."},
+  "firstButton": {"message": "Dịch hình ảnh"},
+  "askTitle": {"message": "Thêm một lần nhấp nữa"},
+  "askText": {"message": "Hình ảnh này đến từ trang $SITE$. Trình duyệt sẽ hỏi bạn có cho phép Willtoon lấy hình ảnh từ đó không.", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "Lấy hình ảnh"},
+  "getting": {"message": "Đang lấy hình ảnh…"},
+  "sorryTitle": {"message": "Trang web này không cho lấy hình ảnh"},
+  "sorryText": {"message": "Nếu lưu được hình ảnh, bạn hãy lưu lại rồi thả vào trang của chúng mình. Phần còn lại vẫn y hệt."},
+  "bigTitle": {"message": "Hình ảnh này rất lớn"},
+  "original": {"message": "Xem bản gốc"},
+  "english": {"message": "Xem tiếng Anh"}
+}

@@ -34,6 +34,25 @@ D = checks.drop_stray_latin
 check(D("집세가... 5만 엔이라고—W", "家賃は…５万円だぞ――Ｗ", "ja", "ko") == "집세가... 5만 엔이라고—", "the slip is dropped")
 check(D("정말 c 대단해 c!", "ほんと…すごい！", "ja", "ko") == "정말 대단해!", "spaces tidied after the drop")
 check(D("플랜 B로 간다", "WE GO WITH PLAN B", "en", "ko") == "플랜 B로 간다", "nothing to drop: unchanged")
+# a letter that a sign joins to more is part of a name (a plane, a music style, a call for help): it stays
+for src, tr, sl, dl in (("F-15J戦闘機だ", "F-15J 전투기다", "ja", "ko"), ("Ｆ－１５Ｊだ", "F-15J다", "ja", "ko"), ("Ｃ−１輸送機", "C-1 수송기", "ja", "ko"),
+                        ("F-15J 전투기다", "F-15J戦闘機だ", "ko", "ja"), ("B-2 폭격기", "Ｂ－２爆撃機", "ko", "ja"), ("F-15J戦闘機だ", "F‑15J战斗机", "ja", "zh-hans"),
+                        ("F-15J戦闘機だ", "F 15J 전투기다", "ja", "ko"), ("K-팝 좋아해", "K-POPが好き", "ko", "ja"), ("케이팝 좋아해", "K-POPが好き", "ko", "ja"),
+                        ("K-ポップが好き", "K-팝이 좋아", "ja", "ko"), ("Ｓ．Ｏ．Ｓだ！", "S.O.S다!", "ja", "ko"), ("Q&A 시간", "Q&Aの時間", "ko", "ja"),
+                        ("A/S 센터", "A/Sセンター", "ko", "ja"), ("A+ 받았어", "A+もらった", "ko", "ja"), ("L'Etoileへ行こう", "L'Etoile에 가자", "ja", "ko")):
+    check(D(tr, src, sl, dl) == tr, f"a letter joined to more of a name stays ({sl} > {dl}: {tr})")
+for src, tr, sl, dl, want in (("５万円だぞ-Ｗ", "5만 엔이라고-W", "ja", "ko", "5만 엔이라고-"), ("行くぞ－－Ｗ", "간다--W", "ja", "ko", "간다--"),
+                              ("Ｗ――行くぞ", "W—간다", "ja", "ko", "—간다"), ("진짜야-X", "本当だ-X", "ko", "ja", "本当だ-"), ("そうだ。Ｗ", "그래. W", "ja", "ko", "그래.")):
+    check(D(tr, src, sl, dl) == want, f"a letter behind a word's dash or full stop is still a slip ({sl} > {dl}: {tr})")
+# a letter the source prints alone on purpose: brackets of its own, before a colon or a sharp, an initial
+for src, tr, sl, dl in (("「Ｘ」だ", "'X'다", "ja", "ko"), ("(A)로 가", "（A）へ行け", "ko", "ja"), ("Ｑ：名前は？", "Q: 이름은?", "ja", "ko"),
+                        ("C#으로 쳐", "C#で弾け", "ko", "ja"), ("J. 스미스다", "J.スミスだ", "ko", "ja"), ("J. 스미스다", "J·史密斯", "ko", "zh-hans"),
+                        ("Ｊ．スミスだ", "J. 스미스다", "ja", "ko"), ("J. K. 롤리다", "J. K. ローリだ", "ko", "ja")):
+    check(D(tr, src, sl, dl) == tr, f"a letter the source prints alone on purpose stays ({sl} > {dl}: {tr})")
+for src, tr, want in (("「行くぞ――Ｗ」", "「간다—W」", "「간다—」"), ("「Ｗ――行くぞ」", "「W—간다」", "「—간다」"), ("行くぞ！（Ｗ", "간다! (W", "간다! (")):
+    check(D(tr, src, "ja", "ko") == want, f"beside one bracket only it is still a slip ({tr})")
+check(D("K-POPが好き K", "케이팝 좋아해", "ko", "ja") == "K-POPが好き", "the slip goes, the same letter in a name stays")
+check("stray_latin" not in checks.line_faults("F-15J戦闘機だ", "F-15J 전투기다", "ja", "ko"), "such a name is no fault: nothing is asked again")
 f = checks.line_faults("家賃は…５万円だぞ――Ｗ", "집세가... 5만 엔이라고—W", "ja", "ko")
 check("stray_latin" in f and "stray_latin" in checks.hard(f), "stray_latin is a hard fault (asked again)")
 
@@ -70,6 +89,9 @@ check(col["names"] == {"청소비": "cleaning fee"}, "collect: a term the earlie
 col = translate.collect({"lines": [{"id": 1, "text": "집세가... 5만 엔이라고—W"}], "names": []},
                         [{"id": 1, "kind": "text", "bubble": 0, "src": "家賃は…５万円だぞ――Ｗ"}], {"src": "ja", "dst": "ko"})
 check(col["units"]["1"]["tr"] == "집세가... 5만 엔이라고—", "collect drops a stray Latin letter")
+col = translate.collect({"lines": [{"id": 1, "text": "C-1 수송기와 F-15J다"}], "names": []},
+                        [{"id": 1, "kind": "text", "bubble": 0, "src": "Ｃ－１輸送機とF-15Jだ"}], {"src": "ja", "dst": "ko"})
+check(col["units"]["1"]["tr"] == "C-1 수송기와 F-15J다", "collect keeps the letter of a name with a hyphen")
 
 # ---- compound terms and the page glossary
 gl = {"공동청소비": "Shared Fee", "김하나": "Kim Ha-na", "냥냥이": "Nyangnyang"}

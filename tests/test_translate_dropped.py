@@ -196,6 +196,20 @@ asked, res = run([short, good], wish)
 check(asked == 2 and [p["text"] for p in model.pieces[1]] == [src_kr] and res["units"]["1"]["tr"] == whole,
       f"a line with a comment is asked again whole ({model.pieces[-1]}, {res['units']['1']['tr']!r})")
 
+# ---- letters of a script the language never uses: asked once more, a clean answer is taken, else the line is marked
+f_us = [{"id": 1, "kind": "text", "bubble": 0, "src": "비가 오네요."}, {"id": 2, "kind": "text", "bubble": 1, "src": "빨리 가요."}]
+for f_dst, f_bad, f_good, f_two in (("ja", "ฝนが降ってきたね。", "雨が降ってきたね。", "早く行こう。"), ("ru", "Кажется, rain пошёл.", "Кажется, дождь пошёл.", "Идём скорее."),
+                                    ("en", "The 비 is coming.", "The rain is coming.", "Let's hurry.")):
+    f_o, f_page = {**opts, "dst": f_dst}, [{"id": 1, "text": f_bad}, {"id": 2, "text": f_two}]
+    asked, res = run([f_page, [{"id": 1, "text": f_good}]], f_us, f_o)
+    check(asked == 2 and [p["text"] for p in model.pieces[1]] == ["비가 오네요."] and res["units"]["1"]["tr"] == f_good
+          and not any(v.get("faults") for v in res["units"].values()), f"foreign letters, {f_dst}: that line asked once more, the clean one taken, no mark ({asked}, {res['units']})")
+    asked, res = run([f_page, [{"id": 1, "text": f_bad}]], f_us, f_o)
+    check(asked == 2 and res["units"]["1"]["tr"] == f_bad and res["units"]["1"].get("faults") == ["foreign_script"] and not res["units"]["2"].get("faults"),
+          f"... still there: no third question, the line is marked ({asked}, {res['units']})")
+    asked, res = run([f_page], [{**f_us[0], "keep": True}, f_us[1]], f_o)
+    check(not res["units"]["1"].get("faults"), f"... a line kept as drawn is not marked ({res['units']['1']})")
+
 # ---- the mark reaches the lettered page's report (add_trans_faults copies the trans file's marks) and is cleared again
 from transapp import jobs as _j  # noqa: E402
 tp = os.path.join(root, "trans", "001.json")
@@ -214,6 +228,7 @@ with open(tp, "w", encoding="utf-8") as f:
 _j.add_trans_faults(tp, fp)
 fit = json.load(open(fp, encoding="utf-8"))
 check("faults" not in fit["1"], f"a hand edit that puts the sentence back clears it ({fit['1'].get('faults')})")
+check("foreign_script" in _j.TRANS_FAULTS and "foreign_script" in _j.LETTERED_FAULTS, "so is foreign_script, and a line kept as drawn loses it")
 check("dropped" in _j.TRANS_FAULTS, "dropped is a fault the trans file owns (so a stale mark is cleared)")
 
 # ---- the retry asks with the reason named (the model is told a sentence may be missing)
@@ -245,12 +260,12 @@ check(asked == 4, f"…and its repair is the page re-ask, then each of the two p
 # ---- the redo path: a line redone by hand is asked again on its own; a whole answer clears its mark, a short one keeps it
 from tests.fake_llm import page_png  # noqa: E402
 
-def redo(replies, tr_text):
+def redo(replies, tr_text, marks=("dropped",)):
     """A project with one laid-out page, its trans file holding `tr_text` marked for a redo, run through _translate_lines."""
     jobs = Jobs(cfg, Model(replies), None, start=False, recover=False, log=logs.append)
     jid = jobs.create("redo", [], [("1.png", page_png())], opts)
     for sub, obj in (("layout", {"units": [{"id": 1, "kind": "text", "bubble": 0, "src": src_kr}]}),
-                     ("trans", {"units": {"1": {"src": src_kr, "tr": tr_text, "faults": ["dropped"], "redo": True}}})):
+                     ("trans", {"units": {"1": {"src": src_kr, "tr": tr_text, "faults": list(marks), "redo": True}}})):
         d = jobs.path(jid, sub)
         os.makedirs(d, exist_ok=True)
         with open(os.path.join(d, "001.json"), "w", encoding="utf-8") as f:
@@ -263,6 +278,11 @@ _e = redo([short, apart], one)
 check(_e["tr"] == whole and not _e.get("faults"), f"a redone line that comes back whole clears its drop mark ({_e})")
 _e = redo([short, short], one)
 check(_e["tr"] == one and _e.get("faults") == ["dropped"], f"a redone line still short keeps the mark ({_e})")
+_alien = whole.replace("road", "ถนน")
+_e = redo([[{"id": 1, "text": _alien}]], whole)
+check(_e["tr"] == _alien and _e.get("faults") == ["foreign_script"], f"a redone line with foreign letters is marked ({_e})")
+_e = redo([good], _alien, ["foreign_script"])
+check(_e["tr"] == whole and not _e.get("faults"), f"... and one that comes back clean loses the mark ({_e})")
 
 # ---- the switch BREAKS: a piece of several blocks with nothing printed between them is shown to the model with a line break
 # there; the stored text and the checks do not change, and a page without such a place sends the same request as before

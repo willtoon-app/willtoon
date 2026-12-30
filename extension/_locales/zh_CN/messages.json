@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Willtoon 漫画翻译"},
+  "description": {"message": "右键点击漫画、韩漫或网漫图片，直接在原对话气泡里看英文版。每天免费 3 页。"},
+  "menu": {"message": "把这张图片翻译成英文"},
+  "how": {"message": "右键点击漫画图片，选择“$MENU$”。", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "打开免费漫画翻译"},
+  "firstTitle": {"message": "马上就能看英文版"},
+  "firstText": {"message": "Willtoon 只会读取你点击的这张图片。对话气泡会发去翻译，我们不会保存。"},
+  "firstButton": {"message": "翻译图片"},
+  "askTitle": {"message": "再点一下就好"},
+  "askText": {"message": "这张图片来自 $SITE$。浏览器会询问是否允许 Willtoon 从那里获取图片。", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "获取图片"},
+  "getting": {"message": "正在获取图片…"},
+  "sorryTitle": {"message": "这个网站不让直接获取图片"},
+  "sorryText": {"message": "如果能保存图片，就先存下来拖到我们的页面上，后面都一样。"},
+  "bigTitle": {"message": "这张图片非常大"},
+  "original": {"message": "显示原图"},
+  "english": {"message": "显示英文版"}
+}

@@ -739,6 +739,7 @@ i18nPack("it", {
     "fault.dropped": "La traduzione di questa riga potrebbe essere incompleta.",
     "fault.droppedT": "Questa riga sembra dire meno dell'originale: si ferma a metà, oppure è molto più corta del solito per queste lingue. Controllala, per favore.",
     "fault.reading": "L'app non è sicura di aver letto bene questa riga.",
+    "fault.foreign_script": "Questa riga contiene lettere di un altro alfabeto.",
     "fault.joined": "riga ricomposta",
     "fault.joinedT": "Il modello ha diviso questo pezzo su due righe con lo stesso numero. Sono state riunite in una sola riga; rileggi comunque il pezzo.",
     "fault.not_erased": "non cancellato",

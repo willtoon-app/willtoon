@@ -739,6 +739,7 @@ i18nPack("es", {
     "fault.dropped": "La traducción de esta línea puede estar incompleta.",
     "fault.droppedT": "Parece que esta línea dice menos que el original: se corta a la mitad o es mucho más corta de lo normal en estos idiomas. Revísala, por favor.",
     "fault.reading": "La aplicación no está segura de haber leído bien esta línea.",
+    "fault.foreign_script": "Esta línea tiene letras de otro alfabeto.",
     "fault.joined": "línea unida de nuevo",
     "fault.joinedT": "El modelo repartió este fragmento en dos líneas con el mismo número. Se han vuelto a unir en una sola línea; aun así, conviene releer el fragmento.",
     "fault.not_erased": "sin borrar",

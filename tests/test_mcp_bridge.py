@@ -316,11 +316,15 @@ async def session(b, base, jid, jid2, out_dir):
     # line 1 of page 001 lettered below the size floor: the fit report's faults (as the real letterer writes them)
     fitp = next(os.path.join(dp, f) for dp, _, fs in os.walk(os.path.join(root, "data")) for f in fs
                 if f == "001_fit.json" and os.path.basename(os.path.dirname(dp)) == jid)
-    with open(fitp, encoding="utf-8") as f:
-        fit = json.load(f)
-    fit["1"]["faults"] = ["small"]
-    with open(fitp, "w", encoding="utf-8") as f:
-        json.dump(fit, f)
+    for p, said in ((fitp, ["small"]), (os.path.join(os.path.dirname(fitp), "002_fit.json"), [])):
+        with open(p, encoding="utf-8") as f:
+            fit = json.load(f)
+        for e in fit.values():   # (the stand-in's lines keep the source's letters: that mark is not what this looks at)
+            if isinstance(e, dict):
+                e["faults"] = []
+        fit["1"]["faults"] = said
+        with open(p, "w", encoding="utf-8") as f:
+            json.dump(fit, f)
     ch = sc(await T("get_project", {"project_id": jid}))
     check(ch.get("title") == "ZZ made-up harbour" and [p["page"] for p in ch.get("pages", [])] == ["001", "002"]
           and ch["pages"][0]["lettered"] and ch["pages"][0]["lines"] >= 1 and ch.get("from") == "ja" and ch.get("to") == "ko"
@@ -1772,7 +1776,7 @@ async def edit_features(b, app, base, jid):
     r = await T("move_line", {**P, "line": 2, "dx": 30.4, "dy": 25})
     d = sc(r)
     check(not r.get("isError") and d.get("moved") == [30, 25] and d.get("clamped") is False and d.get("box") == [590, 65, 790, 248] and d.get("area") == [590, 65, 790, 248]
-          and d.get("lettered_px_before") == 30 and d.get("lettered_px") == 30 and d.get("faults") == [] and d.get("model_runs") == 0
+          and d.get("lettered_px_before") == 30 and d.get("lettered_px") == 30 and d.get("faults") == ["foreign_script"] and d.get("model_runs") == 0
           and any("text frame automatic → [590, 65, 790, 248]" in c for c in d.get("changed", [])),
           f"move_line: the line's area shifted by (30, 25) with its size, lettered again, letter size and faults answered ({d.get('box')})")
     r = await T("move_line", {**P, "line": 2, "dx": 100, "dy": -1000})

@@ -573,6 +573,25 @@ run(job, cfg_of("halves", fast={"answers": {key("005"): ans("005", (JA, S1, "bub
 check(np.array_equal(bmask(job), (halves > 0).astype(np.uint8)) and [u["bubble"] for u in lay(job, "005")["units"]] == [0],
       f"two paper halves under one find: the balloon has its place again, on the disk too ({np.unique(bmask(job))}, {[u['bubble'] for u in lay(job, '005')['units']]})")
 
+print("— one find over a balloon and the sound drawn beside it: the balloon keeps its words, the sound its place")
+SAY, SAY_READ, DOM = "あしたはきっとはれるからいっしょにいこうね", "あしたはきっとはれるからいつしょにいこうね", "ポムン"
+for form, text in (("only the balloon's words", SAY), ("both on one line", SAY + DOM), ("only the sound", DOM)):
+    job = joined_project()
+    egg = (((xx - 190) / 130) ** 2 + ((yy - 210) / 110) ** 2 <= 1).astype(np.uint8)
+    Image.fromarray(egg).save(os.path.join(job, "masks", "005_bubbles.png"))
+    im = np.asarray(Image.open(os.path.join(job, "src", "005.png")).convert("RGB")).copy()
+    im[(egg == 0) & (im[..., 0] > 200)] = 110   # (the sound stands on the drawing)
+    Image.fromarray(im).save(os.path.join(job, "src", "005.png"))
+    L = lay(job, "005")
+    L["bubbles"] = [{"bbox": [60, 100, 321, 321], "score": 0.9}]
+    L["blocks"] = [{"id": 1, "kind": "text", "bbox": JA, "score": 0.9, "bubble": 0, "vertical": True, "src": SAY_READ},
+                   {"id": 2, "kind": "sfx", "bbox": JB, "score": 0.9, "bubble": None, "vertical": True, "src": DOM}]
+    with open(os.path.join(job, "layout", "005.json"), "w", encoding="utf-8") as f:
+        json.dump(L, f)
+    run(job, cfg_of("beside" + str(len(text)), fast={"answers": {key("005"): ans("005", ([JA[0], JA[1], JB[2], JB[3]], text, "bubble"))}}, stock={"answers": {}}))
+    got = [(u["src"], u["bubble"], u["kind"]) for u in lay(job, "005")["units"]]
+    check(sorted(got, key=str) == sorted([(SAY if SAY in text else SAY_READ, 0, "text"), (DOM, None, "sfx")], key=str), f"{form}: two lines ({got})")
+
 print("— the command line: python -m transapp.worker finder <project> [page]")
 job = project()
 cfg = cfg_of("cli", fast={"answers": {key(p): ans(p, F_BAL, F_CAP) for p in SIZES}}, stock={"answers": {}})

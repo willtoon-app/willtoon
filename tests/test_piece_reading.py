@@ -402,7 +402,7 @@ PAGE = "Page seven of Birdlands: \"The Nests of Nightingales\", at once!"
 got, marks, _n = page_of(["Carlos!", PAGE], ["", "Carlos! Page seven of B \"The Nests of Nightin , at once!"], apart=55)
 check(got == ["Carlos!", PAGE] and marks == [False, True], f"the neighbour's word taken along, and words that break off: the finder's text ({got}, {marks})")
 got, marks, _n = page_of(["Carlos!", PAGE], ["Carlos!", "Page seven of B \"The Nests of Nightin , at once!"], apart=55)
-check(got[1].startswith("Page seven of B \""), f"… words that break off alone are left as before ({got})")
+check(got == ["Carlos!", PAGE] and marks == [False, True], f"… words that break off alone: whole again (checks.cut_short) ({got}, {marks})")
 # … and copies that are only an end of the text next door (the close-up shows a corner of it), the piece's own sentence nowhere, or in the copy of a third one
 ROOF, FETCH = "Who sat on the roof?!", "We fetch a ladder!"
 JA, ZH, KO = (("今夜は寒いよ！", "窓をしめて、暖炉に火をつけよう。", "そのあいだに猫をさがしてくるね。"), ("外面好冷！", "把窗户关上，再生个火。", "我去找猫，马上回来。"),
@@ -498,6 +498,87 @@ t0 = time.process_time()
 check(page_of(many, many)[0] == many and time.process_time() - t0 < 20, "150 pieces, all right: nothing moves, and it takes no time to speak of (%.1f s)" % (time.process_time() - t0))
 check(translate._in_close_up({"bbox": [10, 10, 50, 50]}, [[59, 10, 90, 50]]) and not translate._in_close_up({"bbox": [10, 10, 50, 50]}, [[60, 10, 90, 50]])
       and not translate._in_close_up({"bbox": [10, 10, 50, 50]}, [None, "x", [20, 20, 20, 30], [1, 2]]) and not translate._in_close_up({}, []), "the close-up = the box and 10 px round it")
+# ---- a copy that breaks a word or a sentence off which the finder read whole: checks.cut_short gives the letters back. Made-up lines; seen on
+# eight real pages 12-30 (a sentence cut to two of its letters, a word without its end)
+def cut(copy, finder, others=(), sep=" "):
+    return checks.cut_short(copy, finder, [L(t) for t in others], sep)
+
+
+BAKER = "Did the baker's daughter mend that lantern already?"
+for copy, finder, sep, want, why in (
+        ("Did the baker's daughter mend that lant already?", BAKER, " ", BAKER, "a word without its end"),
+        ("Did the baker's daughter end that lantern already?", BAKER, " ", BAKER, "… without its first letter"),
+        ("Did the baker's daughter mend that lantern alrea", BAKER, " ", BAKER, "… the last word, and its mark with it"),
+        ("Did the baker's daugh mend that lantern alrea", BAKER, " ", BAKER, "… two of them"),
+        ("DID THE BAKER'S DAUGHTER MEND THAT LANTER ALREADY?", BAKER, " ", BAKER.upper(), "… in the copy's capitals"),
+        ("Did the baker's daughter mend this lant already?", BAKER, " ", "Did the baker's daughter mend this lantern already?", "… a word read otherwise beside it stays as copied"),
+        ("Bring the ladd quickly", "Bring the ladder, quickly", " ", "Bring the ladder, quickly", "… the comma went with it"),
+        ("Bring the ladd, quickly", "Bring the ladder! quickly", " ", "Bring the ladder, quickly", "… the copy's own mark stays"),
+        ("Bring the ladd he said", "Bring the ladder,\" he said", " ", "Bring the ladder, he said", "… but not a quote's mark, which can open one too"),
+        ("Ho Hopla", "Hopla Hopla", " ", "Hopla Hopla", "… the first of two words that are one"),
+        ("I don wear hats.", "I don't wear hats.", " ", "I don't wear hats.", "… from the apostrophe on"),
+        ("Der Wagen steht im Schu", "Der Wagen steht im Schuppen.", " ", "Der Wagen steht im Schuppen.", "German"),
+        ("Не забудь фона", "Не забудь фонарь!", " ", "Не забудь фонарь!", "Russian"),
+        ("우산을 어디에 두었", "우산을 어디에 두었더라?", " ", "우산을 어디에 두었더라?", "Korean"),
+        ("ш", "шляпа...", " ", "шляпа...", "one word, only its first letter left"),
+        ("Шля 7 ?...", "Шляпник ?...", " ", "Шляпник ?...", "a word cut short and a digit nobody drew: the finder's text"),
+        ("はやくかさをてよ。", "はやくかさをもってよ。", "", "はやくかさをもってよ。", "Japanese: two letters"),
+        ("はやくかさをって！", "はやくかさをもって！", "", "はやくかさをもって！", "… one letter"),
+        ("ガタ", "ガタン", "", "ガタン", "… a sound"),
+        ("…が呼んでいる!", "…誰が呼んでいる!", "", "…誰が呼んでいる!", "… the first letter, behind the dots"),
+        ("傘を忘れた人がいただよ。", "傘かさを忘れた人がいたんだよ。", "", "傘を忘れた人がいたんだよ。", "… without the small kana beside a kanji"),
+        ("雨だ傘だ」", "雨だよ「傘だ」", "", "雨だよ「傘だ」", "… and the mark behind it"),
+        ("雨", "雨伞…", "", "雨伞…", "Chinese: one of two letters, and the dots"),
+        ("这把雨伞慢用。", "这把雨伞慢慢用。", "", "这把雨伞慢慢用。", "… a character said twice in earnest"),
+        ("這把雨傘慢用。", "这把雨伞慢慢用。", "", "這把雨傘慢慢用。", "… the copy's own characters stay (Traditional)"),
+        ("别担心，修他我", "别担心，修伞交给我！", "", "别担心，修伞交给我！", "most of a sentence: the finder's text"),
+        ("!", "Balthazar", " ", "Balthazar", "a mark only, for a word drawn large")):
+    got = cut(copy, finder, sep=sep)
+    check(got == want, f"what the copy cut short comes back: {why} ({got!r})")
+for copy, finder, others, sep, why in (
+        (BAKER, BAKER, (), " ", "read alike twice"),
+        (BAKER, "Did the bakers daughtter memd that lantern allready?", (), " ", "the finder's slips inside words"),
+        ("Did the baker's daughter mind that lantern already?", BAKER, (), " ", "a letter read otherwise"),
+        ("Diese Schuppen sind leer.", "Dieses Schuppen sind leer.", (), " ", "the next word's first letter, read twice"),
+        ("Stop there", "Stopp tthere", (), " ", "a letter said again beside itself"),
+        ("No, the ladder!", "Nooo, the ladder!", (), " ", "… three of them"),
+        ("Haha, the ladder!", "Hahahaha, the ladder!", (), " ", "a laugh drawn out"),
+        ("The ladder!", "The ladderl", (), " ", "the mark read as a letter"),
+        ("Keep walkin' east", "Keep walking east", (), " ", "… an apostrophe that stands for a letter"),
+        ("¡Una escalera!", "¡Una escalerai", (), " ", "… the last one"),
+        ("¡Escalera!", "iEscalera!", (), " ", "… the one in front"),
+        ("I was looking for the lad...", "I was looking for the ladder", (), " ", "a line that is drawn breaking off"),
+        ("Never touch", "Never disassemble", (), " ", "a word read otherwise"),
+        ("Never dismal", "Never disassemble", (), " ", "… and shorter, with nearly all of its letters"),
+        ("Take the lad nine wide roads east", "Did the ladder go under our old boat", (), " ", "a text read otherwise: no mix of the two"),
+        ("Take the lad down nine roads", "Move the ladder over that fence", (), " ", "… with as many words"),
+        ("别修他你", "别修伞交给我！", (), "", "… and shorter, two letters its own"),
+        ("雨がふるから戸をしめう。", "雨がふるから窓をしめよう。", (), "", "a letter left out and another one read otherwise, in a script without spaces"),
+        ("傘を忘れた犬は", "傘かさを忘わすれた人ひとは", (), "", "small kana beside every kanji are no letters left out"),
+        ("The rain stopped. Nobody came.", "The rain stopped. Nobody came. The rain stopped. Nobody came.", (), " ", "a text the finder found twice"),
+        ("ザブ", "ザブザブザブ", (), "", "a sound the finder says more often"),
+        ("ぬれるよ", "ぬれるるよ", (), "", "Japanese: a letter said again beside itself"),
+        ("なーんだ", "ななんだ", (), "", "… a sound drawn out"),
+        ("えー傘", "え一傘", (), "", "… its mark read as a letter"),
+        ("傘を忘れた", "傘かさを忘れた", (), "", "… the small kana that say how a kanji is read"),
+        ("傘を忘れた人", "傘かさを忘わすれた人ひと", (), "", "… of every kanji: nearly half of the finder's letters"),
+        ("BROLLY", "BROLLYnx傘", (), "", "Latin letters the finder found in a Japanese text"),
+        ("傘売り場BROLLY", "傘売り場BROLbnLY", (), "", "… inside a word"),
+        ("修伞他我", "修伞交给我收下好意思", ("收下好意思",), "", "the rest stands in another piece"),
+        ("Ladd 7", "Ladder under the bridge", ("under the bridge",), " ", "… with spaces"),
+        ("?!", "Balthazar", ("Balthazar!",), " ", "a mark only, and the word stands in another piece"),
+        ("!!!", "llIl", (), " ", "marks read as letters"),
+        ("...", "Balthazar", (), " ", "dots only: no letters to be seen there"), ("⋯⋯", "雨伞在这里啊", (), "", "… Chinese"),
+        ("In to the barn with all of the wet hay tonight", "Into the barn with all of of the wet hay tonight", (), " ", "a word parted in two, and as many words in all: nothing is cut short"),
+        ("우산을 두고 온 것 같은데 다시 가서 찾아 봐야겠어", "우산을 두고온 것 같은데 다시 가서 찾아 봐 야겠어요", (), " ", "… Korean, whose blanks the two often set otherwise"),
+        ("", "Balthazar", (), " ", "no copy"), ("Balthazar", "", (), " ", "the finder has no text here"),
+        ("Balthazar " * 60, "Balthazars " * 60, (), " ", "more than READ_MOST letters are not compared")):
+    got = cut(copy, finder, others, sep)
+    check(got == copy, f"the copy stays: {why} ({got!r})")
+got, marks, n = page_of(["Did you mend the lantern?", "Шляпник ?...", "Come in."], ["Did you mend the lant", "Шля 7 ?...", "Come in."])
+check(got == ["Did you mend the lantern?", "Шляпник ?...", "Come in."] and marks == [True, True, False] and n == 0, f"a page: the letters are back, and the lines are marked as read once only there ({got}, {marks})")
+got, marks, _n = page_of(["别担心，修伞交给我！", "雨伞…"], ["别担心，修他我", "雨"], "zh-hans")
+check(got == ["别担心，修伞交给我！", "雨伞…"] and marks == [True, True], f"… Chinese ({got}, {marks})")
 # ---- a faint text off balloons with two different readings is a guess twice over: it stays as drawn (an artist's tiny signature)
 
 

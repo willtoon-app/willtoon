@@ -7,7 +7,8 @@ keep this app's letterer. The model is shown the line's surface (the worker's pi
 with pixel rulers and corner marks, the original's measured letter size / colour / angle and a width guide) and answers
 a lettering spec (face, weight, colour, outline, lines, letter height, centre, angle, bend, perspective). The worker
 draws the spec, checks it (on the picture, visible, reads back as the translation, not on a balloon or on other
-lettering, letters near the original's size) and shows the model its own lettering beside the original; the model
+lettering, letters near the original's size; one that stands out from the erased page clearly less than the original's letters did from their
+own paper first gets an edge in that paper's colour, worker/contrast.py) and shows the model its own lettering beside the original; the model
 answers again, up to ROUNDS answers (one review, a second one only while a check still fails and the review changed the
 lettering; no review of a first answer the checks rate highest: config.toml [art_plan], plan_line); the round the
 checks like best is kept. A kept round that passes its checks becomes the line's `look` (transapp/line_looks, by

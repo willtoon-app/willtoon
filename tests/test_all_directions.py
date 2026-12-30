@@ -250,7 +250,7 @@ def values(s, d, i, tr):
     both = [(a, b) for a, b in zip(TEXTS[s], TEXTS[d])]
     return {
         "src": src, "tr": tr, "text": tr, "src_lang": s, "dst_lang": d, "dst": d, "lang": d, "honorifics": "drop",
-        "glossary": {TEXTS[s][3]: TEXTS[d][3]}, "locked": (), "bubble": kind == "bubble", "sfx": kind == "sfx",
+        "glossary": {TEXTS[s][3]: TEXTS[d][3]}, "locked": (), "held": (TEXTS[d][3],), "bubble": kind == "bubble", "sfx": kind == "sfx",
         "pairs": both, "pieces": TEXTS[s], "script": langs.target(d).script, "c": checks.counts(tr), "faults": ["dropped"],
         "u": u, "entry": {"src": src, "tr": tr, "keep": kind == "sfx"}, "opts": {"src": s, "dst": d, "sfx": True},
         "finder": src, "big": src, "small": src[:4], "where": None, "inner": [0, 0, 9, 9], "outer": [0, 0, 99, 99], "vertical": False,

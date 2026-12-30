@@ -41,8 +41,11 @@ STROKE = 0.3, 0.22  # a letter's strokes are thinner than twice this share of it
 AS_DARK = 0.6, 0.85 # … and it goes this near to as far off the paper's colour as they do, one on a panel's edge the second share
 FILLED = 0.4        # lines that take less of a text's box than this (of its height) are not all it has: the box just begins in them
 NOTCH = 0.3         # a dark notch in the shape up to twice this wide (of the letters' height) is a letter's stroke
+ROWS = 0.8, 0.7, 1.2   # two pieces are rows of one text: at most this many rows of letters apart, this share of the narrower one under the other, strokes up to so many times as thick (real pages: 1.1; a shout: 1.3)
 
 CRIED = re.compile("[?!\uff1f\uff01]")
+ENDED = re.compile("[.!?:;\u2026\u3002\uff0e\uff01\uff1f\uff1a\"\u201d\u00bb\u300d\u300f)\uff09~\u301c]\\s*$")   # (a text that ends like this is none that breaks off)
+OWN_ROW = re.compile("\\s*(?:([-\u2013\u2014\u2022\u00b7\u30fb*\u25cf\u25cb\u25a0\u25a1])(?!\\1)|\\(?\\d{1,3}[.)\uff0e\uff09\u3001](?!\\d)|[\u2460-\u2473]|[^\\W\\d][^\\s:\uff1a]*(?: [^\\s:\uff1a]+)?\\s?[:\uff1a](?!\\d)\\s*\\S)")   # (a list's mark or number, or a label: "Art: ...")
 
 
 def noise(sub, tint, at):
@@ -568,9 +571,40 @@ def again(lay, finds, blab):
     return dict(lay, bubbles=left, blocks=[on(dict(b, bbox=at[b["id"]])) for b in lay["blocks"]], units=[on(u) for u in lay["units"]]), lut[blab]
 
 
+def _rows(im, its, ball):
+    """The letters `its` of the balloon `ball` (HxW bool) -> (their first x, last x, first row, last row: (top, end), how thick a stroke is, the tallest row's height, how many rows), or None."""
+    import cv2
+    from .qwen_merge import letter_rows
+    if its.sum() < 30 or not (ball & ~its).any():
+        return None
+    ys, xs = np.flatnonzero(its.any(axis=1)), np.flatnonzero(its.any(axis=0))
+    z = np.s_[ys[0]:ys[-1] + 1, xs[0]:xs[-1] + 1]
+    far = np.abs(im[z].astype(np.int32) - np.median(im[ball & ~its], axis=0)).sum(axis=2) * its[z]
+    if not (far > 200).any():
+        return None
+    ink = np.pad(far > 0.5 * np.percentile(far[far > 200], 75), 1).astype(np.uint8)
+    deep = cv2.distanceTransform(ink, cv2.DIST_L2, 5)
+    y, x = np.nonzero(ink)
+    rows = letter_rows((x + xs[0] - 1, y + ys[0] - 1))
+    return int(xs[0]), int(xs[-1]), rows[0][:2], rows[-1][:2], float(deep[(deep > 0) & (deep >= cv2.dilate(deep, np.ones((3, 3), np.uint8)))].mean()), max(q[1] - q[0] + 1 for q in rows), len(rows)
+
+
+def _own_row(text, under, src):
+    """Do the words `under` begin a row of their own under the row `text`, a list's or a title's: a mark, a label, a capital under small letters? (not in German: any noun has one)"""
+    first = next((c for c in under if c.isalpha()), "")
+    return bool(OWN_ROW.match(under)) or src != "de" and first.isupper() and any(c.islower() for c in text) and not re.match("\\W*I\\b", under)
+
+
+def _goes_on(a, b, text, under, src):
+    """Does the piece with the rows `b` and the words `under` go on from the one with the rows `a` and the words `text`, one of them a single row? (_rows; ROWS)"""
+    return min(a[6], b[6]) == 1 and b[2][0] > a[3][0] and b[2][1] > a[3][1] and b[2][0] - a[3][1] - 1 <= ROWS[0] * max(a[5], b[5]) and max(a[4], b[4]) <= ROWS[2] * min(a[4], b[4]) \
+        and min(a[1], b[1]) - max(a[0], b[0]) >= ROWS[1] * min(a[1] - a[0], b[1] - b[0]) and not ENDED.search(text) and not _own_row(text if a[6] == 1 else "", under, src)
+
+
 def take(lay, im_np, blab, tlab, tell=None):
     """The layout, the balloon map and the letter mask with the balloons without an outline in them. Each gets its words' balloon a number of its own,
     marked "bare" (the others keep theirs), and the mask gets the letters its words' box ended short of; it loses what lay past the balloon.
+    Rows of ONE text that the finder gave one by one, each now with its part of one balloon, are one line in all of it (_goes_on).
     Never for a person's own box, for words on a face (worker/drawn_shape.py), where nothing was read, or for a number, an address or a sign
     alone (a page number on a white tab: art_text.same keeps it as printed, but in a balloon it would be somebody's words).
     -> (layout, balloon map, letter mask, how many): the given ones when there is none."""
@@ -585,6 +619,20 @@ def take(lay, im_np, blab, tlab, tell=None):
         if k not in kept:
             kept[k] = walls(im, tint)
         return kept[k]
+
+    def give(u, its, one):   # the balloon's place, box and letters
+        ball, let = one[0] & (lab == 0), one[1] & (lab == 0)
+        ys, xs = np.flatnonzero(ball.any(axis=1)), np.flatnonzero(ball.any(axis=0))
+        bubbles[got[u["id"]]] = {"bbox": [float(xs[0]), float(ys[0]), float(xs[-1] + 1), float(ys[-1] + 1)], "score": 0.5, "paper": True, "bare": True}
+        lab[ball] = got[u["id"]] + 1
+        mask[np.isin(mask, u["blocks"]) & ~ball] = 0
+        new = ball & (_grown(let, 2) & (mask == 0) | let & ~np.isin(mask, u["blocks"]))
+        if len(its) == 1:
+            mask[new] = its[0]["id"]
+        else:   # (each letter to the nearest of the boxes)
+            y, x = np.nonzero(new)
+            far = [np.maximum(np.maximum(b["bbox"][0] - x, x - b["bbox"][2]), 0) + np.maximum(np.maximum(b["bbox"][1] - y, y - b["bbox"][3]), 0) for b in its]
+            mask[y, x] = np.array([b["id"] for b in its])[np.argmin(far, axis=0)]
     faces, held = [b["bbox"] for b in bubbles if b.get("drawn")], lab > 0
     for u in units:
         its = [block[i] for i in u.get("blocks") or [] if i in block]
@@ -605,25 +653,38 @@ def take(lay, im_np, blab, tlab, tell=None):
             if said is not None:
                 said["why"] = "sign"
             continue
-        ball, let = one[0] & (lab == 0), one[1] & (lab == 0)
-        if ball.sum() < 0.5 * one[0].sum():   # (the same words read twice: the balloon is the first piece's)
+        if (one[0] & (lab == 0)).sum() < 0.5 * one[0].sum():   # (the same words read twice: the balloon is the first piece's)
             continue
-        ys, xs = np.flatnonzero(ball.any(axis=1)), np.flatnonzero(ball.any(axis=0))
-        bubbles.append({"bbox": [float(xs[0]), float(ys[0]), float(xs[-1] + 1), float(ys[-1] + 1)], "score": 0.5, "paper": True, "bare": True})
-        lab[ball] = len(bubbles)
+        bubbles.append({})
         got[u["id"]] = len(bubbles) - 1
-        mine = np.isin(mask, u["blocks"])
-        mask[mine & ~ball] = 0
-        new = ball & (_grown(let, 2) & (mask == 0) | let & ~np.isin(mask, u["blocks"]))
-        if len(its) == 1:
-            mask[new] = its[0]["id"]
-        else:   # (each letter to the nearest of the boxes)
-            y, x = np.nonzero(new)
-            far = [np.maximum(np.maximum(b["bbox"][0] - x, x - b["bbox"][2]), 0) + np.maximum(np.maximum(b["bbox"][1] - y, y - b["bbox"][3]), 0) for b in its]
-            mask[y, x] = np.array([b["id"] for b in its])[np.argmin(far, axis=0)]
+        give(u, its, one)
     if not got:
         return lay, blab, tlab, 0
     from . import detect
+    # rows of one text, each with its part of the balloon: from top to bottom, each to the piece it goes on from
+    mine = {u["id"]: u for u in units if u["id"] in got}
+    rows = {i: None if any(block[k].get("vertical") for k in u["blocks"] if k in block) else _rows(im, np.isin(mask, u["blocks"]) & (lab == got[i] + 1), lab == got[i] + 1) for i, u in mine.items()}
+    for i in sorted((i for i in rows if rows[i]), key=lambda i: rows[i][2]):
+        for k in sorted((k for k in mine if k != i and rows[k] and _goes_on(rows[k], rows[i], mine[k]["src"], mine[i]["src"], lay.get("src"))), key=lambda k: -rows[k][3][1])[:1]:
+            both = mine[k]["blocks"] + mine[i]["blocks"]
+            its, rest = [block[b] for b in both if b in block], [b for b in block.values() if b["id"] not in both]
+            boxes = [[f(block[b]["bbox"][n] for b in mine[j]["blocks"] if b in block) for n, f in enumerate((min, min, max, max))] for j in (k, i)]
+            one = shape(im, [f(b[n] for b in boxes) for n, f in enumerate((min, min, max, max))], [b["bbox"] for b in rest if b.get("kind") != "sfx"],
+                        [b["bbox"] for b in rest if b.get("kind") == "sfx"], lines, held)
+            if one is None or detect.joined_lobes(one[0], boxes, [float(rows[j][5]) for j in (k, i)], im, detect.LOBE_SOLID_TWO) is not None:
+                continue
+            lab[(lab == got[i] + 1) | (lab == got[k] + 1)] = 0
+            mine[k] = dict(mine[k], blocks=both, src=detect._join_sep(lay.get("src") or "").join((mine[k]["src"], mine[i]["src"])))
+            rows[k], bubbles[got.pop(i)] = (*rows[i][:2], rows[k][2], *rows[i][3:5], max(rows[k][5], rows[i][5]), rows[k][6] + rows[i][6]), None
+            give(mine[k], its, one)
+            del mine[i]
+    to = {n: j for j, n in enumerate(n for n, b in enumerate(bubbles) if b is not None)}
+    if len(to) < len(bubbles):
+        lut = np.zeros(len(bubbles) + 1, lab.dtype)
+        for n, j in to.items():
+            lut[n + 1] = j + 1
+        lab, got, bubbles = lut[lab], {i: to[n] for i, n in got.items()}, [b for b in bubbles if b is not None]
+        units = [mine.get(u["id"], u) for u in units if u["id"] in mine or not any(set(u.get("blocks") or ()) & set(m["blocks"]) for m in mine.values())]
     where, boxes, out = {}, {}, []
     for u in units:
         if u["id"] in got:

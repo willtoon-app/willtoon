@@ -739,6 +739,7 @@ i18nPack("zh-hans", {
     "fault.dropped": "这句台词的翻译可能不完整。",
     "fault.droppedT": "该行的内容似乎比原图少：说到一半就停了，或比此类语言的通常长度短得多。请检查。",
     "fault.reading": "应用不确定是否正确识别了这句台词。",
+    "fault.foreign_script": "这句台词里有其他语言的文字。",
     "fault.joined": "已重新接回整句",
     "fault.joinedT": "模型把这一段写成了两行、用了同一个编号。现已接回成一行；这一段的译文仍值得再看一遍。",
     "fault.not_erased": "没有擦净",

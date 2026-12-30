@@ -739,6 +739,7 @@ i18nPack("fr", {
     "fault.dropped": "La traduction de cette réplique est peut-être incomplète.",
     "fault.droppedT": "Cette réplique semble en dire moins que l'original : elle s'arrête au milieu, ou elle est bien plus courte que d'habitude pour ces langues. Veuillez la vérifier.",
     "fault.reading": "L'application n'est pas sûre d'avoir bien lu cette réplique.",
+    "fault.foreign_script": "Cette réplique contient des lettres d'un autre alphabet.",
     "fault.joined": "réplique recomposée",
     "fault.joinedT": "Le modèle a réparti ce morceau sur deux lignes portant le même numéro. Elles ont été réunies en une seule réplique ; relisez tout de même ce morceau.",
     "fault.not_erased": "non effacé",

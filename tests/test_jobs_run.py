@@ -949,7 +949,7 @@ def _rd_marks():
 _rd_json("layout", put=_rd_lay)
 fake.lines = {1: "항구는 정오까지 닫혀 있어요.", 2: "등불을 가져오세요.", 3: "쾅", 4: "등불을 가져오세요.", 5: "문에서 기다릴게요.",
               6: "그럼 빨리 돌아와요.", 7: "찾지 못한 대사예요."}
-fake.lines_after = None
+fake.lines_after = fake.lines_third = None   # (a Chinese third answer stood here still from the part above)
 fake.replies = 0
 _n0 = len(fake.requests)
 jobs._translate(_rd, ["001"])

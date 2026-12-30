@@ -71,6 +71,73 @@ def prompt():
     check(a > b, "the token estimate counts the notes block")
 
 
+# ================================================================ "Undo this change" brings the translate step's marks back too
+def faults_back():
+    root = tmp_root("marks_faults_")
+    cfg = make_cfg(root, fake.url)
+    with headless.Session(cfg, user="u-1", log=lambda *a: None) as s:
+        jid = s.new(pages_of(1), {"src": "ja", "dst": "en"}, title="made-up marks", jid="mk-f")
+        check(s.run(jid)["state"] == "done", "the made-up project is done")
+        path = s.jobs.path(jid, "trans", "001.json")
+        a, b = [u["id"] for u in s.detail(jid)["pages"][0]["units"] if u["src"] and not u["keep"]][:2]
+
+        def entry(k):
+            with open(path, encoding="utf-8") as f:
+                return json.load(f)["units"][str(k)]
+
+        def told(k):   # (what the lettered page's report says of the line: the page shows this)
+            with open(s.jobs.path(jid, "out", "001_fit.json"), encoding="utf-8") as f:
+                return [x for x in (json.load(f).get(str(k)) or {}).get("faults") or [] if x in ("dropped", "shift", "foreign_script")]
+
+        def hosted(k, was):   # as the hosted job does it: the change is named, the history's own values are written
+            r = s.line_back(jid, "001", {"id": k, "tr": was["tr"], "keep": False, "scale": 0, "font": "", "dir": "", "box": None})
+            s.edit(jid, "001", [r["unit"]], skip_same=True)
+            s.line_back_done(jid, "001", r["step"])
+            return r
+
+        def here(k, was):
+            s.jobs.mark_undo(jid, "001", k)
+
+        for name, undo in (("here", here), ("hosted", hosted)):
+            for had in (["dropped"], ["shift", "foreign_script"], []):
+                with open(path, encoding="utf-8") as f:
+                    t = json.load(f)
+                t["units"][str(a)].pop("faults", None)
+                t["units"][str(a)].update({"tr": f"made-up {name} {len(had)}", "keep": False}, **({"faults": had} if had else {}))
+                with open(path, "w", encoding="utf-8") as f:
+                    json.dump(t, f)
+                was = entry(a)
+                s.jobs.marks.apply(jid, [{"op": "set", "page": "001", "line": a, "note": ""}])
+                s.edit(jid, "001", [{"id": a, "tr": "agent text"}], who="agent")
+                gone = entry(a)
+                undo(a, was)
+                check("faults" not in gone and entry(a) == was and told(a) == had,
+                      f"{name}: a line marked {had}, changed by the agent and undone: its words and its marks as before ({entry(a)}, {told(a)})")
+
+            # source and words corrected together: the words come back, the source stays corrected, the old pair's mark is gone
+            with open(path, encoding="utf-8") as f:
+                t = json.load(f)
+            t["units"][str(a)].update({"tr": f"made-up {name} pair", "faults": ["dropped", "reading"]})
+            with open(path, "w", encoding="utf-8") as f:
+                json.dump(t, f)
+            was = entry(a)
+            s.jobs.marks.apply(jid, [{"op": "set", "page": "001", "line": a, "note": ""}])
+            s.edit(jid, "001", [{"id": a, "src": f"made-up source {name}", "tr": "agent text for it"}], who="agent")
+            undo(a, was)
+            check(entry(a)["tr"] == was["tr"] and entry(a)["src"] == f"made-up source {name}" and "faults" not in entry(a),
+                  f"{name}: the source corrected too: the words come back, the marks of the old pair do not ({entry(a)})")
+
+        # a person's own words carry no mark, and the way back to them brings none
+        s.edit(jid, "001", [{"id": a, "tr": "words by hand"}])
+        s.jobs.marks.apply(jid, [{"op": "set", "page": "001", "line": a, "note": ""}])
+        s.edit(jid, "001", [{"id": a, "tr": "agent text again"}], who="agent")
+        s.jobs.mark_undo(jid, "001", a)
+        check(entry(a)["tr"] == "words by hand" and "faults" not in entry(a), f"back to words a person wrote: no mark ({entry(a)})")
+        # a request cannot name marks: what it sends beside the words is not read
+        s.edit(jid, "001", [{"id": b, "tr": "sent with a mark", "faults": ["dropped"]}])
+        check(entry(b)["tr"] == "sent with a mark" and "faults" not in entry(b), f"marks sent with an edit are not taken ({entry(b)})")
+
+
 # ================================================================ the queue: agent edits, this app's redo, undo
 def core():
     root = tmp_root("marks_core_")
@@ -514,6 +581,7 @@ def presence_unit():
 try:
     prompt()
     presence_unit()
+    faults_back()
     core()
     looks_core()
     asyncio.run(routes())

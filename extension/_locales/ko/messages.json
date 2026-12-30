@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Willtoon 만화 번역기"},
+  "description": {"message": "만화나 웹툰 이미지를 우클릭하면 같은 말풍선 그대로 영어로 볼 수 있어요. 일본 만화도 돼요. 하루 3페이지 무료."},
+  "menu": {"message": "이 이미지를 영어로 번역하기"},
+  "how": {"message": "만화 이미지를 우클릭하고 “$MENU$” 항목을 선택해 주세요.", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "무료 만화 번역기 열기"},
+  "firstTitle": {"message": "잠시 후 영어로 볼 수 있어요"},
+  "firstText": {"message": "Willtoon은 클릭한 이미지만 가져와요. 말풍선은 번역하려고 보내고, 따로 저장하지 않아요."},
+  "firstButton": {"message": "이미지 번역하기"},
+  "askTitle": {"message": "한 번만 더 클릭해 주세요"},
+  "askText": {"message": "이 이미지는 $SITE$ 사이트에 있어요. Willtoon이 거기서 이미지를 가져와도 되는지 브라우저가 물어볼 거예요.", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "이미지 가져오기"},
+  "getting": {"message": "이미지 가져오는 중…"},
+  "sorryTitle": {"message": "이 사이트에서는 이미지를 가져올 수 없어요"},
+  "sorryText": {"message": "저장해도 되는 이미지라면 저장한 다음 저희 페이지에 끌어다 놓아 주세요. 그다음은 똑같아요."},
+  "bigTitle": {"message": "아주 큰 이미지예요"},
+  "original": {"message": "원본 보기"},
+  "english": {"message": "영어로 보기"}
+}

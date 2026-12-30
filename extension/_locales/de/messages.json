@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Manga-Übersetzer von Willtoon"},
+  "description": {"message": "Rechtsklick auf ein Manga-, Manhwa- oder Webtoon-Bild: auf Englisch lesen, in denselben Sprechblasen. 3 kostenlose Seiten pro Tag."},
+  "menu": {"message": "Dieses Bild ins Englische übersetzen"},
+  "how": {"message": "Klicke mit der rechten Maustaste auf ein Comic-Bild und wähle „$MENU$“.", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "Kostenlosen Übersetzer öffnen"},
+  "firstTitle": {"message": "Deine Seite ist gleich auf Englisch"},
+  "firstText": {"message": "Willtoon nimmt nur das Bild, das du anklickst. Die Sprechblasen werden zum Übersetzen geschickt; wir speichern sie nicht."},
+  "firstButton": {"message": "Bild übersetzen"},
+  "askTitle": {"message": "Noch ein Klick"},
+  "askText": {"message": "Dieses Bild kommt von $SITE$. Dein Browser fragt dich gleich, ob Willtoon es von dort laden darf.", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "Bild laden"},
+  "getting": {"message": "Bild wird geladen…"},
+  "sorryTitle": {"message": "Diese Seite behält ihre Bilder für sich"},
+  "sorryText": {"message": "Wenn du das Bild speichern darfst, speichere es und ziehe es auf unsere Seite. Der Rest klappt genauso."},
+  "bigTitle": {"message": "Dieses Bild ist sehr groß"},
+  "original": {"message": "Original anzeigen"},
+  "english": {"message": "Auf Englisch anzeigen"}
+}

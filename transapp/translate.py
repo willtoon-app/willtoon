@@ -1909,7 +1909,7 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     as they are); words the finder saw and the copy leaves out are put back (checks.nothing_lost; "put_back" on the unit), and
     words the copy took from another piece of the page are taken out again (checks.only_its_own); a copy that is another piece's text
     (two balloons exchanged, a row of them one too far) goes back to its own place, and a piece left without one keeps the finder's text
-    (checks.in_the_wrong_piece).
+    (checks.in_the_wrong_piece); a word or a sentence the copy breaks off gets its letters back (checks.cut_short, "put_back" too).
     An empty answer, none, or the instructions coming back keep the finder's text. A unit left with stray letters only
     starts as "keep original", and so does a text off balloons whose letters hardly show (`faint`, worker/ground.py) and whose
     two readings are two different texts (checks.two_guesses): an artist's tiny signature, nearly white on white, was read as
@@ -1949,17 +1949,17 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     lost = {k for k, q in moved.items() if q is None}   # (their own words can stand in any copy, a close-up that shows them or not)
     for k, (u, ids, old, _new, _now, _parts) in rows.items():
         mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), [(*v, q in lost or _in_close_up(u, where[q])) for q, v in letters.items() if q != k], sep)
-        new = mine or old   # (nothing of its own in it: the finder's text)
+        new = checks.cut_short(mine, sep.join(old.split()), [now for q, (_seen, now) in letters.items() if q != k], sep) or old   # (nothing of its own in it: the finder's text)
         u["src_finder"], u["src"] = old, new
         u.pop("put_back", None)
-        if back[k] or not mine:
+        if back[k] or new != mine:
             u["put_back"] = True   # (words read once only: the line is marked "Check", jobs.mark_readings)
         if len(ids) == 1 and ids[0] in by:
             b = by[ids[0]]
             b["src_finder"], b["src"] = b.get("src") or "", new
         if checks.junk_source(new, src):
             u["low"] = True
-        if u.get("faint") and u.get("bubble") is None and u.get("kind") == "text" and not u.get("hand") and checks.two_guesses(new, old):
+        if u.get("faint") and u.get("bubble") is None and u.get("kind") == "text" and not u.get("hand") and checks.two_guesses(mine or old, old):
             u["low"], u["keep_why"] = True, u.get("keep_why") or "faint"
         n += new != old
     lay["finder_read"] = how

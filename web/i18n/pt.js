@@ -739,6 +739,7 @@ i18nPack("pt", {
     "fault.dropped": "A tradução desta fala pode estar incompleta.",
     "fault.droppedT": "Esta fala parece dizer menos do que o original: para no meio ou está bem mais curta do que o habitual entre estes idiomas. Confira, por favor.",
     "fault.reading": "O app não tem certeza se leu esta fala direito.",
+    "fault.foreign_script": "Esta fala tem letras de outro alfabeto.",
     "fault.joined": "fala reunida de novo",
     "fault.joinedT": "O modelo dividiu este trecho em duas linhas com o mesmo número. Elas foram reunidas numa só fala; ainda assim, vale revisar o trecho.",
     "fault.not_erased": "não apagado",

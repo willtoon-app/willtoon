@@ -790,12 +790,12 @@ def finder(job, names):
         tl = np.asarray(Image.open(tp)) if os.path.isfile(tp) else None
         if p in used:
             src, items, drop = used[p]
-            from .qwen_merge import cut_joined, joined_rows, merge_page, part_finds, parted_outside, whole_again
+            from .qwen_merge import cut_joined, joined_rows, merge_page, part_finds, parted_outside, sound_beside, whole_again
             lay, blab = bare_shape.again(lay, items, blab)   # (its balloons are looked for anew below, with the finder's words)
             was = len(lay.get("bubbles") or [])
             blab = whole_again(lay, items, blab)
             mended = blab is not held
-            items = part_finds(lay, joined_rows(lay, parted_outside(lay, items, im_np, blab), im_np, blab), im_np, blab)
+            items = part_finds(lay, joined_rows(lay, parted_outside(lay, sound_beside(lay, items, im_np, blab), im_np, blab), im_np, blab), im_np, blab)
             lay, blab = cut_joined(lay, items, im_np, blab)
             cut = len(lay.get("bubbles") or []) - was
             new, tl, added = merge_page(lay, items, im_np, blab, tl, opts)

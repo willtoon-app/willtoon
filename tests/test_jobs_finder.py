@@ -269,6 +269,9 @@ with headless.Session(cfg_of(**stand), user="u-stockfail", log=lambda *a: None) 
     named.clear()
     check(s.jobs._worker_event(j, {"through_error": "KeyError", "name": "002"}, 2) is None and len(named) == 1 and "page 002" in named[0] and "stays as it was found" in named[0],
           f"… with the page's name where the page is looked at ({named})")
+    named.clear()
+    check(s.jobs._worker_event(j, {"label_error": "KeyError"}, 2) is None and len(named) == 1 and "painted label" in named[0] and "KeyError" in named[0],
+          f"a failed look for words on a painted label: the same ({named})")
     said, s.jobs.log = [], lambda *a: said.append(" ".join(map(str, a)))
     check(s.jobs._worker_event(j, {"boxed_error": "ValueError", "name": "002"}, 2) is None and len(said) == 1 and "page 002" in said[0] and "ValueError" in said[0],
           f"a failed search for drawn boxes is no failure of the project; the app's log names the page and the error ({said})")

@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Tradutor de mangá por Willtoon"},
+  "description": {"message": "Clique com o botão direito numa imagem de mangá, manhwa ou webtoon e leia em inglês, nos mesmos balões. 3 páginas grátis por dia."},
+  "menu": {"message": "Traduzir esta imagem para inglês"},
+  "how": {"message": "Clique com o botão direito em uma imagem de quadrinhos e escolha “$MENU$”.", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "Abrir nosso tradutor grátis"},
+  "firstTitle": {"message": "Sua página em inglês, em um instante"},
+  "firstText": {"message": "O Willtoon usa apenas a imagem em que você clicou. Os balões são enviados para tradução; não os guardamos."},
+  "firstButton": {"message": "Traduzir a imagem"},
+  "askTitle": {"message": "Mais um clique"},
+  "askText": {"message": "Esta imagem vem de $SITE$. Seu navegador vai perguntar se o Willtoon pode buscá-la lá.", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "Buscar a imagem"},
+  "getting": {"message": "Buscando a imagem…"},
+  "sorryTitle": {"message": "Este site guarda as imagens só para si"},
+  "sorryText": {"message": "Se você puder salvar a imagem, salve e solte na nossa página. O resto funciona igual."},
+  "bigTitle": {"message": "Esta imagem é muito grande"},
+  "original": {"message": "Mostrar o original"},
+  "english": {"message": "Mostrar em inglês"}
+}

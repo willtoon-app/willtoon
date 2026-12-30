@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Willtoon 漫画翻訳"},
+  "description": {"message": "漫画・マンファ・ウェブトゥーンの画像を右クリックすると、同じ吹き出しのまま英語で読めます。毎日3ページ無料。"},
+  "menu": {"message": "この画像を英語に翻訳"},
+  "how": {"message": "漫画の画像を右クリックして、「$MENU$」を選んでください。", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "無料の漫画翻訳を開く"},
+  "firstTitle": {"message": "まもなく英語で読めます"},
+  "firstText": {"message": "Willtoonはクリックした画像だけを受け取ります。吹き出しは翻訳のために送りますが、保存はしません。"},
+  "firstButton": {"message": "画像を翻訳"},
+  "askTitle": {"message": "あと1クリックだけ"},
+  "askText": {"message": "この画像は別のサイト（$SITE$）にあります。Willtoonがそこから画像を受け取ってよいか、ブラウザが確認します。", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "画像を受け取る"},
+  "getting": {"message": "画像を受け取っています…"},
+  "sorryTitle": {"message": "このサイトからは画像を受け取れません"},
+  "sorryText": {"message": "画像を保存できる場合は、保存してこちらのページにドロップしてください。あとは同じです。"},
+  "bigTitle": {"message": "とても大きな画像です"},
+  "original": {"message": "元の画像を表示"},
+  "english": {"message": "英語で表示"}
+}

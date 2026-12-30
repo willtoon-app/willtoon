@@ -149,8 +149,8 @@ check(r["skipped"] == [{"page": "001", "line": 1, "why": "changed"}, {"page": "0
 check(r["pages"] == [{"page": "003", "lines": 1, "step": "s0001"}] and r["lines"] == 1 and r["lettering"] == "done"
       and cmds(jid, n) == [("typeset", ["003"])], "only the page with a changed line is written and lettered")
 check(trans(jid, "001")["1"]["tr"] == "A new first line" and trans(jid, "001")["3"]["keep"] is True
-      and trans(jid, "003")["2"] == {"src": "テスト3", "tr": T2, "keep": False, "redo": True} and trans(jid, "003")["1"]["tr"] == "Third page",
-      "a skipped line is left exactly as it was (its mark too)")
+      and trans(jid, "003")["2"] == {"src": "テスト3", "tr": T2, "keep": False, "faults": ["foreign_script"], "redo": True} and trans(jid, "003")["1"]["tr"] == "Third page",
+      "a skipped line is left exactly as it was (its marks too: the stand-in's Korean line holds the source's kana)")
 check(len(jobs.history(jid, "001")["steps"]) == 1 and steps(jid, "003") == [("user", "replace", 1)], "no step for a page with no changed line")
 n = nlog(jid)
 r = jobs.edit_many(jid, [one("001", (2, T2, T2))])

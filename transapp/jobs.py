@@ -341,6 +341,17 @@ def _line_meant(back, unit, u, opts):
     return as_read(said) == as_read(back) and unit.get("px") in (None, back.get("px"))
 
 
+class _AsBefore(dict):
+    """The line "Undo this change" writes (Jobs.line_back, mark_undo): the edit's fields, and beside them `faults`, the marks
+    the translate step had put on that line (TRANS_FAULTS), from `entry`, its trans entry in the page's own history. They
+    are about those words for that source (`src`), so they come back with them, but not to a source corrected since. For
+    this app's own callers only: what a request sends is a plain dict and says nothing of marks."""
+
+    def __init__(self, unit, entry):
+        super().__init__(unit)
+        self.src, self.faults = entry.get("src"), [f for f in entry.get("faults") or [] if isinstance(f, str)]
+
+
 def _says_same(lay0, tr0, lay, tr, opts):
     """Does a page's text after an edit say what the stored one says, so that its lettered picture would be the same? The
     page's frames, the order of its pieces and every line (_lines_changed) are compared."""
@@ -679,8 +690,8 @@ def add_repeated_faults(layout_path, fit_path):
 
 # the faults the trans file owns: only these are cleared from the fit report when it stops naming them (the letterer's and
 # the erase's faults are theirs to report)
-TRANS_FAULTS = ("shift", "clock", "dropped", "joined", "untranslated", "reading")
-LETTERED_FAULTS = ("dropped", "reading")   # ... and those about a line that is lettered: gone when it is kept as drawn
+TRANS_FAULTS = ("shift", "clock", "dropped", "joined", "untranslated", "reading", "foreign_script")
+LETTERED_FAULTS = ("dropped", "reading", "foreign_script")   # ... and those about a line that is lettered: gone when it is kept as drawn
 
 
 def mark_readings(units, got, opts):
@@ -1584,7 +1595,7 @@ class Jobs:
                 continue
             if back["look"] is None and (not here[1].get("look") or (was[1].get("look") or {}).get("by") == "model"):
                 del back["look"]   # (no own lettering then or now: nothing to say of one; a caption's: letter_write.new_text)
-            return {"step": s["id"], "unit": {"id": int(k), **back}}
+            return {"step": s["id"], "unit": _AsBefore({"id": int(k), **back}, was[1])}
         return None
 
     def line_back_done(self, jid, page, sid):
@@ -3500,6 +3511,8 @@ class Jobs:
         if ev.get("through_error"):   # (worker/inpaint.py, seen_through; with the page's name worker/see_through.py, look: an error's class name)
             self.log(f"[transapp] {jid}: " + (f"page {ev['name']}: " if ev.get("name") else "") + "the look for balloons a drawing shines through "
                      f"ended with {ev['through_error']}; " + ("the page stays as it was found" if ev.get("name") else "the text is erased as in any other balloon"))
+        if ev.get("label_error"):   # (worker/inpaint.py, on_label: an error's class name)
+            self.log(f"[transapp] {jid}: the look for words on a painted label ended with {ev['label_error']}; the text is erased as anywhere else")
         if ev.get("boxed_error"):   # (worker/finder.py: an error's class name)
             self.log(f"[transapp] {jid}: page {ev.get('name')}: the search for drawn boxes ended with {ev['boxed_error']}; "
                      "the page stays as it was found")
@@ -4009,7 +4022,7 @@ class Jobs:
                 # except the ones this answer earns (a line still short of a sentence, a line that may be another piece's)
                 # and the one about its source, which is as it was (a corrected source took it off: _edit)
                 read = [f for f in (e.pop("faults", None) or []) if f == "reading"]
-                fresh = [f for f in ((res["units"].get(k) or {}).get("faults") or []) if f in ("dropped", "shift")] + read
+                fresh = [f for f in ((res["units"].get(k) or {}).get("faults") or []) if f in ("dropped", "shift", "foreign_script")] + read
                 if fresh:
                     e["faults"] = fresh
         for k in marked:
@@ -4414,6 +4427,21 @@ class Jobs:
                 else:
                     e.pop("faults", None)
             return here
+
+        def mark_script():
+            """A lettered line that still holds letters its language does not use after the line retry (the source's own, or
+            another script's): "foreign_script", for a person to look at. Cleared from every other lettered line."""
+            for u in ask:
+                e = res["units"][str(u["id"])]
+                if e.get("keep", translate.keep_default(u, opts)):
+                    continue
+                marks = [f for f in (e.get("faults") or []) if f != "foreign_script"]
+                if {"source_script", "foreign_script"} & set(hard(u, e)):
+                    marks.append("foreign_script")
+                if marks:
+                    e["faults"] = marks
+                else:
+                    e.pop("faults", None)
         # a line that holds a neighbour's translation is read as "a sentence lost" by the drop check too: the fault of the
         # page is the shift, and asking that line again for its own missing sentence would answer the wrong piece
         if (shifted or clocked) and not redo:
@@ -4531,6 +4559,7 @@ class Jobs:
             if not redo:
                 mark_clock()
         mark_dropped()
+        mark_script()
         # T-TINYBOX: a page-wide shift the tiny-box guard can see (a sentence tail moved into a 1-character piece, and
         # usually the pieces round it shifted too: three neighbours on bj_en 007). The fault is page-wide, so the repair is a page-wide re-ask, not a join of the one tiny unit: the page is
         # asked again through the existing halves path (_split_page), whose smaller requests shift less and whose every
@@ -5052,9 +5081,22 @@ class Jobs:
         if was.get("box") and "px" in was:
             u["px"] = was["px"]
         if cur != was:
-            self.edit(jid, page, [u], who="user", looks={k: lk})
+            had = self._line_then(jid, page, k, was, default)
+            self.edit(jid, page, [u if had is None else _AsBefore(u, had)], who="user", looks={k: lk})
         self.marks.undone(jid, page, k)
         return {"ok": True, "page": page, "line": int(k)}
+
+    def _line_then(self, jid, page, k, was, default):
+        """The line's trans entry in the newest state of the page's history in which it read as `was` (_mark_eff), or None:
+        a mark keeps the line's words and lettering, not the translate step's marks on it (never raises)."""
+        try:
+            for _step, text in reversed(self.hist(jid).texts(page)):
+                e = (((text or {}).get("trans") or {}).get("units") or {}).get(k)
+                if isinstance(e, dict) and self._mark_eff(marks_mod.line_fields(e), default) == was:
+                    return e
+        except (history.HistoryError, OSError, ValueError, KeyError, TypeError, AttributeError) as ex:
+            self.log(f"[transapp] page {page}: the history was not read for a line's marks: {type(ex).__name__}")
+        return None
 
     def _hist_base(self, h, page):
         try:
@@ -5139,6 +5181,7 @@ class Jobs:
             if k not in lunits:
                 raise ValueError(f"no line {k} on this page")
             e = tr["units"].setdefault(k, {"src": lunits[k].get("src", ""), "tr": ""})
+            had = u.faults if isinstance(u, _AsBefore) and u.src == e.get("src") else None   # (read here: edit_look can give a copy)
             if looks and k in looks:
                 # ☑ "Undo this change": the line's own lettering is put back after the loop; the one there now is set
                 # aside first, so nothing here reads it as a lettering to keep, drop or move with the frame
@@ -5185,6 +5228,10 @@ class Jobs:
                         e.pop("faults", None)
             elif "keep" in u:
                 e["keep"] = u["keep"]
+            if had:   # ☑ "Undo this change": the marks that line had come back with its words
+                e["faults"] = list(had)
+            elif had is not None:
+                e.pop("faults", None)
             if "scale" in u:
                 try:
                     s = float(u["scale"] or 0)

@@ -1,0 +1,19 @@
+{
+  "name": { "message": "Manga Translator by Willtoon", "description": "The extension's name. At most 45 characters." },
+  "description": { "message": "Right-click a manga, manhwa or webtoon picture and read it in English, in the same speech bubbles. Three free pages a day.", "description": "One line in the stores and in the browser's list. At most 132 characters." },
+  "menu": { "message": "Translate this picture into English", "description": "The entry in the menu of a right-click on a picture." },
+  "how": { "message": "Right-click a comic picture and choose “$MENU$”.", "description": "The icon's small window.", "placeholders": { "menu": { "content": "$1" } } },
+  "openPage": { "message": "Open our free translator", "description": "A link or button to our web page, where a picture can be dropped in." },
+  "firstTitle": { "message": "Your page in English, in a moment" , "description": "Heading of a small page, seen once, at the first use." },
+  "firstText": { "message": "Willtoon takes only the picture you click. Its speech bubbles are sent to be translated; we do not keep them.", "description": "Under that heading." },
+  "firstButton": { "message": "Translate the picture", "description": "The one button there." },
+  "askTitle": { "message": "One more click", "description": "Heading when the picture lies at another web address than the comic's page." },
+  "askText": { "message": "This picture comes from $SITE$. Your browser will ask you whether Willtoon may get it from there.", "description": "Under that heading; the site is a web address.", "placeholders": { "site": { "content": "$1" } } },
+  "askButton": { "message": "Get the picture", "description": "The one button there; then the browser asks." },
+  "getting": { "message": "Getting the picture…", "description": "While the picture is on its way." },
+  "sorryTitle": { "message": "This site keeps its pictures to itself", "description": "Heading when the picture could not be taken." },
+  "sorryText": { "message": "If you may save the picture, save it and drop it on our page. The rest works the same.", "description": "Under that heading, and under the one about a very big picture." },
+  "bigTitle": { "message": "This is a very big picture", "description": "Heading when the picture's file is too big to be handed over." },
+  "original": { "message": "Show the original", "description": "Small button on the English page in the comic: the original picture again." },
+  "english": { "message": "Show it in English", "description": "The same button afterwards: the English page again." }
+}

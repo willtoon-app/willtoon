@@ -364,6 +364,11 @@ for (const f of [...TRANS_FAULTS, ...FIT_FAULTS]) {
   check(Object.keys(loaded).length === packFiles.length && lack.length === 0, `every pack names the fault "${f}" and says what to look at`
     + (Object.keys(loaded).length === packFiles.length ? "" : ` (only ${Object.keys(loaded).length} of ${packFiles.length} packs load whole)`) + (lack.length ? `: missing in ${lack.join(", ")}` : ""));
 }
+// a mark that is one whole sentence needs no second one
+for (const f of ["reading", "foreign_script"]) {
+  const lack = Object.keys(loaded).filter((code) => !String(((loaded[code] || {}).I18N || {})["fault." + f] || "").trim());
+  check(Object.keys(loaded).length === packFiles.length && !lack.length, `every pack has the sentence for "${f}"` + (lack.length ? `: missing in ${lack.join(", ")}` : ""));
+}
 
 // "… Watch it in Now." is left off in ✎ Edit mode (web/projects.js tNow): it must be the last sentence in every language,
 // with the count in what stays

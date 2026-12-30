@@ -29,7 +29,8 @@ left edge and four magenta corner marks just outside the box. Everything the mod
 check() turns it into page pixels before line_looks checks it. Nothing is clipped at the box (the model is trusted with the placement:
 its judgment is not second-guessed): what counts is the lettering running off the picture or ending nearer to its edge
 (or to the border of the panel holding the line) than a small margin (EDGE_MIN / EDGE_SHARE), covering a balloon or other
-lettering, not reading back, a letter size far from the original's.
+lettering, not reading back, a letter size far from the original's. Colours are the model's too, but where its letters stand out
+clearly less than the original's did from their own paper (a label whose paper was erased with its letters): contrast.py.
 """
 import base64
 import io
@@ -44,6 +45,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .. import langs, line_looks
+from . import contrast
 from . import letter_spec as L
 from .common import job_options, load_rgb, models_dir, read_json, src_path
 
@@ -382,6 +384,7 @@ class Piece:
         self.lang_name = TARGET_NAME.get(dst) or langs.NAMES.get(dst, dst)
         self.caps = bool(getattr(pg, "caps", False))   # forced capitals: the guide measures them, check() sets case upper
         self.msgs, self.answer = None, ""
+        self.stood = None                   # (contrast.stood of the original letters,), measured when first needed
         self.others = self._others()
         self.n_src = len("".join(str(u.get("src") or "").split()))   # the original's characters (the box floors)
         self.n_tr = len("".join(str(text or "").split()))              # the translation's
@@ -571,6 +574,19 @@ class Piece:
             out.pop("plan", None)
         return out
 
+    def clearer(self, spec, layer, at):
+        """A drawn answer that stands out from the erased page clearly less than the original letters did from their own paper (contrast.py;
+        a pale original stays pale) -> the spec fields to change (page px); {} = it stays as it is."""
+        from .typeset import CONTRAST
+        now = contrast.stands(spec, layer, at, self.pg.clean)
+        if now >= contrast.least(CONTRAST, CONTRAST):
+            return {}
+        if self.stood is None:
+            self.stood = (contrast.stood(self.pg.src, np.isin(self.pg.tlab, self.u["blocks"])),)
+        orig = self.stood[0]
+        need = contrast.least(orig[0], CONTRAST) if orig else 0.0
+        return contrast.clearer(spec, orig, need) if now < need else {}
+
     def check(self, answer, attempt=1):
         """-> {"usable": False, "why", "retry"?: messages (first attempt only)} or {"usable": True, "spec" (page px, as
         stored), "clamps", "check", "findings", "good", "accept", "top", "score", "review": the next round's messages}.
@@ -605,10 +621,26 @@ class Piece:
                                                   {"role": "user", "content": ask}]
                 self.msgs = out["retry"]
             return out
+        more = {}
+        try:
+            more = self.clearer(spec, drawn[0], drawn[1])
+            if more:
+                spec2, clamps2 = line_looks.check_spec(dict(self.to_page(obj), **more), self.pg.W, self.pg.H, self.dst, self.text)
+                drawn2 = line_looks.draw({"v": 1, "by": "model", "for": "", "t": 0, "spec": spec2}, self.pg.W, self.pg.H, self.dst,
+                                         shipped_only=self.pg.shipped)
+                edge = dict(more["outline"], width_px=round(more["outline"]["width_px"] * self.s, 2))   # (picture px, as the model says it)
+                if drawn2[0] is None:
+                    more = {}
+                else:
+                    spec, clamps, drawn, said = spec2, clamps2, drawn2, dict(said, **dict(more, outline=edge))
+        except Exception:   # noqa: BLE001 - the answer as it is, as before this check
+            more = {}
         layer, at, log = drawn
         comp, chk = self.measure(spec, layer, at, log)
+        if more:
+            chk["clearer"] = more
         finds = self.findings(spec, clamps, log, chk)
-        self.answer = _js(said) if part else answer   # (the next review repeats the whole answer, never a part)
+        self.answer = _js(said) if part or more else answer   # (the next review repeats the whole answer, never a part)
         self.last = said
         review = self.review_messages(comp, finds)
         self.msgs = review
@@ -847,6 +879,11 @@ class Piece:
         if not chk.get("visible"):
             out.append("Not visible: hardly anything can be seen on the surface. The letters may have the surface's colour, be "
                        "far too small, or lie outside the picture.")
+        if chk.get("clearer"):
+            new = chk["clearer"]
+            out.append("Colour: your letters stood out from the surface clearly less than the original's from theirs, so our tool lettered them "
+                       "%swith an edge in the colour of the original's paper (%s). Your last answer has it already: keep it."
+                       % (("in the original's colour (%s) " % new["fill"]) if new.get("fill") else "", new["outline"]["color"]))
         for key, what in (("balloon", "a speech balloon"), ("letters", "other lettering of the page")):
             if (chk.get(key) or 0) > COVER_BAD:
                 out.append("Covers: about %d %% of your lettering lies on %s. Keep it on its own surface: move it, use more "

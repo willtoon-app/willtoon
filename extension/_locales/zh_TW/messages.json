@@ -1,0 +1,19 @@
+{
+  "name": {"message": "Willtoon 漫畫翻譯"},
+  "description": {"message": "對漫畫、韓漫或 Webtoon 圖片按右鍵，直接用原本的對話框看英文版。每天免費 3 頁。"},
+  "menu": {"message": "將這張圖片翻譯成英文"},
+  "how": {"message": "對漫畫圖片按右鍵，選擇「$MENU$」。", "placeholders": {"menu": {"content": "$1"}}},
+  "openPage": {"message": "開啟免費漫畫翻譯"},
+  "firstTitle": {"message": "馬上就能看到英文版"},
+  "firstText": {"message": "Willtoon 只會讀取你點的這張圖片。對話框內容會送去翻譯，我們不會保留。"},
+  "firstButton": {"message": "翻譯圖片"},
+  "askTitle": {"message": "再點一下就好"},
+  "askText": {"message": "這張圖片來自網站 $SITE$。瀏覽器會詢問是否允許 Willtoon 從那裡取得圖片。", "placeholders": {"site": {"content": "$1"}}},
+  "askButton": {"message": "取得圖片"},
+  "getting": {"message": "正在取得圖片…"},
+  "sorryTitle": {"message": "這個網站不開放直接取得圖片"},
+  "sorryText": {"message": "如果可以儲存圖片，就先存下來再拖到我們的頁面，後面步驟都一樣。"},
+  "bigTitle": {"message": "這張圖片非常大"},
+  "original": {"message": "顯示原圖"},
+  "english": {"message": "顯示英文版"}
+}
