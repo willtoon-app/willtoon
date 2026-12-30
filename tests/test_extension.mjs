@@ -32,13 +32,13 @@ const LANGS = ["de", "en", "es", "fr", "id", "it", "ja", "ko", "pl", "pt", "ru",
 check(m.default_locale === "en" && same(fs.readdirSync(path.join(EXT, "_locales")), LANGS), "every language of our app, and no other");
 const used = new Set(["name", "description", "sorryTitle", "sorryText", "bigTitle"]), code = files.filter((f) => /\.(js|json)$/.test(f) && !/_locales/.test(f)).map(read).join("\n");
 for (const [, k] of code.matchAll(/(?:getMessage|say)\("(\w+)"/g)) used.add(k); for (const [, k] of code.matchAll(/__MSG_(\w+)__/g)) used.add(k);
-for (const s of ["first", "ask"]) for (const w of ["Title", "Text", "Button"]) used.add(s + w); for (const k of ["original", "english"]) if (code.includes(`"${k}"`)) used.add(k);
+for (const s of ["first", "ask", "no"]) for (const w of ["Title", "Text", "Button"]) used.add(s + w); for (const k of ["original", "english"]) if (code.includes(`"${k}"`)) used.add(k);
 check(same(Object.keys(en), [...used].filter((k) => !k.startsWith("@@"))), "every text is used, and every used text is there: " + [...Object.keys(en).filter((k) => !used.has(k)), "|", ...[...used].filter((k) => !en[k])]);
 for (const l of LANGS) {
   const t = text(l), v = Object.fromEntries(Object.entries(t).map(([k, x]) => [k, x.message])); check(same(Object.keys(t), Object.keys(en)), l + ": every text");
   check([...v.name].length <= 45 && /Willtoon/.test(v.name), `${l}: the name fits the stores (${[...v.name].length})`); check([...v.description].length <= 132, `${l}: the line under it fits the stores (${[...v.description].length})`);
   check([...v.menu].length <= 50, `${l}: the entry in the menu is short (${[...v.menu].length})`);
-  check(/\$MENU\$/.test(v.how) && t.how.placeholders?.menu?.content === "$1" && /\$SITE\$/.test(v.askText) && t.askText.placeholders?.site?.content === "$1", l + ": the places for the menu's words and the site's address");
+  check(/\$MENU\$/.test(v.how) && t.how.placeholders?.menu?.content === "$1" && /\$SITE\$/.test(v.askText) && t.askText.placeholders?.site?.content === "$1" && /\$SITE\$/.test(v.noText) && t.noText.placeholders?.site?.content === "$1", l + ": the places for the menu's words and the site's address");
   check(!Object.values(v).some((x) => !x.trim() || /[—–<>]|\.\.\.|\bAPI\b|encrypt|permission/i.test(x)), l + ": plain words"); if (l !== "en") check(Object.keys(v).every((k) => v[k] !== en[k].message), l + ": nothing left in English");
 }
 
@@ -56,6 +56,8 @@ for (const [src, at] of [["http://pics.test/a.png", "http://pics.test/*"], ["htt
 for (const src of ["http://*/x.png", "https://*/x.png", "http://*.pics.test/x.png", "http://pics.*/x.png", "http://p*s.test/x.png", "http://%2A/x.png", "http://%2a.pics.test/x.png", "http://\uff0a/x.png", "http://*:8080/x.png", "http://a@*/x.png", "http://pics.test./x.png", "http://pics..test/x.png", "http://a,b.test/x.png", "http://a;b/x.png",
   "http://(a)/x.png", "http://{a}/x.png", "http://a+b/x.png", "http://a$b/x.png", "http://~/x.png", "http://a&b/x.png", "http://a=b/x.png", "http://a!/x.png", "http://a'b/x.png", "http://", "http:///", "//pics.test/x.png", "ftp://pics.test/x.png", "file:///x.png", "data:image/png;base64,AAAA", "blob:https://pics.test/1", "javascript:1", "*://*/*", "<all_urls>", "", undefined, null])
   check(P.place(src) === null, "no question for: " + src);
+{ const a = "data:image/png;base64," + "QUJD".repeat(5000), c = a.slice(0, 9000) + "R" + a.slice(9001); let many = 0; for (let i = 30; i < a.length; i += 7) many += P.print(a.slice(0, i) + "#".repeat(60) + a.slice(i + 60)) !== P.print(a);
+  check(P.print(a) === P.print(String(a)) && P.print(a) !== P.print(a + "Q") && P.print(a).length < 1200 && many === Math.ceil((a.length - 30) / 7) && !P.print(undefined) && !P.print("") && c.length === a.length, "a picture is known again by its size and a thousand places in it"); }
 for (const [w, h] of [[300, 420], [800, 32000], [6000, 6000], [9000, 9000], [20000, 20000], [1, 1e6], [1e6, 40], [65535, 65535]]) { const k = P.fit(w, h), a = Math.floor(w * k), c = Math.floor(h * k); check(a * c <= 40e6 && a <= 32000 && c <= 32000 && (k === 1) === (w * h <= 40e6 && Math.max(w, h) <= 32000), `drawn anew: ${w} x ${h} as ${a} x ${c}`); }
 
 console.log(`${pass}/${pass + fails.length} passed`); process.exit(fails.length ? 1 : 0);

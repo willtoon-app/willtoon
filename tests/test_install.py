@@ -1639,6 +1639,17 @@ printf '#!/usr/bin/env bash\\necho "install.sh $*" >> "{DID}"\\n' > "$d/install.
             check(rc == 1 and "run ./install.sh first" in out and "Traceback" not in out and not did,
                   f"start.sh without them names ./install.sh and starts nothing ({rc}, {did}, {out[-200:]!r})")
 
+# start.bat says the same on Windows. Its text alone is checked here, against start.sh's: this needs no Windows
+_sh, _bat = src("start.sh"), src("start.bat")
+_ask, _run = re.search(r"-c '(import [^']+)'", _sh).group(1), "-m transapp %*"
+_say = re.search(r'echo "(.+)"', _sh).group(1).replace("./install.sh", "install.bat").replace("./start.sh", "start.bat")
+_at = [_bat.replace("^", "").find(x) for x in (f'-c "{_ask}" >nul 2>nul\nif not "%errorlevel%"=="0" (', _say, "exit /b 1", _run)]
+check(-1 not in _at and _at == sorted(_at), f"start.bat asks for the app's packages first, as start.sh does, and without them names install.bat ({_at})")
+check(_bat.count(_run) == 1, "start.bat starts the app in one place: a start that ended with an error is not followed by a second one")
+for _n in ("start.bat", "install.bat"):
+    _bare = [ln for ln in src(_n).splitlines() if re.match(r"\s+echo ", ln) and re.search(r"(?<!\^)[()]", ln)]
+    check(not _bare, f"{_n}: inside a block every bracket of a sentence has its ^, or the block would end there ({_bare})")
+
 # ---------------------------------------------------------------- the table of files: a long note does not widen every line
 
 

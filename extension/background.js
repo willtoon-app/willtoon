@@ -36,12 +36,31 @@ async function picked(info, tab) {
   } catch (e) { /* a page no extension may enter */ }
   const { seen } = await api.storage.local.get("seen");
   if (seen) await fetchInto(job); else job.state = "first";
+  if (await again(job)) return;
   const url = job.state === "ready" ? toolPage() : api.runtime.getURL("note.html");
   opening = api.tabs.create({ url, active: true, windowId: tab.windowId, index: tab.index + 1, openerTabId: tab.id }).then((t) => keep(t.id, job)).catch(() => {});
   await opening;
 }
 
 const toComic = (job, m) => api.tabs.sendMessage(job.tab, { ...m, id: job.id }, { frameId: job.frame });
+
+const front = async (tab) => { const t = await api.tabs.update(tab, { active: true }); await api.windows.update(t.windowId, { focused: true }).catch(() => {}); };
+
+/** The same picture once more, because the comic was loaded anew: a tab of ours that still has its English page gives it back into the comic,
+ *  and no second free page is used. True when that is done (or the page is still being made there: then that tab is shown). */
+async function again(job) {
+  const print = wtPicture.print(held.get(job.id));
+  if (job.state !== "ready" || !job.reach || !print) return false;
+  for (const [k, old] of Object.entries(await api.storage.session.get(null))) {
+    if (old.state !== "given" || old.hidden !== job.hidden) continue;
+    const tab = Number(k.slice(3)), tell = (m) => api.tabs.sendMessage(tab, m, { frameId: 0 }).catch(() => null), r = await tell({ do: "again", print });
+    if (!r || (r.data && !(await toComic(job, { do: "show", data: r.data }).catch(() => null))?.ok)) continue;
+    held.delete(job.id); await keep(tab, { ...job, src: "", site: "", state: "given" });
+    if (r.data) await tell({ do: "shown" });
+    await front(r.data ? job.tab : tab).catch(() => {}); return true;
+  }
+  return false;
+}
 
 /** Gets the picture and writes down how that went. */
 async function fetchInto(job) {
@@ -51,7 +70,7 @@ async function fetchInto(job) {
   const from = wtPicture.place(job.src);
   if (got.why === "none" && from) {
     if (await api.permissions.contains({ origins: [from.at] })) got = await fromAddress(job.src);
-    else if (job.state !== "no") { job.state = "ask"; job.site = from.host; return; }
+    else { if (job.state !== "no") { job.state = "ask"; job.site = from.host; } return; }   // (after a "no" it stays one, until the visitor allows it)
   }
   job.state = got.data ? "ready" : got.why === "big" ? "big" : "sorry";
   if (got.data) { held.set(job.id, got.data); setTimeout(() => held.delete(job.id), HOLD); }
@@ -83,7 +102,7 @@ const NOTE = {
     if (!job.hidden) await api.storage.local.set({ seen: true });   // (nothing of a private window is kept)
     if (m.no) job.state = "no";
     await fetchInto(job); await keep(tab, job);
-    if (job.state === "ready") await api.tabs.update(tab, { url: toolPage() });
+    if (await again(job)) await api.tabs.remove(tab); else if (job.state === "ready") await api.tabs.update(tab, { url: toolPage() });
     return told(job);
   },
 };
@@ -101,7 +120,7 @@ const PAGE = {
     if (job.state !== "given" || !job.reach || !wtPicture.unpack(m.data)) return { ok: false };
     let r = null; try { r = await toComic(job, { do: "show", data: m.data }); } catch (e) { /* the comic's page is closed */ }
     if (!r?.ok) return { ok: false };
-    const t = await api.tabs.update(job.tab, { active: true }); await api.windows.update(t.windowId, { focused: true }).catch(() => {});
+    await front(job.tab);
     return { ok: true };
   },
 };

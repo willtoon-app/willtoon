@@ -16,10 +16,11 @@
   });
 
   const inSight = (e) => { const r = e.getBoundingClientRect(); return r.bottom > 0 && r.top < innerHeight && r.right > 0 && r.left < innerWidth; };
+  const like = (src) => { const all = [...document.images].filter((i) => i.currentSrc === src); return all.find(inSight) || all[0]; };
   function mark({ id, src, el }) {
     let img = null;
     try { img = el && api.menus?.getTargetElement ? api.menus.getTargetElement(el) : null; } catch (e) { /* looked for by its address */ }
-    if (!(img instanceof HTMLImageElement)) { if (!src) return { found: false }; const same = [...document.images].filter((i) => i.currentSrc === src); img = same.find(inSight) || same[0]; }
+    if (!(img instanceof HTMLImageElement)) { if (!src) return { found: false }; img = like(src); }
     if (img) picked.set(id, { img, src: img.currentSrc });
     return { found: !!img };
   }
@@ -42,6 +43,7 @@
   // ---------------------------------------------------------------- the English page in the picture's place
   async function show({ id, data }) {
     const p = picked.get(id), blob = wtPicture.unpack(data);
+    if (p && !(p.img.isConnected && p.img.currentSrc === p.src)) p.img = like(p.src) || p.img;   // (the site has put the same picture there anew)
     if (!p || !blob || !p.img.isConnected || (p.img.currentSrc !== p.src)) return { ok: false };   // (the comic went on to another page)
     const url = URL.createObjectURL(blob), test = new Image(); test.src = url;
     try { await test.decode(); } catch (e) { URL.revokeObjectURL(url); return { ok: false }; }

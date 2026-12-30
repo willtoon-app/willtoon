@@ -58,5 +58,7 @@ var wtPicture = globalThis.wtPicture || (() => {
     let b; try { b = bytes(data.slice(m[0].length)); } catch (e) { return null; }
     return kind(b) === m[1] ? new Blob([b], { type: m[1] }) : null;
   }
-  return { place, fit, kind, pack, get, unpack };
+  /** By this a picture is known again: how long it is, and what stands at a thousand places of it. */
+  const print = (data) => (data ? data.length + ":" + Array.from({ length: 1000 }, (_, i) => data[Math.floor((i * data.length) / 1000)]).join("") : "");
+  return { place, fit, kind, pack, get, unpack, print };
 })();

@@ -183,6 +183,15 @@ on your PC. With `[llm] mode = "external"` the lines (and, with "Show the transl
 | [docs/MCP.md](docs/MCP.md), [AGENTS.md](AGENTS.md) | your own AI agent |
 | [docs/CONTRACT.md](docs/CONTRACT.md) | the app's API |
 
+Guides on our site, about the translating itself:
+
+- [How to translate Japanese manga into English](https://willtoon.com/en/guides/how-manga-is-translated): the reading
+  order, names, sound words, and real lines in both languages.
+- [Translate a Korean webtoon or manhwa into English](https://willtoon.com/en/guides/translate-webtoon-to-english): bubbles
+  that are cut in two, what to check in the English, and Korean sound words.
+- [Translate a manga PDF, CBZ or ZIP](https://willtoon.com/en/guides/translate-manga-pdf-cbz-zip): what the difference is, and
+  which files do not work. Its steps are shown on the hosted site.
+
 ## Tests
 
 ```
