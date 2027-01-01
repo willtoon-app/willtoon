@@ -1120,12 +1120,12 @@ def keep_default(u, opts, tr=None, dst=None):
     letters of dst's script): the user asked for sound effects, and a creak the model wrote as "CREAK" was thrown away.
     Without tr (the lines list's default for a stored line) the old rule holds. With 🖼 "speech bubbles and narration only"
     (options.art_text) every piece off a balloon that is not narration on a plain ground starts kept (art_text.left).
-    A page or panel number, a mere address or @name and a mere picture sign start kept in every mode (art_text.same).
+    A page or panel number, a mere address or @name, a mere picture sign and words in the target language already start kept in every mode (art_text.same).
     A person's own choice wins over all of it (chosen)."""
     if chosen(u) is not None:
         return chosen(u)
     opts = opts or {}
-    if art_text.same(u) or art_text.left(u, opts):
+    if art_text.same(u, opts) or art_text.left(u, opts):
         return True
     if u.get("kind") == "sfx":
         if not opts.get("sfx"):
@@ -1134,6 +1134,23 @@ def keep_default(u, opts, tr=None, dst=None):
                 and not checks.junk_source(u.get("src"), opts.get("src")):
             return False
     return bool(u.get("low"))
+
+
+WORDS_LEAST = 2   # unread_words: so many letters of the finder's are a word
+
+
+def unread_words(u):
+    """A piece whose text is marks alone ("...") and that stays as drawn for it (art_text.marks), while the text finder read letters there, two or
+    more: the copy may have missed a word of the page. Not where a person chose, nor where the piece is kept for a reason of its own (keep_why)."""
+    seen = u.get("src_finder")
+    return isinstance(seen, str) and art_text.marks(u) and chosen(u) is None and not u.get("keep_why") and "src_read" not in u \
+        and sum(map(str.isalpha, checks._read_letters(seen))) >= WORDS_LEAST
+
+
+def words_as_drawn(u, opts):
+    """unread_words, and the words would be lettered had they been read: not a sound while 🔊 is off, not art the project leaves as drawn, not
+    words that stay in every project (an address, the target language's own). Such a line carries "Check" although it is not lettered."""
+    return unread_words(u) and not keep_default({**u, "src": u["src_finder"]}, opts)
 
 
 def asked(u, src=None):
@@ -1252,6 +1269,16 @@ def with_number(t, src, dst):
     return "(" + (n if dst in ("ja", "ko", "zh-hans", "zh-hant") else re.sub(r"\s*[・、,]\s*", ", ", n)) + ") " + t.lstrip()
 
 
+def with_star(t, src):
+    """A footnote's star at one end of a source of three words or more stays at that end: now and then the model leaves it out. Two stars
+    (*a thought*) are no footnote's, a shorter piece may be a sound whose other star the reader lost (worker.detect.starred), and one behind a single letter hides
+    the rest of a word (what the h*)."""
+    s = src.strip().replace("＊", "*")
+    if s.count("*") != 1 or "*" not in (s[0], s[-1]) or len(re.findall(r"\w+", s)) < 3 or re.search(r"(?:^|\s)[^\W\d_]\*$", s) or not t.strip() or re.search(r"[*＊※]", t):
+        return t
+    return "*" + t.lstrip() if s[0] == "*" else t.rstrip() + "*"
+
+
 def collect(data, units, opts, earlier=None):
     """Parsed reply -> the trans file content for these units: {"units": {id: {src, tr, keep}}, "names": {src: tr}}.
     Only names that pass the glossary rule (checks.glossary_faults, against these units' source texts) and that the
@@ -1270,6 +1297,7 @@ def collect(data, units, opts, earlier=None):
             pass
     captions = {int(u["id"]) for u in units if u.get("bubble") is None and str(u.get("id")).isdigit()}
     broken = {int(u["id"]) for u in units if str(u.get("id")).isdigit() and _typed_break(u)}
+    asked = {int(u["id"]) for u in units if str(u.get("id")).isdigit() and isinstance(u.get("wish"), dict)}   # (a person's comment: their word counts)
     got = {}
     for x in data.get("lines") or []:
         if isinstance(x, dict):
@@ -1289,7 +1317,8 @@ def collect(data, units, opts, earlier=None):
                 # line rather than the last, so nothing that was written is lost without a trace.
                 if i not in got:
                     t = checks.drop_stray_latin(t, by_id.get(i, ""), src, dst)
-                    got[i] = with_number(t, by_id[i], dst) if i in captions and i in by_id else t
+                    t = with_number(t, by_id[i], dst) if i in captions and i in by_id else t
+                    got[i] = t if i in asked else with_star(t, by_id.get(i, ""))
             except (TypeError, ValueError):
                 pass
     names = {}
@@ -1925,7 +1954,11 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     words the copy took from another piece of the page are taken out again (checks.only_its_own); a copy that is another piece's text
     (two balloons exchanged, a row of them one too far) goes back to its own place, and a piece left without one keeps the finder's text
     (checks.in_the_wrong_piece); a word or a sentence the copy breaks off gets its letters back (checks.cut_short, "put_back" too).
-    In Japanese and Chinese a copy that has the finder's letters in a muddle keeps the finder's text (checks.jumbled, "put_back" too).
+    In Japanese and Chinese a copy that has the finder's letters in a muddle keeps the finder's text (checks.jumbled, "put_back" too), and
+    what a copy says a second time by a slip goes out again (checks.said_again, "put_back" too).
+    Last, in Japanese, Korean and Chinese: where the text is still not the finder's, and the app's own reader had read exactly the finder's letters
+    there (the layout's "reader_saw"), the finder's text stays (checks.finder_was_right; "put_back" too while checks.THIRD_MARK); where that reader says a third thing,
+    the text stays as it is and, in the languages of checks.THREE_TEXTS, only gets the mark (checks.three_texts, "put_back").
     An empty answer, none, or the instructions coming back keep the finder's text. Tiny lettering (TINY_PX, EMPTY_PX, TINY_SHARE: the lines on a
     drawn phone, a sign far off) needs both readings, for a reader makes up a likely text where it cannot read one: what the copy does not say
     too (checks.unconfirmed), an empty answer among it, starts as "keep original" (keep_why "tiny"); with no answer at all, or where the
@@ -1960,6 +1993,15 @@ def apply_piece_reading(lay, texts, src, how="translator"):
             as_drawn(u, "tiny")
         else:
             u["put_back"] = True
+
+    def third_text(ids):   # -> (what the app's own reader had read on these blocks, did it read all of them and nothing else)
+        on = sorted((g for g in reader if g[0] & set(ids)), key=lambda g: min(ids.index(i) for i in g[0] if i in ids))
+        return sep.join(t for _b, t in on), bool(on) and set().union(*(b for b, _t in on)) == set(ids)
+
+    def once(u, copy, seen):   # (a sound is said as often as it is drawn)
+        return copy if sep or u.get("kind") == "sfx" else checks.said_again(copy, seen)
+    reader = [({_int(i) for i in g["blocks"]}, g["src"]) for g in _dicts(lay.get("reader_saw")) if isinstance(g.get("blocks"), list)
+              and isinstance(g.get("src"), str) and g["src"].strip()] if src in checks.THIRD_LOOK else []
     us = dict(piece_units(lay))
     sizes, speech = {k: size(u) for k, u in us.items()}, []   # (by the finder's text, before the copies are put in)
     texts_of = {k: (u.get("src") or "",) * 2 for k, u in us.items()}   # {number: (what the finder saw, the text now)}
@@ -1978,9 +2020,17 @@ def apply_piece_reading(lay, texts, src, how="translator"):
                 one_reading(u, size_of)
             continue
         old = u.get("src") or ""
-        parts = [sep.join(str(by[i].get("src") or "").split()) for i in ids if i in by]
-        now = checks.nothing_lost(new, sep.join(old.split()), parts, sep)
-        if not sep and checks.jumbled(new, old):   # (scripts written in columns, without spaces between words)
+        seen, own = old, [i for i in ids if i in by]
+        parts = [sep.join(str(by[i].get("src") or "").split()) for i in own]
+        past = sep.join(p for i, p in zip(own, parts) if by[i].get("past"))   # (a last line boxed past its balloon: qwen_merge.next_line)
+        if past:   # (the copy is held to the other lines: their boxes are off as well, and with this one a right copy passed for a muddle)
+            parts = [p for i, p in zip(own, parts) if not by[i].get("past")]
+            seen = "\n".join(parts)
+        now = checks.nothing_lost(once(u, new, seen), sep.join(seen.split()), parts, sep)
+        t, tail = L(past), L(new)[-2 * len(L(past)):]
+        if t and t not in tail and 2 * checks._shared(t, tail) < len(t) and 2 * (len(L(new)) - len(L(seen))) < len(t):
+            now = sep.join([now, past])   # (the copy does not end with it, nor with other words in its place: no word is lost)
+        if not sep and checks.jumbled(new, seen):   # (scripts written in columns, without spaces between words)
             now = sep.join(old.split())
         texts_of[k] = (old, now)
         rows[k] = (u, ids, old, new, now, parts)
@@ -1994,7 +2044,7 @@ def apply_piece_reading(lay, texts, src, how="translator"):
         if q is None and not rows[k][2]:   # (the finder gave no text for it: the copy is all there is)
             continue
         old, parts = sep.join(rows[k][2].split()), rows[k][5]
-        now = checks.nothing_lost(rows[q][3], old, parts, sep) if q is not None else old
+        now = checks.nothing_lost(once(rows[k][0], rows[q][3], old), old, parts, sep) if q is not None else old
         texts_of[k], back[k] = (rows[k][2], now), q is None or now != rows[q][3]
     letters = {k: (L(a), L(b)) for k, (a, b) in texts_of.items()}
     lost = {k for k, q in moved.items() if q is None}   # (their own words can stand in any copy, a close-up that shows them or not)
@@ -2002,10 +2052,15 @@ def apply_piece_reading(lay, texts, src, how="translator"):
         others, tiny = [(*v, q in lost or _in_close_up(u, where[q])) for q, v in letters.items() if q != k], small(k, TINY_PX)
         mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), others, sep)
         new = checks.cut_short(mine, sep.join(old.split()), [now for q, (_seen, now) in letters.items() if q != k], sep) or old   # (nothing of its own in it: the finder's text)
+        saw, whole = third_text(ids)
+        third, unsure = checks.finder_was_right(new, old, saw), whole and src in checks.THREE_TEXTS and checks.three_texts(new, old, saw)
+        once_only = back[k] or unsure or new != mine   # (words read once only)
+        if third:
+            new = sep.join(old.split())
         u["src_finder"], u["src"] = old, new
         u.pop("put_back", None)
-        if back[k] or new != mine:
-            u["put_back"] = True   # (words read once only: the line is marked "Check", jobs.mark_readings)
+        if once_only or third and checks.THIRD_MARK:
+            u["put_back"] = True   # (the line is marked "Check", jobs.mark_readings)
         if len(ids) == 1 and ids[0] in by:
             b = by[ids[0]]
             b["src_finder"], b["src"] = b.get("src") or "", new

@@ -12,14 +12,14 @@ import sys
 import time
 
 import numpy as np
-from PIL import Image
+from PIL import Image, ImageDraw
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import pagekit  # noqa: E402
 from pagekit import Checker  # noqa: E402
 
 from transapp import langs  # noqa: E402
-from transapp.worker import fonts, letter_h, typeset as ts  # noqa: E402
+from transapp.worker import caption, fonts, letter_h, typeset as ts  # noqa: E402
 
 check = Checker()
 SRC = "あいうえおかきく"
@@ -191,6 +191,34 @@ check(tk == ["Quel", "gouver", letter_h.SOFT + "nement !"], f"fr: a long word wi
 for w in range(60, 400, 20):
     ff = letter_h.fit("Quel beau bateau ! Tu viens ? Alors : « En avant ! »", np.ones((300, w), bool), "en_comic", "fr", 30)
     check(ff is None or not any(x[0] in "!?:;»" or x[-1] == "«" for x in ff["lines"]), f"fr, {w} px wide: no line begins with a mark ({ff and ff['lines']})")
+# a dash between spaces ends a line, never begins one; behind a finished sentence it may open what the next one says; Korean is left as it is
+for lang, said, whole in (("ru", "Мой кот — рыжий", ["Мой", "кот —", "рыжий"]), ("en", "My cat – the red one", ["My", "cat –", "the red", "one"]),
+                          ("fr", "— Du thé ? — Non !", ["—", "Du", "thé ?", "—", "Non !"]), ("ru", "Чаю! — сказал повар.", ["Чаю! —", "сказал", "повар."]),
+                          ("pt", "Um bolo , dois pães ) e mel .", ["Um", "bolo ,", "dois", "pães )", "e", "mel ."]), ("ko", "내 고양이 — 빨간색", ["내", "고양이", "—", "빨간색"])):
+    tk = letter_h.tokens_of(said, lang)[0]
+    check(tk == whole, f"{lang}: no line begins with a dash or a mark that closes ({tk})")
+for w in range(60, 400, 20):
+    ff = letter_h.fit("Моя тётя — лучший пекарь города", np.ones((300, w), bool), "en_comic", "ru", 30)
+    check(ff is None or not any(x[0] == "—" for x in ff["lines"]), f"ru, {w} px wide: no line begins with the dash ({ff and ff['lines']})")
+# ... but not at any price: in a narrow balloon, one word a line, the dash may stand alone or begin one rather than make the letters more than a tenth smaller
+def dashed():
+    for w, free in ((58, True), (300, False)):
+        room = np.ones((230, w), bool)
+        was, now = (ts.letter_h.fit(s, room, "en_comic", "es", 17) for s in ("El pan duerme silencio", "El pan duerme — silencio"))
+        first = any(x[0] == "—" for x in now["lines"][1:])
+        check(first == free and now["size"] >= 0.9 * was["size"], f"es, {w} px wide: the dash {'is free, the letters keep their size' if free else 'stays with its word'} ({was['size']} -> {now['size']}, {now['lines']})")
+
+
+dashed()
+# the rows a model chose for a line: the same rule, and Japanese and Chinese by their own; letters stacked one a row stay
+for lang, said, rows, whole in (
+        ("fr", "DU PAIN FRAIS !", ["DU PAIN", "FRAIS", "!"], ["DU PAIN", "FRAIS !"]), ("en", "FRESH BREAD!", ["FRESH", "BREAD", "!"], ["FRESH", "BREAD!"]),
+        ("ru", "Хлеб — свежий", ["Хлеб", "— свежий"], ["Хлеб —", "свежий"]), ("ko", "갓 구운 빵!", ["갓 구운 빵", "!"], ["갓 구운 빵!"]),
+        ("ko", "빵 — 오늘만", ["빵집", "— 오늘만"], ["빵집", "— 오늘만"]), ("zh-hans", "今天有热面包，明天没有！！", ["今天有热面包", "，明天没有", "！！"], ["今天有热面包，", "明天没有！！"]),
+        ("ja", "焼きたてのパン、あります", ["焼きたてのパン", "、あります"], ["焼きたてのパン、", "あります"]), ("en", "BUN!", ["B", "U", "N", "!"], ["B", "U", "N", "!"]),
+        ("en", "FRESH BREAD", ["FRESH", "BREAD"], ["FRESH", "BREAD"]), ("en", "!!! ???", ["!!!", "???"], ["!!!", "???"])):
+    got = letter_h.rows_kept(rows, said, lang)
+    check(got == whole, f"{lang}: a chosen row never begins with such a mark ({rows} -> {got})")
 narrow = np.ones((200, 100), bool)
 fh = letter_h.fit("DING-DONG", narrow, "en_comic", "en", 26, phases=((False, 26),))
 fw = letter_h.fit("DINGADONG", narrow, "en_comic", "en", 26, phases=((False, 26),))
@@ -348,6 +376,16 @@ ok, stray, tot = letters_inside(job, page, {k: v["mode"] for k, v in fit.items()
 check(ok and tot > 1000, f"ja: every letter inside its balloon ({tot} letter pixels, {stray} outside)")
 check(fit[2].get("font") == "ja_mincho" and fit[5].get("font") == "ja_heavy" and "font" not in fit[1], "ja: per-line fonts reported")
 check(fit[4]["size"] < fit[3]["size"], f"ja: 70 % line smaller ({fit[4]['size']} < {fit[3]['size']} px)")
+
+# a name in Latin letters inside a Japanese or Chinese line keeps its space on a line, and breaks only there
+for lang, key in (("zh-hans", "zhs_round"), ("zh-hant", "zht_round"), ("ja", "ja_gothic")):
+    for text, w, h, want in (("Anna Lee！", 400, 80, ["Anna Lee！"]), ("Anna Lee！", 120, 200, ["Anna", "Lee！"]), ("Zoë's Vânh", 400, 80, ["Zoë's Vânh"]),
+                             ("Zoë's Vânh", 130, 200, ["Zoë's", "Vânh"])):
+        f = letter_h.fit(text, np.ones((h, w), bool), key, lang, 48)
+        check(f and f["lines"] == want, f"{lang} {text!r} in {w} x {h}: {f and f['lines']}")
+pc = type("P", (), {"dst": "zh-hans"})()
+words, joiner = caption._words(pc, "来自 Anna Lee")
+check(joiner == "" and "".join(words) == "来自Anna Lee" and caption.even_lines(["Anna ", "Lee"], 2, "", len) == ["Anna", "Lee"], f"a caption keeps the space, no row ends with it: {words}")
 
 # fallback chunker on its own (whatever cjk_break does)
 ch = letter_h._cjk_fallback("「えっ、ほんと？」ＯＫだよー　OK!")
@@ -551,7 +589,7 @@ for _t, _l in (("Vou à loja e compro pão, queijo e um bolo.", "pt"), ("Compra 
     for _w in range(90, 260, 10):
         _a, _r = [], np.ones((150, _w), bool)
         for _hold in (True, "ones"):   # (as it was before: "ones" read like True)
-            letter_h.tokens_of = lambda t, l, h=False, hold=True, _k=_hold: _was(t, l, h, _k if hold == "ones" else hold)
+            letter_h.tokens_of = lambda t, l, h=False, hold=True, dash=True, _k=_hold: _was(t, l, h, _k if hold == "ones" else hold, dash)
             _a.append(letter_h.fit(_t, _r, langs.default_font(_l, shipped_only=True), _l, 24, 9))
         letter_h.tokens_of = _was
         _n[0] += _a[0] != _a[1]
@@ -871,6 +909,122 @@ for at, stays in ((400, False), (346, True)):   # (where the line runs through 3
         check(now == whole and pic0 == pic1 and "side" not in now[u], f"far smaller beside the line: across it, the page as without the rule ({whole[u]['size']} -> {now[u]['size']} px)")
     check(now[v] == whole[v] and list(now) == list(whole), "... and the next line is as it was")
 ts.own_side = one_side
+
+# ---- a line off balloons beside a figure (a head beside the words): its letters stand clear of it, on their own ground: smaller, a word
+# broken; as they were where not even the smallest readable letters fit there
+SAND = (212, 192, 140)
+
+
+def beside(name, head, box, tr, vertical=False, slant=False, panel=(10, 10, 890, 890), strokes=False, line=None, balloons=6):
+    """A page of sand with `head` (an ellipse) near the line in `box`; the mask is the line's whole box, as the finder gives it."""
+    job = pagekit.new_job(name, {"src": "ja" if vertical else "ko", "dst": "en", "font": "en_comic"})
+    page = pagekit.Page(900, 900, "ja" if vertical else "ko")
+    page.im.paste(SAND, (0, 0, 900, 900))
+    page.panels = [list(panel)]
+    if strokes:
+        for y in range(200, 520, 14):
+            page.dr.line((120, y + 40, 700, y - 40), fill=(120, 96, 60), width=2)
+    if line:
+        page.dr.line(line, fill="black", width=4)
+    if head:
+        page.dr.ellipse(head, fill=(16, 14, 18))
+    u = page.caption(box, vertical=vertical)
+    tr_ = {u: {"tr": tr}}
+    for i in range(balloons):   # (the project's normal size; with too few balloons each line is sized on its own)
+        tr_[page.balloon(90 + 144 * i, 790, 68, 60, src="가나다라마바사아", vertical=False)] = {"tr": "HELLO"}
+    page.write(job)
+    x0, y0, x1, y1 = box   # the old letters, erased on the clean page: small squares in a column, a row or a slanted row
+    n, step = (int((y1 - y0) // 30), (0, 30)) if vertical else (int((x1 - x0) // 30), (30, -14 if slant else 0))
+    im = page.im.copy()
+    for i in range(n):
+        x, y = x0 + 4 + step[0] * i, (y0 + 4 if vertical or not slant else y1 - 28) + step[1] * i
+        ImageDraw.Draw(im).rectangle((x, y, x + 20, y + 20), outline="black", width=5)
+    im.save(os.path.join(job, "src", "001.png"))
+    pagekit.write_trans(job, tr_)
+    return job, u
+
+
+def on_head(job, head):
+    """The share of the new dark or light pixels that stand on the head."""
+    was, now = (np.asarray(Image.open(os.path.join(job, k, "001.png")).convert("RGB")).astype(int) for k in ("clean", "out"))
+    m = Image.new("L", (900, 900), 0)
+    ImageDraw.Draw(m).ellipse(head, fill=1)
+    ink = np.abs(now - was).sum(axis=2) > 90
+    ink[660:] = False   # (the balloons)
+    return float((ink & (np.asarray(m) > 0)).sum() / max(1, ink.sum()))
+
+
+look = ts.clear_of
+for name, head, box, tr, kw in (
+        ("slanted", (300, 262, 450, 420), (200, 230, 380, 320), "TWO LEMONS IN A BASKET!", dict(slant=True)),
+        ("column", (256, 230, 420, 400), (200, 220, 252, 400), "THE TIN KITE HAS A TAIL.", dict(vertical=True)),
+        ("alone", (256, 230, 420, 400), (200, 220, 252, 400), "THE TIN KITE HAS A TAIL.", dict(vertical=True, balloons=0)),
+        ("thin", (252, 230, 420, 400), (220, 220, 248, 400), "THE TIN KITE HAS A TAIL.", dict(vertical=True)),
+        ("grass", (300, 262, 450, 420), (200, 230, 380, 320), "PLUM AND PEAR", dict(slant=True, strokes=True))):
+    got = []
+    for rule in (lambda *a: None, look):
+        ts.clear_of = rule
+        job, u = beside("letter_beside_" + name, head, box, tr, **kw)
+        ts.typeset(job, [])
+        got.append((on_head(job, head), pagekit.read_fit(job)))
+        shutil.rmtree(job, ignore_errors=True)
+    (was, old), (now, new) = got
+    check(was > 0.04 and now == 0, f"{name}: no letter stands on the head beside the line ({was:.2f} -> {now:.2f} of them)")
+    check("clear" not in old[u] and new[u].get("clear") == old[u]["size"] and ts.readable_floor("en", 900) <= new[u]["size"] <= old[u]["size"]
+          and not {"over", "below", "on_ink"} & set(new[u].get("faults") or []), f"... smaller at most, still readable ({old[u]['size']} -> {new[u]['size']}, {new[u]})")
+    check({k: v for k, v in new.items() if k != u} == {k: v for k, v in old.items() if k != u}, "... and the other lines as they were")
+for name, head, box, tr, kw in (
+        ("far", (560, 270, 680, 420), (200, 230, 380, 320), "TWO LEMONS IN A BASKET!", {}),
+        ("line", None, (300, 300, 530, 390), "NINETEEN SPOONS OF FLOUR", dict(line=(392, 240, 408, 450)))):
+    got = []
+    for rule in (lambda *a: 1 / 0, look):   # (the second look is not even asked for)
+        ts.clear_of = rule
+        job, u = beside("letter_beside_" + name, head, box, tr, **kw)
+        ts.typeset(job, [])
+        got.append(pagekit.read_fit(job))
+        shutil.rmtree(job, ignore_errors=True)
+    check(got[0] == got[1] and "clear" not in got[1][u], f"{name}: {'no figure under its letters' if head else 'a drawn line is no figure'}: lettered once ({got[1][u]})")
+for name, head, box, tr, kw, room in (   # (`room`: of the place looked for, whose old letters' box starts at x, y, only this is left)
+        ("tight", (214, 100, 700, 560), (200, 230, 250, 290), "INCOMPREHENSIBILITIES EVERYWHERE", dict(panel=(190, 60, 890, 650)), lambda v, x, y: v),
+        ("no room", (300, 262, 450, 420), (200, 230, 380, 320), "PLUM AND PEAR", dict(slant=True), lambda v, x, y: v & False),
+        ("tiny", (300, 262, 450, 420), (200, 230, 380, 320), "PLUM AND PEAR", dict(slant=True), lambda v, x, y: part(v, x, y + 50, x + 42, y + 84)),
+        ("half", (300, 262, 450, 420), (200, 230, 380, 320), "TWO LEMONS IN A BASKET!", dict(slant=True, strokes=True), lambda v, x, y: v),
+        ("away", (300, 262, 450, 420), (200, 230, 380, 320), "PLUM AND PEAR", dict(slant=True, balloons=0),
+         lambda v, x, y: part(np.roll(v, (84, -90), (0, 1)), 0, y + 84, v.shape[1], v.shape[0]))):
+    got, asked = [], []
+
+    def part(v, x0, y0, x1, y1):
+        m = np.zeros_like(v)
+        m[y0:y1, x0:x1] = v[y0:y1, x0:x1]
+        return m
+
+    def looked(*a):
+        y, x = (int(np.flatnonzero(a[3].any(axis=k))[0]) for k in (1, 0))
+        asked.append(tuple(room(v, x, y) for v in look(*a)))
+        return asked[-1]
+    for rule in (lambda *a: None, looked):
+        ts.clear_of = rule
+        job, u = beside("letter_beside_" + name[:2], head, box, tr, **kw)
+        ts.typeset(job, [])
+        got.append((pagekit.read_fit(job), open(os.path.join(job, "out", "001.png"), "rb").read()))
+        shutil.rmtree(job, ignore_errors=True)
+    check(got[0] == got[1] and len(asked) == 1 and "clear" not in got[1][0][u],
+          f"{name}: no readable letters at the old letters' place clear of the figure: looked for once, the page as without the rule ({len(asked)}, {got[1][0][u]})")
+ts.clear_of = look
+check([ts.side_least(w, 10, ts.CLEAR_LEAST) for w in (38, 24, 12, 8)] == [20, 0.6 * 24, 10, 8] and ts.side_least(38, 10) == 25,
+      "clear of a figure a line keeps three fifths of its size, or letters twice as large as the smallest readable ones, and never less than those")
+# (the ground is told by the colour under the letters, not by their box; a drawn line and strokes of the ground are no figures)
+clean = np.full((200, 300, 3), SAND, np.uint8)
+clean[60:200, 150:260], clean[:, 100:104], clean[20:22, :] = 10, 10, 10
+said = np.zeros((200, 300), bool)
+said[70:90, 20:60] = True
+fig = ts.figures(clean, said, 24)
+check(fig[150, 200] and not fig[150, 102] and not fig[21, 280] and not fig[80, 40], "a dark shape is a figure, lines are none")
+clean[70:90, 20:60] = np.random.default_rng(1).integers(0, 255, (20, 40, 3))
+check(ts.figures(clean, said, 24) is None, "no plain ground under the letters: nothing is said")
+box_, src_ = np.zeros((200, 300), bool), clean.copy()
+box_[60:120, 20:180], src_[70:90, 30:50] = True, 255 - src_[70:90, 30:50]
+check(ts.letters_place(src_, clean, box_).sum() <= 400 and (ts.letters_place(clean, clean, box_) == box_).all(), "the old letters are where the erasing changed the page; nothing changed: the whole mask")
 
 # ---- two lines close under each other, off any balloon: the second is never set across the words of the first
 area = np.ones((40, 200), bool)

@@ -141,8 +141,9 @@ def ink_tint(src, clean, box):
 
 GREY_CORE = 0.3    # the stroke cores of grey lettering = this share of its ink that the erasing changed most (the soft
                    # edge of a thin letter is a blend with the ground: it reads lighter than the letter is)
-GREY_SHARE = 0.6   # grey = the cores stand out from the ground by at most this x what black letters would (white ones on
-                   # dark ground): the thin strokes of small black or white letters still reach 0.65-0.8 of that …
+GREY_SHARE = 0.64  # grey = the cores stand out from the ground by at most this x what black letters would (white ones on
+                   # dark ground). Two greys much used on screens, #666 on white and #999 on black, are 0.6 exactly and come to
+                   # 0.64 on a page made smaller; the thin strokes of small black or white letters still reach 0.65-0.8 …
 GREY_GROUND = 40   # … and by at least this (fainter: not told from the ground's noise)
 
 
@@ -605,11 +606,11 @@ def art_near(clean, own, margin):
 SIDE_LEAST = (0.75, 2.5)
 
 
-def side_least(whole, readable):
+def side_least(whole, readable, least=SIDE_LEAST):
     """The smallest letters (px) with which a line keeps to one side of a drawn line (own_side), when they are `whole` px large across it:
     three quarters of that, but letters 2.5 x as large as the smallest `readable` ones read well however large they would be across; and
-    never less than readable when they are readable across it."""
-    share, well = SIDE_LEAST
+    never less than readable when they are readable across it. (`least`: other numbers, CLEAR_LEAST.)"""
+    share, well = least
     return max(min(share * whole, well * readable), min(whole, readable))
 
 
@@ -634,6 +635,47 @@ def own_side(clean, own, margin, need):
     px[0] = 0
     side = lab == np.argmax(px)
     return side if px.max() >= 0.5 * own.sum() and side.sum(axis=1).max() >= need else own
+
+
+FIGURE = (0.2, 2.5, 6)   # what is drawn is a figure when it is somewhere this thick (half of it, x the letters' size; px at least, at most):
+                         # a line that runs through the place (own_side) or a stroke of the ground (grass, wood) is none
+
+
+def figures(clean, said, size):
+    """Outside balloons: what is drawn round a piece's old letters (crop `clean` of the erased page, `said` = the letters' mask, `size` = the
+    new letters' px): what differs by ART_DIST from the ground, told by the colour under the letters alone (the box of a slanted or a
+    narrow piece holds the head beside it, and says "no plain ground"). Rests of the old letters are none. -> mask, or None: no plain
+    ground under the letters."""
+    import cv2
+    if not plain_spot(clean, said):
+        return None
+    g = np.median(clean[said].reshape(-1, 3), axis=0)
+    art = (np.abs(clean.astype(np.int32) - g).sum(axis=2) > ART_DIST) & ~dilate(said, max(1, size // 8))
+    _n, lab = cv2.connectedComponents(art.astype(np.uint8), connectivity=8)
+    share, least, most = FIGURE
+    thick = np.unique(lab[cv2.distanceTransform(art.astype(np.uint8), cv2.DIST_L2, 3) >= max(least, min(most, share * size))])
+    return np.isin(lab, thick[thick > 0])
+
+
+def letters_place(src, clean, tm):
+    """A piece's old letters, pixel by pixel (crops of one window): where the erasing changed the page inside its mask `tm`, which is often
+    just its box, with a piece of the figure beside it; the mask itself where next to nothing changed."""
+    said = tm & (np.abs(src.astype(np.int32) - clean).sum(axis=2) > 60)
+    return said if said.sum() >= 30 else tm
+
+
+def clear_of(clean, said, free, own, size, margin):
+    """A piece's room (`free`) and its own spot (`own`) less the figures round its old letters and `margin` px; the room only where it
+    is joined to those letters: never beyond the figure. (All crops of one window.) -> (room, spot), or None: no plain ground."""
+    import cv2
+    fig = figures(clean, said, size)
+    if fig is None:
+        return None
+    fig = dilate(fig, margin) & ~said
+    own = own & ~fig
+    n, lab = cv2.connectedComponents(((free & ~fig) | own).astype(np.uint8), connectivity=4)
+    keep = np.unique(lab[own])
+    return np.isin(lab, keep[keep > 0]) & (free | own) & ~fig, own
 
 
 def plain_spot(clean, own):
@@ -845,6 +887,10 @@ def readable(fill, outline, ground, hollow, grey=False):
 
 
 BLANK = 0.03   # fewer seen pixels than this x letters x size² = nothing readable was drawn
+ON_FIGURE = 0.04   # outside balloons: this share of the new letters on a figure beside the old ones: once more, clear of it
+CLEAR_LEAST = (0.6, 2)   # … and it stays where it was when its letters would come out far smaller there (side_least with these numbers): a
+                         # narrow sign's words went from 38 px to 15, and letters too small for a phone lose more than letters that stand on a
+                         # figure a little
 ON_ART = 0.08  # outside balloons: this share of the new letters on art beyond the piece's own spot is a fault
 
 
@@ -1356,6 +1402,7 @@ def typeset(job, names):
         own_looks, look_notes = agent_letters.letter_page(base, src_im, clean_np, lay, tr, opts, dst, fkey, drawn,
                                                           lettered, report, tlab, blab, lsrc, look, cpage)
         told = caption.plain(cpage, tr, dst, look, own_looks)   # {a caption lettered below: the look's font, its ink and size}
+        clear = {}   # {a line outside balloons whose letters stood on a figure: their size there (once more, clear of it); 0: it stays so}
         todo, across = lay["units"][::-1], {}   # `across` = {a line whose spot a drawn line runs through: its size across that line; 0: it stays so}
         sides, ends = open_side.Page(src_im), {}   # `ends` = {a line whose balloon is open on one side: (where it ends, its size without that)}
         while todo:
@@ -1455,6 +1502,7 @@ def typeset(job, names):
             # colour and outline as for any line; report mode "user" ----
             ubox = user_box(t, W, H)
             before, mark, alike = last.get(str(u["id"])) or {}, None, False   # (a line in a hand frame has its own way to keep its size: `px`)
+            off = None   # its room clear of a figure beside it (clear_of)
             split = sided = False   # a drawn line runs through its spot; its words keep to one side of it (own_side)
             if ubox is None:
                 bub = (lay.get("bubbles") or [])[u["bubble"]:u["bubble"] + 1] if u["bubble"] is not None else []
@@ -1555,6 +1603,17 @@ def typeset(job, names):
             else:   # caption / text on artwork: the source text's own box, a little bigger
                 bx0, by0, bx1, by1 = u["bbox"]
                 gw, gh = (bx1 - bx0) * 0.12 + 4, (by1 - by0) * 0.08 + 4
+                reach = int(max(bx1 - bx0, by1 - by0, 5 * (norm or 20) * csz)) + 8
+                window = np.s_[max(0, int(by0) - reach):int(by1) + reach, max(0, int(bx0) - reach):int(bx1) + reach]
+                said = letters_place(src_im[window], clean_np[window], tm[window])
+                over_px = before.get("clear") if alike else clear.get(u["id"])   # (an unchanged line stays as it is, clear of a figure or not)
+                if over_px:
+                    spot, room = np.zeros((H, W), bool), np.zeros((H, W), bool)
+                    spot[max(0, int(by0)):int(by1), max(0, int(bx0)):int(bx1)] = True
+                    off = clear_of(clean_np[window], said, free[window], spot[window], over_px, max(2, int(0.15 * (norm or 20) * csz)))
+                    if off:
+                        room[window] = off[0]
+                        free &= room
                 if u.get("columns"):   # a merged block of columns is already wide: its own box
                     gw, gh = 4, 4
                 elif L is letter_h and by1 - by0 > 1.3 * (bx1 - bx0):
@@ -1582,6 +1641,8 @@ def typeset(job, names):
                 # its panel), but not over letters already lettered
                 ownm = np.zeros((H, W), bool)
                 ownm[max(0, int(by0)):int(by1), max(0, int(bx0)):int(bx1)] = True
+                if off:
+                    ownm[window] &= off[1]
                 ownm &= ~drawn
                 c0, d0, c1, d1 = max(0, int(bx0) - 40), max(0, int(by0) - 40), int(bx1) + 40, int(by1) + 40
                 low = max(9, int(0.78 * (norm or 20) * csz))   # (about the smallest size a line gets)
@@ -2045,6 +2106,22 @@ def typeset(job, names):
                     across[u["id"]] = 0 if sided else size
                     todo.append(u)
                     continue
+            if u["bubble"] is None and ubox is None and (fit or clear.get(u["id"])) and not alike and not cap and u["kind"] != "sfx" and tm.any() \
+                    and clear.get(u["id"]) != 0:   # nothing is drawn yet: letters that stand on a figure (a head beside the words): the same
+                # line once more, only on its own ground: smaller, a word broken; as it was when its letters come out far smaller there
+                # (CLEAR_LEAST), not even the smallest readable ones fit, or most of them only away from the old letters' place
+                was, size = clear.get(u["id"]), fit["size"] if fit else 0
+                stand, (a0, b0) = letters_of(L, fit, x0, y0, lk, dst, W, H) if fit else (None, (0, 0))
+                fig, there, on, away = figures(clean_np[window], said, was or size), np.zeros((H, W), bool), 0, True
+                if stand is not None and stand.any():
+                    there[window] = False if fig is None else fig
+                    on = (stand & there[b0:b0 + stand.shape[0], a0:a0 + stand.shape[1]]).sum() / stand.sum()
+                    here = stand[max(0, int(by0) - b0):max(0, int(by1) - b0)]   # (a widened column goes to the free side: only its height counts)
+                    away = 2 * (here if wide else here[:, max(0, int(bx0) - a0):max(0, int(bx1) - a0)]).sum() < stand.sum()
+                if on > ON_FIGURE or was and (away or mode in ("over", "below") or size < side_least(was, readable_floor(dst, W), CLEAR_LEAST)):
+                    clear[u["id"]] = 0 if was else size
+                    todo.append(u)
+                    continue
             if u["bubble"] is not None and ubox is None and fit and not alike and ends.get(u["id"], (1,))[0]:   # nothing is drawn yet: when the letters
                 # stand past an end its map does not show (open_side), the same line once more inside it; as it was when that makes them too small
                 end, size = ends.get(u["id"]) or (sides.ends(inb, tm), 0)
@@ -2210,6 +2287,7 @@ def typeset(job, names):
                                         **({"font_fallback": True} if lk != asked else {}),   # `asked` lacks a character
                                         **({"wide": True} if wide else {}),
                                         **({"side": True} if sided else {}),
+                                        **({"clear": over_px} if off else {}),
                                         **({"ends": end} if u["bubble"] is not None and ubox is None and end else {}),
                                         **({"dir_fallback": True} if dir_fb and L is letter_h else {}),
                                         **({"overflow": True} if mode == "below" or "over" in ufault else {}),   # too long

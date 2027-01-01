@@ -321,6 +321,7 @@ i18nPack("fr", {
     "view.boxes": "Zones de texte",
     "view.boxesTitle": "Afficher les zones numérotées du texte trouvé par le lecteur (pointez une réplique ci-dessous pour l'éclairer)",
     "view.read": "Mode lecture",
+    "view.save": "Télécharger",
     "view.readTitle": "Lire le projet page par page dans un lecteur plein écran (Alt + R ; Échap le ferme)",
     "view.total": "{t} au total",
     "view.noPages": "Aucune page pour l'instant.",

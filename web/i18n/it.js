@@ -321,6 +321,7 @@ i18nPack("it", {
     "view.boxes": "Riquadri di testo",
     "view.boxesTitle": "Mostra i riquadri numerati del testo trovato dal lettore (passa su una riga sotto per evidenziarla)",
     "view.read": "Modalità lettura",
+    "view.save": "Scarica",
     "view.readTitle": "Leggi il progetto pagina per pagina in un lettore a finestra intera (Alt + R; Esc lo chiude)",
     "view.total": "{t} in totale",
     "view.noPages": "Ancora nessuna pagina.",

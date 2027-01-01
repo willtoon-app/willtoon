@@ -321,6 +321,7 @@ i18nPack("zh-hans", {
     "view.boxes": "文本框",
     "view.boxesTitle": "显示识别器找到的文字的带编号文本框（指向下面的台词即可高亮）",
     "view.read": "阅读模式",
+    "view.save": "下载",
     "view.readTitle": "在全窗口阅读器里逐页读本项目（Alt + R；Esc 关闭）",
     "view.total": "共 {t}",
     "view.noPages": "还没有页面。",

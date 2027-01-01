@@ -32,8 +32,7 @@ function pfOn() {
   return Array.isArray(APP.info?.exports) && APP.info.exports.includes("project");
 }
 
-/** The places that speak of project files (where pages are added; the hosted page's question after a project and its red
- * warning) do so only where they can be opened. Called once GET /api/info is there (newproject.js mgFillOptions). */
+/** The places that speak of project files (where pages are added; the hosted page's red warning) do so only where they can be opened. Called once GET /api/info is there (newproject.js mgFillOptions). */
 function pfPlaces() {
   mgFieldSay();   // (web/newproject.js)
 }

@@ -307,6 +307,43 @@ function mgFollow(fresh) {
   if (say.length) toast(() => say.map(([k, v]) => lnT(k, v)).join(" "), true, 12000);
   return gone;
 }
+// The view a project opens with. On a phone Side by side puts the two pages under each other, the original first: a finished
+// project showed the page as it was before, its translation below the window's edge. There it opens with the translation; one
+// that is not finished has the original to show. MG.viewHow: "hand" = chosen with the three buttons, kept for every project;
+// "auto" = set here, given back where it does not fit. A wider window keeps Side by side
+const mgViewDone = (j) => !!j?.pages?.length && (j.state === "done" || j.pages.every((p) => p.done));
+function mgViewStart() {
+  if (MG.viewHow === "hand") return;
+  const want = matchMedia("(max-width: 520px)").matches && mgViewDone(MG.job);
+  if (want && MG.view === "side") { MG.view = "tr"; MG.viewHow = "auto"; }
+  else if (!want && MG.viewHow === "auto") { MG.view = "side"; MG.viewHow = ""; }
+}
+/** The open project's run just ended: it gets the view of a finished one (mgViewStart). Who reads at its pages keeps the place in the
+ * window: the translation stays where it was, or, below the window's middle, takes the place of the original above it. -> what sees to that once the page is drawn, or
+ * null. Not in Edit mode (its view is its own, the project's comes back with Close), not over changes not applied (their page is not drawn anew). */
+function mgViewEnds(had) {
+  if (had === MG.job.state || MG.job.state !== "done" || (typeof ED !== "undefined" && ED.open) || MG.dirty.size) return null;
+  const was = MG.view, stage = $("#mg-stage"), figs = stage.querySelectorAll(".mg-fig"), tr = stage.querySelector(".mg-tr");
+  mgViewStart();
+  if (was === MG.view || !tr || MGR.open) return null;
+  const [own, first] = [tr, figs[0]].map((f) => f.getBoundingClientRect().top), top = own < innerHeight / 2 ? own : first; if (top >= innerHeight) return null;
+  stage.style.minHeight = stage.offsetHeight + "px";   // (as long as it was: a shorter page would be moved by the browser)
+  return () => mgPlaceKeep(top);
+}
+// the translated page stays at this height of the window until its picture is there, or until somebody moves the page. (The browser's own
+// keeping is off meanwhile: with the picture still to come it keeps the place of what stands under it)
+function mgPlaceKeep(top) {
+  const root = document.documentElement, stage = $("#mg-stage"), id = MG.job.id, from = performance.now(), moves = ["wheel", "touchstart", "pointerdown", "keydown"];
+  let moved = false, there = 0;
+  const hand = () => { moved = true; }, step = () => {
+    const now = performance.now(), here = MG.job?.id === id && MG.view === "tr", im = stage.querySelector(".mg-tr img:not(.pic-next)"), y = stage.querySelector(".mg-tr")?.getBoundingClientRect().top;
+    if (!there && im?.complete && im.naturalWidth > 1) there = now;
+    if (here && !moved && y !== undefined && Math.abs(y - top) > 1) scrollBy({ top: y - top, behavior: "instant" });
+    if (here && now - from < 8000 && !(there && now - there > 500)) return requestAnimationFrame(step);
+    moves.forEach((k) => removeEventListener(k, hand, true)); stage.style.minHeight = root.style.overflowAnchor = "";
+  };
+  root.style.overflowAnchor = "none"; moves.forEach((k) => addEventListener(k, hand, { capture: true, passive: true })); step();
+}
 // around (💾 Apply's, web/lines.js mgLateEdits): called right before the page is drawn, what it returns right after
 async function mgOpen(id, keepPage = false, around = null) {
   // (read again after an answer to something pressed on it, and another one is on the screen by now: that one stays)
@@ -353,6 +390,7 @@ async function mgOpen(id, keepPage = false, around = null) {
   // the project's own page turning (from its source language; the direction button changes and saves it)
   MG.rtl = MGR.rtl = !!MG.job.reader?.rtl; MGR.strip = !!MG.job.reader?.strip;
   MG.page = Math.min(MG.page, Math.max(0, MG.job.pages.length - 1));
+  if (!sameProject) mgViewStart();
   mgRenderJobs();
   const after = around?.();
   mgRender();
@@ -393,6 +431,7 @@ async function mgRefresh(away = false) {
   // must survive the refresh instead of being snapped back to where the refresh started.
   MG.page = Math.min(MG.page, Math.max(0, MG.job.pages.length - 1));
   mgRowSync();
+  const trAt = mgViewEnds(had);
   const backBefore = MG_BACK.n || 0;
   mgSentSync();
   kpSync();
@@ -405,6 +444,7 @@ async function mgRefresh(away = false) {
   // (nor is a page drawn anew for the better letters its signs got: web/signs_later.js)
   // (the open page is gone: what is on the screen, a box under the hand too, is not the page's in its place)
   if (MGR.open || (!gone && ((MG.dirty.has(MG.page) && !back) || drag || (!back && sgQuiet(was))))) { mgRenderHead(); mgRenderNo(); window.histRender?.(); window.mgShowNew?.(); } else mgRender();
+  trAt?.();
   mgrSync();
   mgPollOn();   // (begun elsewhere, by an agent or in another tab)
   if (!mgJobActive(MG.job)) {
@@ -461,6 +501,8 @@ function mgRenderHead() {
   $("#mg-delete").disabled = delWait;
   $("#mg-delete").title = t(delWait ? "view.deleteBusy" : "view.deleteTitle");
   $("#mg-download").hidden = !j.pages.some((p) => p.done);
+  $("#rd-save").hidden = $("#mg-download").hidden || !!j.sample;   // (a sample has nothing to take home)
+  $("#mg-read-row").classList.toggle("three", !$("#rd-save").hidden);
   // 🙈 Hide this page / Delete this page for good (the open page; mgPageAct): refused while the project is at work, so
   // greyed with the reason; Delete also when it is the project's only page (a project keeps one: delete the project).
   // In the cloud also while the project is not wholly lettered (the service answers not_finished until ▶ Continue).
@@ -908,7 +950,7 @@ function mgWire() {
   $("#mg-prev").onclick = () => mgGo(MG.rtl ? 1 : -1); $("#mg-next").onclick = () => mgGo(MG.rtl ? -1 : 1);
   $("#mg-dir").onclick = () => { mgrSetDir(!MG.rtl, true); mgRender(); };
   // (a view switch draws the page again: the lines not applied yet stay, as in ✎ Edit mode they must)
-  $$("#mg-view button").forEach((b) => b.onclick = () => { const keep = mgUnitsKeep(); MG.view = b.dataset.v; mgRender(); mgUnitsBack(keep); });
+  $$("#mg-view button").forEach((b) => b.onclick = () => { const keep = mgUnitsKeep(); MG.view = b.dataset.v; MG.viewHow = "hand"; mgRender(); mgUnitsBack(keep); });
   $("#mg-apply").onclick = mgApply;
   $("#mg-rename").onclick = mgRenameStart;
   $("#mg-title-view").ondblclick = mgRenameStart;

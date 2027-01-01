@@ -698,11 +698,17 @@ def mark_readings(units, got, opts):
     """The lines of a page just translated whose two readings differ much (checks.doubtful_reading), or whose copy left words out
     that the finder's gave back (put_back), get the fault "reading" on their trans entry: "Check" in the lines list. Not a line
     kept as drawn, a sound effect, or one whose source a person corrected (src_read). A piece the OCR read, or read again
-    because the OCR was unsure (src_ocr), has no second reading to compare: the OCR's was known to be bad."""
+    because the OCR was unsure (src_ocr), has no second reading to compare: the OCR's was known to be bad. One kind of line gets it
+    although it stays as drawn, a sound too: its text is marks alone where the finder read a word (translate.unread_words; detail() shows it)."""
     for u in units:
         e = (got.get("units") or {}).get(str(u["id"]))
-        if not isinstance(e, dict) or e.get("keep", translate.keep_default(u, opts)) or u.get("kind") == "sfx" \
-                or "src_read" in u or not (u.get("put_back") or checks.doubtful_reading(u.get("src"), u.get("src_finder"))):
+        if not isinstance(e, dict):
+            continue
+        if e.get("keep", translate.keep_default(u, opts)):
+            look = translate.unread_words(u)
+        else:
+            look = u.get("kind") != "sfx" and "src_read" not in u and (u.get("put_back") or checks.doubtful_reading(u.get("src"), u.get("src_finder")))
+        if not look:
             continue
         e["faults"] = [f for f in (e.get("faults") or []) if f != "reading"] + ["reading"]
 
@@ -1086,6 +1092,8 @@ class Jobs:
             for u in lay.get("units", []):
                 e = tr.get(str(u["id"])) or {}
                 f = fit.get(str(u["id"]))
+                if f is None and "reading" in (e.get("faults") or []) and translate.words_as_drawn(u, opts):
+                    f = {"faults": ["reading"]}   # (not lettered, so the report has no entry for it: a word nobody read must not be missed)
                 units.append({"id": u["id"], "kind": u.get("kind"), "bbox": u.get("bbox"), "bubble": u.get("bubble") is not None,
                               "box": e.get("box"),                  # ▭ the hand text frame (None = automatic)
                               **({"px": e["px"]} if e.get("box") and e.get("px") else {}),   # the letter size a frame only moved keeps
@@ -2914,7 +2922,7 @@ class Jobs:
             # "repeated"); a piece found as text that reads like one of the page's sound effects is that sound drawn
             # again (one kind for both); pieces of one page that still hold the same words (one caption read twice) are
             # marked for the page's report
-            if lay and (checks.fit_page(lay.get("units") or []) + checks.fit_page(lay.get("blocks") or []) +
+            if lay and (checks.fit_page(lay.get("units") or []) + checks.fit_page(lay.get("blocks") or []) + checks.fit_page(lay.get("reader_saw") or []) +
                         translate.speech_units(lay, src) + _detect.settle_repeats(lay, src) +
                         _detect.same_sounds(lay, src) + mark_repeated(lay)):
                 _write(lp, lay)

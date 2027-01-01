@@ -1881,6 +1881,12 @@ def polish(text, dst, honorifics="drop"):
             t = (_HON_EN_BASE if dst == "en" else _HON_EN).sub(r"\1", t)
             if dst == "ru":
                 t = _HON_RU.sub(r"\1", t)
+        if dst != "ko":   # a wave without spaces between two amounts or two names is a range: Mon~Fri, 10 AM~5 PM (5~7 stays)
+            t = re.sub(r"(?<![^\W_])([^\W_]+\.?)~(?=([^\W_]))", lambda m: m.group(1) + ("–" if (not m.group(1).isdigit() if m.group(2).isdigit() else
+                       m.group(1)[0].isupper() and m.group(2).isupper()) else "~"), t)
+        if dst != "ko" and t.upper() != t:   # a drawn-out ~ that ended a sentence leaves its pause, or the two would run together (So warm~ Is it new?);
+            # all in capitals nothing tells a new sentence
+            t = re.sub(r"(?<=[^\W\d_])~+[^\S\n]*(?=[\"“„«'‘(¿¡ ]*([^\W\d_]))", lambda m: "... " if m.group(1).isupper() else m.group(0), t)
         if dst == "en":   # the base's own class: after an ASCII letter or mark ("café~" keeps its mark in the base)
             t = re.sub(r"(?<=[A-Za-z!?.])~+", "", t)
         elif dst != "ko":  # a Latin or Cyrillic target: accented and Cyrillic letters carry the mark too

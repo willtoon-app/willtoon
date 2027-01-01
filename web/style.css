@@ -397,7 +397,7 @@ button.mg-j-open:focus-visible { outline: none; }
 @media (max-width: 760px) {
   /* phone, folded: one line for the running project (name · stage, stop) and its bar; the waiting ones when unfolded */
   .mg-now.folded { padding: 8px 10px; max-height: none; }
-  .mg-now.folded .mg-now-wait, .mg-now.folded .mg-now-what { display: none; }
+  .mg-now.folded :is(.mg-now-wait, .mg-now-what, .is-ask) { display: none; }
   /* the name on its own row(s), whole; then the stage and the stop button; then the bar */
   .mg-now.folded .mg-now-it.is-run { grid-template-columns: minmax(0, 1fr) auto; align-items: center; padding: 2px 0 0; }
   .mg-now.folded .mg-now-it.is-run .mg-now-t { grid-column: 1 / -1; grid-row: 1; }
@@ -420,6 +420,7 @@ button.mg-j-open:focus-visible { outline: none; }
 .mg-now-sec { font-size: 12px; color: var(--ink3); text-transform: uppercase; letter-spacing: .06em; font-weight: 600; margin-top: 8px; }
 .mg-now-it.st-done .mg-now-s { color: var(--ink2); }
 .mg-now-it .mg-j-err { grid-column: 1 / -1; }
+.mg-now-ask { grid-column: 1 / -1; justify-self: start; margin: 4px 0; }
 .mg-now-x { padding: 2px 8px; }
 
 /* ---- the open project ---- */

@@ -41,6 +41,7 @@ merge_page(lay, finds, im_np, blab, tlab, opts) -> (layout, text label image, pi
   im_np  the page picture (H x W x 3 uint8); blab the balloon label image or None; tlab the text label image or None
   opts   the project's options (job_options)"""
 import difflib
+import itertools
 import re
 import unicodedata
 
@@ -141,7 +142,7 @@ def balloon_at(bx, bubbles, blab=None):
     """The balloon a find lies in (over IN_IT of it in the balloon's box; the one that holds most), or None. Of two joined balloons
     ("pair") the one whose own place on the map it stands on: their boxes lie over one another. And a balloon that has no place on the map
     under the find, because others took it (the layout model drew one round three; a see-through balloon on a patch of plain ground), gives it
-    to the one that has."""
+    to the one that has; so does one of two joined ones, when neither has a place there (the box of a balloon reaches up with its tail's tip)."""
     from . import detect
     bub, best = None, 0.0
     for bi, bb in enumerate(bubbles):
@@ -151,9 +152,7 @@ def balloon_at(bx, bubbles, blab=None):
     if bub is None or blab is None:
         return bub
     on = np.asarray(blab)[max(0, int(bx[1])):int(bx[3]) + 1, max(0, int(bx[0])):int(bx[2]) + 1]
-    halves = other_halves(bubbles, bub)
-    if halves:
-        return max((bub, *halves), key=lambda i: int((on == i + 1).sum()))
+    bub = max((bub, *other_halves(bubbles, bub)), key=lambda i: int((on == i + 1).sum()))
     own = np.bincount(on.ravel(), minlength=len(bubbles) + 1)[1:len(bubbles) + 1]
     if len(own) and own[bub] < 0.05 * on.size:
         other = int(own.argmax())
@@ -207,6 +206,73 @@ def behind(lay, finds, home, im_np, blab):
     return out
 
 
+NEXT_SIZE = 1.6     # next_line: a line's box is as high as the balloon's own up to this ratio (E_SIZE's) …
+NEXT_GAP = 0.6      # … begins at most this part of a line's height past the last one (or as much before its end) …
+NEXT_OUT = 0.5      # … and reaches at most this part of it out over the ends of the balloon's lines;
+NEXT_WIDE = 0.6     # a column of ink at least this part of the widest one's width is a line (less: the reading aids beside it)
+
+
+def next_line(lay, finds, home, im_np, blab):
+    """The finder boxes a balloon's text line by line, now and then in steps wider than the lines stand apart: the last box then lies past the
+    balloon, on a face, while its words stand in the balloon. (They were a text off the balloon: the picture under them was erased, and they stood
+    there a second time when the second reading gave the balloon all its words.) Such a find goes on where the balloon's own lines end, in their
+    size, and the balloon shows more lines of ink than it has finds. A cry beside a balloon has its ink beside it, and the balloon none left over.
+    `home`: the balloon merge_page would give each find. -> {place in `finds`: (balloon, its box moved to the balloon's last line of ink)}"""
+    from . import detect
+    out = {}
+    if blab is None:
+        return out
+
+    def lines(ns, a):   # (finds side by side are one line) -> [[from, to, their places]] along the axis a
+        got = []
+        for n in sorted(ns, key=lambda n: finds[n]["box"][a] + finds[n]["box"][a + 2]):
+            p, q = finds[n]["box"][a], finds[n]["box"][a + 2]
+            if got and 2 * (min(q, got[-1][1]) - max(p, got[-1][0])) > min(q - p, got[-1][1] - got[-1][0]):
+                got[-1] = [min(p, got[-1][0]), max(q, got[-1][1]), got[-1][2] + [n]]
+            else:
+                got.append([p, q, [n]])
+        return got
+    said = [n for n, f in enumerate(finds) if f.get("kind") != "sfx" and letters_of(f.get("text")) and "\n" not in f["text"].strip()]
+    for bi in sorted({b for b in home if b is not None}):
+        own = [n for n in said if home[n] == bi]
+        if len(own) < 2 or any(b == bi and n not in own and letters_of(f.get("text")) for n, (f, b) in enumerate(zip(finds, home))):
+            continue
+        tall = sum(detect.block_vertical(finds[n]["box"], lay["src"]) for n in own) * 2 > len(own)
+        a, back = (0, True) if tall else (1, False)   # (columns go from right to left)
+        mine = lines(own, a)
+        size = float(np.median([q - p for p, q, _n in mine]))
+        ends = [min(finds[n]["box"][1 - a] for n in own) - NEXT_OUT * size, max(finds[n]["box"][3 - a] for n in own) + NEXT_OUT * size]
+        off = [n for n in said if home[n] is None and size / NEXT_SIZE <= finds[n]["box"][a + 2] - finds[n]["box"][a] <= NEXT_SIZE * size
+               and ends[0] <= finds[n]["box"][1 - a] and finds[n]["box"][3 - a] <= ends[1]
+               and abs(mine[0][0] - finds[n]["box"][a + 2] if back else finds[n]["box"][a] - mine[-1][1]) <= NEXT_GAP * size]
+        if len(mine) < 2 or not off:
+            continue
+        ys, xs = np.nonzero(np.asarray(blab) == bi + 1)
+        if not len(xs):
+            continue
+        x0, y0, x1, y1 = (int(v) for v in (xs.min(), ys.min(), xs.max(), ys.max()))
+        ink = detect._ink_in(im_np, np.pad(np.asarray(blab)[y0:y1 + 1, x0:x1 + 1] == bi + 1, 1).astype(np.uint8), [x0, y0, x1, y1], (x0 - 1, y0 - 1))
+        rows = letter_rows(ink[::-1] if tall else ink) if ink is not None else []
+        if tall and rows:
+            rows = [r for r in rows if r[1] - r[0] + 1 >= NEXT_WIDE * max(q - p + 1 for p, q, _w in rows)]
+        if len(rows) <= len(mine) or any(sum(finds[n]["box"][a] - 0.05 * size <= p and q <= finds[n]["box"][a + 2] + 0.05 * size for p, q, _w in rows) > 1 for n in own):
+            continue   # (a box that holds two rows whole is a text of several lines, also where the finder named no line breaks: nothing is left over)
+        if back:   # (its middle on the end of the last line of ink, and past the middle of the last box: it is read last)
+            to = min(rows[0][0], (mine[0][0] + mine[0][1]) / 2 - size / 4)
+        else:
+            to = max(rows[-1][1] + 1, (mine[-1][0] + mine[-1][1]) / 2 + size / 4)
+        for n in off:
+            box = [float(v) for v in finds[n]["box"]]
+            by = to - (box[a] + box[a + 2]) / 2
+            box[a], box[a + 2] = box[a] + by, box[a + 2] + by
+            if back:   # (no farther out than the balloon's own lines: a panel's frame at the balloon's edge was taken out with the letters)
+                box[0] = max(box[0], min(mine[0][0], rows[0][0]))
+            else:
+                box[3] = min(box[3], max(mine[-1][1], rows[-1][1] + 1))
+            out[n] = (bi, box)
+    return out
+
+
 ROWS_APART = 1.0    # part_finds: a gap this many times as high as a row of letters is wider than between two lines of one text
 
 
@@ -245,6 +311,139 @@ def rows_apart(ink, lines):
         else:
             out.append((a, b, line))
     return out
+
+
+E_OVER = 0.5        # one_each: a find lies over a text of the reader's when its box holds this share of it …
+E_LIKE = 0.5        # … its words are that balloon's too when so much of what the reader read there stands in them, in a stretch of their own …
+E_MOST = 4          # … among so many balloons at most
+NO_START = "ンッーァィゥェォャュョヮんっぁぃぅぇぉゃゅょゎ"   # (no word begins with these; only a new sentence may)
+
+
+def parted_text(text, readings, spaced, room):
+    """The finder's one text for the words of two balloons or more -> its part for each of `readings` (what the app's own reader read in each,
+    letters only), or None: cut between two words (`spaced`: they stand apart; else letters) where most of each reading's letters stand on its own
+    side; words that it did not read go by the `room` the letters take in each balloon, and to the end of a line or a sentence near there."""
+    ends = [m.end() for m in re.finditer(r"\S+\s*" if spaced else r"\w\W*", text)]
+    ends = [b for a, b in zip([0, *ends], ends) if letters_of(text[a:b])]
+    if not 1 < len(ends) <= 400:
+        return None
+    ends[-1] = len(text)
+    word = [letters_of(text[a:b]) for a, b in zip([0, *ends], ends)]
+    t, at, n = "".join(word), np.repeat(np.arange(len(word)), [len(w) for w in word]), len(word)
+    like = np.zeros((len(readings), len(t)))
+    for r, reading in enumerate(readings):
+        for op, a, b, c, d in difflib.SequenceMatcher(None, t, reading, autojunk=False).get_opcodes():
+            if op == "equal" and (b - a > 1 or len(reading) < 4):
+                like[r, a:b] = 1.0
+            elif op == "replace":   # (a slip of one of the two)
+                like[r, a:b] = np.maximum(like[r, a:b], 0.4 * min(1.0, (d - c) / (b - a)))
+    many = np.array([np.r_[0.0, np.cumsum(np.bincount(at, v, minlength=n))] for v in like])
+    good = np.zeros(n + 1)
+    for k in range(1, n):
+        before = text[:ends[k - 1]]
+        over = re.search(r"[.!?…。！？♪~〜」』\"”)]\s*$", before)
+        good[k] = -9.0 if not (spaced or over) and word[k][0] in NO_START else 0.3 if "\n" in before[len(before.rstrip()):] else 0.2 if over else 0.0
+    before, best = np.r_[0, np.cumsum([len(w) for w in word])], None
+    for order in itertools.permutations(range(len(readings))):
+        due = np.cumsum([room[r] for r in order]) * len(t) / sum(room)
+        near = [good - 0.05 * np.abs(before - d) for d in due]
+        v, back = many[order[0]] + near[0], []
+        v[0] = -np.inf
+        for r, so in zip(order[1:], near[1:]):   # (v[k]: the best so far when the parts before end at k)
+            w = v - many[r]
+            top = np.r_[-1, [int(i) for i in np.maximum.accumulate(np.where(w[:-1] == np.maximum.accumulate(w[:-1]), np.arange(n), 0))]]
+            back.append(top)
+            v = np.r_[-np.inf, many[r][1:] + w[top[1:]]] + so
+        if best is None or v[n] > best[0] + 1e-6:
+            cuts = [n]
+            for top in back[::-1]:
+                cuts.append(int(top[cuts[-1]]))
+            best = float(v[n]), order, [0, *cuts[::-1]]
+    _v, order, cuts = best
+    if any(a >= b for a, b in zip(cuts, cuts[1:])):
+        return None
+    out = [None] * len(readings)
+    for r, i, j in zip(order, cuts, cuts[1:]):
+        own = like[r][(at >= i) & (at < j)] == 1.0
+        if own.sum() < E_LIKE * len(readings[r]) or own.mean() < S_LIKE:
+            return None
+        out[r] = text[[0, *ends][i]:[0, *ends][j]].strip()
+    alone = max((v == 1.0).sum() for v in like)   # (all of it is one balloon's, the other's few words stand in it by chance: nothing is won by a cut)
+    won = sum((like[r][(at >= i) & (at < j)] == 1.0).sum() for r, i, j in zip(order, cuts, cuts[1:])) - alone
+    return out if won >= E_LIKE * min(len(r) for r in readings) else None
+
+
+def one_each(lay, finds, im_np, blab):
+    """Before on_rows: one find over two balloons or more that the app's own reader has told apart (detect.split_joined, or two that only stand near),
+    all their words in one text: they were lettered in one balloon, the other stayed empty. What was read in each tells whose words are which
+    (parted_text): a find for each, on its balloon's letters. A balloon that another find lies in is left out. -> the finds, the given list
+    when there is none."""
+    from . import detect
+    from .. import langs
+    bubbles, src, out = lay.get("bubbles") or [], lay["src"], []
+    if blab is None or len(bubbles) < 2:
+        return finds
+    blab = np.asarray(blab)
+    home = [balloon_at(f["box"], bubbles, blab) for f in finds]
+    for f in finds:
+        text, read = (f.get("text") or "").strip(), {}
+        for b in lay.get("blocks") or [] if text and f.get("kind") != "sfx" else ():
+            k = b.get("bubble")
+            if k is not None and k < len(bubbles) and not bubbles[k].get("drawn") and letters_of(b.get("src")) and detect._inside(b["bbox"], f["box"]) >= E_OVER:
+                read.setdefault(k, []).append(b)
+        read = {k: bs for k, bs in read.items() if not any(o is not f and h == k for o, h in zip(finds, home))}
+        if not 1 < len(read) <= E_MOST:
+            continue
+        put = []
+        for k, bs in read.items():
+            box = around([b["bbox"] for b in bs])
+            x0, y0, x1, y1 = [max(0, int(v)) for v in box]
+            ink = detect._ink_in(im_np, np.pad(blab[y0:y1 + 1, x0:x1 + 1] == k + 1, 1).astype(np.uint8), box, (x0 - 1, y0 - 1))
+            put.append([float(v) for v in box] if ink is None else [float(ink[0].min()), float(ink[1].min()), float(ink[0].max() + 1), float(ink[1].max() + 1)])
+        said = parted_text(text, [letters_of("".join(b["src"] for b in detect._bubble_order(bs, src))) for bs in read.values()], langs.source(src).joiner == " ", [max(1.0, area(b)) for b in put])
+        if said is None:
+            continue
+        out.append((f, sorted((dict(f, box=b, text=words) for b, words in zip(put, said)), key=lambda g: text.find(g["text"]))))
+    return [n for f in finds for n in next((new for g, new in out if g is f), [f])] if out else finds
+
+
+ROWS_PAD = 0.15     # on_rows: a find's place is that of its rows, with so much of their height round them
+
+
+def on_rows(lay, finds, im_np, blab):
+    """Before part_finds: the finder counts its rows evenly down the balloon. In balloons grown together, with a wider gap between their words, its boxes
+    slide off the letters and one lies across the joint: no cut was made, all the words stood in one balloon and the other stayed empty. Where a
+    balloon with two finds or more shows just as many rows of letters (columns, where they are vertical) as the finds have lines, each find's box goes
+    onto its own rows; only when that parts the balloon further than the boxes as they were. -> the finds, the given list when there is none."""
+    from . import detect
+    bubbles, new, by = lay.get("bubbles") or [], {}, {}
+    for f in finds if blab is not None else ():
+        if (f.get("text") or "").strip():
+            by.setdefault(balloon_at(f["box"], bubbles, blab), []).append(f)
+    for bi, mine in by.items():
+        upright = {bool(detect.block_vertical(f["box"], lay["src"])) for f in mine}
+        if bi is None or len(mine) < 2 or len(upright) > 1 or any(f.get("kind") == "sfx" for f in mine):
+            continue
+        mask, k = np.asarray(blab) == bi + 1, 0 if True in upright else 1   # (k: the way the rows follow each other, 1 down)
+        if not mask.any():
+            continue
+        x0, y0, x1, y1 = _reach(mask)
+        ink = detect._ink_in(im_np, np.pad(mask[y0:y1, x0:x1], 1).astype(np.uint8), [x0, y0, x1, y1], (x0 - 1, y0 - 1))
+        if ink is None:
+            continue
+        rows = letter_rows(ink if k else ink[::-1])
+        mine = sorted(mine, key=lambda f: f["box"][k] + f["box"][k + 2])
+        ends = np.cumsum([sum(bool(p.strip()) for p in f["text"].split("\n")) for f in mine]).tolist()
+        if len(rows) != ends[-1]:
+            continue
+        put, pad = [], ROWS_PAD * max(b - a + 1 for a, b, _w in rows)
+        for f, i, j in zip(mine, [0, *ends], ends):
+            on = (ink[k] >= rows[i][0]) & (ink[k] <= rows[j - 1][1])
+            x, y = ink[0][on], ink[1][on]
+            put.append(dict(f, box=[float(x.min() - pad), float(y.min() - pad), float(x.max() + 1 + pad), float(y.max() + 1 + pad)]))
+        if len(cut_joined(lay, put, im_np, blab)[0]["bubbles"]) > len(cut_joined(lay, mine, im_np, blab)[0]["bubbles"]):
+            new.update((id(f), p) for f, p in zip(mine, put))
+    return [new.get(id(f), f) for f in finds] if new else finds
 
 
 def part_finds(lay, finds, im_np, blab):
@@ -541,7 +740,7 @@ def sound_beside(lay, finds, im_np, blab):
             words = rest or (b.get("src") or "").strip()
             sound = b.get("kind") == "sfx" or one_sound(words, src)
             if letters_of(words) and (rest or sound and not b.get("weak")):
-                new.append(dict(f, box=[float(v) for v in b["bbox"]], text=words, kind="sfx" if sound else "text"))
+                new.append(dict(f, box=[float(v) for v in b["bbox"]], text=words, kind="sfx" if sound else "text", **({} if rest else {"lent": True})))   # (`lent`: the reader's words, not the finder's)
         out.append((f, new))
     return [n for f in finds for n in next((new for g, new in out if g is f), [f])] if out else finds
 
@@ -713,6 +912,10 @@ def cut_joined(lay, finds, im_np, blab):
             if more is not None and len(more[0]) > (len(got[0]) if got else 1) and all(
                     detect._inside(b, _reach(more[0][k])) > IN_IT for b, k in zip(boxes[:len(mine)], more[1])):
                 got = more   # (a box that reaches far out of its part would count as standing in no balloon: balloon_at)
+            if not stay and (got is None or len(got[0]) < len(texts)):   # (still: the finder gave them one by one, two notches between them will do)
+                more = detect.joined_lobes(mask, boxes, own, im_np, solid, detect.LOBE_FINDS)
+                if more is not None and len(more[0]) > (len(got[0]) if got else 1) and all(detect._inside(b, _reach(more[0][k])) > IN_IT for b, k in zip(boxes, more[1])):
+                    got = more
         if got is None:
             continue
         if len(bubbles) + len(got[0]) > 251:
@@ -1183,21 +1386,38 @@ def reader_alone(units, blocks, finds, ocr=None):
     return out
 
 
+def reader_saw(lay, split_of, mixed, sep):
+    """What the app's own reader had read where the finds stand now -> [(the finds' ids, the text)]: a third reading, beside the finder's and the
+    copy the translator model makes of it (translate.apply_piece_reading). `split_of`: {block the finds replace: the finds on it}. The reader often
+    has a whole balloon in one block where the finder boxes every row, or the other way round: finds and blocks that lie on each other stand
+    together. None where one of the blocks has no text, and none with a find of `mixed`, whose own text was put together with the reader's
+    or is the reader's (sound_beside): it would be counted twice, against a right copy."""
+    at, groups = {b["id"]: b for b in lay["blocks"]}, []
+    for n, i in enumerate(dict.fromkeys([i for u in lay["units"] for i in u["blocks"]] + list(at))):   # (in reading order)
+        if split_of.get(i):
+            text = "" if at[i].get("found") else (at[i].get("src") or "").strip()   # (a find of an earlier run: not the reader's words)
+            ids, texts = set(split_of[i]), [(n, text if letters_of(text) else None)]
+            for g in [g for g in groups if g[0] & ids]:
+                ids, texts = ids | g[0], texts + g[1]
+            groups = [g for g in groups if not g[0] & ids] + [(ids, texts)]
+    return [(ids, sep.join(t for _n, t in sorted(texts))) for ids, texts in groups if all(t for _n, t in texts) and not ids & mixed]
+
+
 ON_ITS = 0.9   # merge_page: with this share of its box on its balloon's map, the box is all the text's (the map can lack a strip under its last row)
 TALL = 0.35   # how far tall letters may reach out of their line's box (of a letter's size)
 
 
 def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
     from . import detect
-    from .. import langs
+    from .. import checks, langs
     src = lay["src"]
     blocks = [dict(b) for b in lay["blocks"]]
     nxt = max([b["id"] for b in blocks] or [0]) + 1
-    added, split_of, pieces = [], {}, []
+    added, split_of, pieces, lent = [], {}, [], set()
     abal = {}   # rule a: added block id -> the balloon it took (its box fill stays inside that balloon)
     over = [balloon_at(f["box"], lay["bubbles"], blab) for f in finds]
     home = [balloon_of_replaced(f["box"], blocks, lay["bubbles"]) if b is None else b for f, b in zip(finds, over)]   # (rule a)
-    beside = behind(lay, finds, home, im_np, blab)
+    beside, last = behind(lay, finds, home, im_np, blab), next_line(lay, finds, home, im_np, blab)
     for n, (f, bub) in enumerate(zip(finds, home)):
         bx = f["box"]
         if not (f.get("text") or "").strip():
@@ -1206,14 +1426,19 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
             bx, bub = beside[n], None
             if bx is None:
                 continue
+        elif n in last:
+            bub, bx = last[n]
+            abal[nxt] = bub
         elif over[n] is None and bub is not None:
             abal[nxt] = bub
         kind = "sfx" if (f.get("kind") == "sfx" and bub is None) else "text"
         added.append({"id": nxt, "kind": kind, "bbox": [round(v, 1) for v in bx],
                       "score": round(f.get("score", 1.0), 3), "bubble": bub,
                       "vertical": detect.block_vertical(bx, src), "src": f["text"].strip(), "found": True,
-                      "extra": tag})
+                      "extra": tag, **({"past": True} if n in last else {})})
         pieces.append((bx, nxt))
+        if f.get("lent"):
+            lent.add(nxt)
         nxt += 1
     nofill = set()
     joiner = detect._join_sep(src)
@@ -1285,6 +1510,7 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
         if ov:
             blocks.remove(b)
             split_of[b["id"]] = ov
+    saw = reader_saw(lay, split_of, lent | set(taken.values()), joiner) if src in checks.THIRD_LOOK else []
     # a dropped block's glyph pixels go to the nearest of the pieces on it, and the piece's box covers them (the net)
     got = {}
     read = {b["id"]: len(letters_of(b.get("src"))) for b in lay["blocks"]}
@@ -1386,4 +1612,8 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
             t = letters_box(im_np, np.asarray(blab) == b["bubble"] + 1, b["bbox"], b["src"], lay["src"])
             if t is not None:
                 blocks[i] = dict(b, letters=t)
-    return dict(lay, blocks=blocks, units=units), tlab, len(added)
+    out = dict(lay, blocks=blocks, units=units)
+    out.pop("reader_saw", None)
+    if saw:
+        out["reader_saw"] = [{"blocks": sorted(ren[i] for i in ids), "src": t} for ids, t in saw]
+    return out, tlab, len(added)

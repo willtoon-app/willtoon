@@ -1764,7 +1764,7 @@ for mark in ("!", "?"):
     u = add_block(p, [70, 95, 360, 200], None, None)
     p.blocks[-1]["src"] = mark
     p.units[-1]["src"] = mark
-    job, src, clean = run(p, "erase_roomy_mark", {u: {"tr": "x"}})
+    job, src, clean = run(p, "erase_roomy_mark", {u: {"tr": "x", "keep": False}})   # (off a balloon marks alone stay as drawn unless a person says so)
     changed = np.abs(clean - src).sum(axis=2) > 30
     art = np.zeros((300, 520), bool)
     art[120:261, 261:371] = True                     # the hat and the head under the box's right part

@@ -321,6 +321,7 @@ i18nPack("pl", {
     "view.boxes": "Pola tekstu",
     "view.boxesTitle": "Pokaż numerowane pola tekstu znalezione przez czytnik (najedź na wiersz poniżej, aby je podświetlić)",
     "view.read": "Tryb czytania",
+    "view.save": "Pobierz",
     "view.readTitle": "Czytaj projekt strona po stronie w czytniku na całe okno (Alt + R; Esc zamyka)",
     "view.total": "razem {t}",
     "view.noPages": "Nie ma jeszcze stron.",

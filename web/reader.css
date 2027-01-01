@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: AGPL-3.0-only */
 /* The project screen as a reader (web/reader.js): the bar with the page actions menu, page turning, the view switch,
-   the Reader mode and ✎ Edit mode buttons under the page; ✎ Edit mode's window with the text boxes as buttons and the
+   the Reader mode and ✎ Edit mode buttons under the page (a phone: over it); ✎ Edit mode's window with the text boxes as buttons and the
    line card (a bottom sheet on a phone). Loaded after style.css. */
 
 /* form borders and the switch's off track: at least 3 : 1 against the paper and the card (the dark look's value: style.css) */
@@ -37,7 +37,7 @@ html.rd-sheet { scroll-padding-bottom: calc(56vh + 64px); }
 /* (its place and width: web/reader.js rdMenuPlace) */
 .rd-menu { position: fixed; left: 10px; top: 10px; z-index: 40; width: 270px; padding: 6px; overflow: auto; overscroll-behavior: contain; background: var(--card);
   border: 1px solid var(--line); border-radius: var(--r); box-shadow: var(--sh2); display: flex; flex-direction: column; }
-.rd-menu[hidden], .rd-menu [hidden] { display: none !important; }
+.rd-menu[hidden], .rd-menu [hidden], .rd-menu.files > :not(.rd-file) { display: none !important; }
 .rd-menu hr { border: 0; border-top: 1px solid var(--line); margin: 6px 0; width: 100%; }
 .rd-menu hr + hr, .rd-menu hr:first-child, .rd-menu hr:last-child { display: none; }
 .rd-mi { display: flex; width: 100%; gap: 10px; align-items: center; border: 0; background: none; padding: 9px 10px; border-radius: 8px;
@@ -51,7 +51,7 @@ html.rd-sheet { scroll-padding-bottom: calc(56vh + 64px); }
 /* ---- the page and the card beside it ---- */
 .rd-body { display: flex; gap: 24px; align-items: flex-start; }
 .rd-body > .rd-col { flex: 1; min-width: 0; }
-/* 📖 Reader mode: one big labelled button centred under the page (both pages in Side by side); a phone: the full width */
+/* 📖 Reader mode: one big labelled button centred under the page (both pages in Side by side); a phone: over the page, the full width */
 .rd-read-row { display: flex; flex-wrap: wrap; justify-content: center; gap: 12px; margin-top: 14px; }
 .rd-read-row[hidden] { display: none; }
 .rd-read { display: inline-flex; align-items: center; justify-content: center; gap: 10px; min-width: 200px; min-height: 48px;
@@ -150,10 +150,17 @@ html.rd-sheet { scroll-padding-bottom: calc(56vh + 64px); }
     border-radius: 20px 20px 0 0; padding: 8px 14px 14px; box-shadow: 0 -8px 30px rgba(0,0,0,.2); }
   .rd-card::before { content: ""; display: block; width: 40px; height: 5px; border-radius: 3px; background: var(--rd-field); margin: 0 auto 8px; }
   .rd-ic { width: 44px; height: 44px; }
-  .rd-read-row { margin-top: 12px; }
-  .rd-read-row { flex-wrap: wrap; gap: 8px; }
+  /* Reader mode and Edit mode stand over the pictures: under them they were far below the window's edge */
+  .rd-body > .rd-col { display: flex; flex-direction: column; }
+  .rd-col > :is(.rd-read-row, .ed-kept) { order: -1; }
+  .rd-read-row { margin: 0 0 10px; flex-wrap: wrap; gap: 8px; }
   .rd-read { flex: 1 1 0; min-width: min-content; padding: 10px 12px; white-space: normal; }
   .rd-read.rd-edit { padding: 9px 11px; }
+  /* (three in a row: their names only, so that the picture stays high up) */
+  .rd-read-row.three { gap: 6px; }
+  .rd-read-row.three .rd-read { padding: 10px 4px; font-size: 15px; }
+  .rd-read-row.three .rd-read.rd-edit { padding: 9px 2px; }
+  .rd-read-row.three .ico { display: none; }
   /* (a long one-word name, German Bearbeitungsmodus, is never broken: where it does not fit in half the row, each button has its own) */
   .rd-read > span { min-width: min-content; overflow-wrap: break-word; }
   html.rd-sheet body { padding-bottom: calc(56vh + 64px); }

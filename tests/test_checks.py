@@ -1186,6 +1186,37 @@ for _c, _f, _want, _why in (
         ("bread the is ready now", "the bread is now ready", False, "a spelled script"), ("パン焼" * 200, "焼パン" * 200, False, "too long to compare")):
     check(checks.jumbled(_c, _f) is _want, f"jumbled: {_why} -> {_want}")
 
+# ---- said_again: what a copy says a second time by a slip, in scripts without spaces. Made-up lines.
+for _c, _f, _want, _why in (
+        ("麵團放在爐爐等它發起來", "麵團放在爐邊\n等它發起來", "麵團放在爐邊等它發起來", "a character is its neighbour's double"), ("北門市場と南南市場は朝から開いている！", "北門市場と南門市場は\n朝から開いている", "北門市場と南門市場は朝から開いている！", "… in Japanese, the copy's marks stay"),
+        ("粉粉倉在河邊", "麵粉倉在河邊", "麵粉倉在河邊", "… the one before it"), ("呼呼", "呼嚕", "呼嚕", "two characters in all"),
+        ("你先去烤麵包，我等你。我等你。", "你先去烤麵包，\n我等你。", "你先去烤麵包，我等你。", "the last words twice"), ("窯を見てきて！窯を見てきて！粉は私が運ぶから", "窯を見てきて！\n粉は私が運ぶから", "窯を見てきて！粉は私が運ぶから", "the first words twice"),
+        ("媽媽買了麵包", "媽媽買了麵包", "媽媽買了麵包", "a double both saw"), ("媽媽買了麵包", "媽買了麵包", "媽媽買了麵包", "a letter the finder has not seen"), ("パンはいいから粉を運んで", "パンはいしから粉を運んで", "パンはいいから粉を運んで", "kana are often double"),
+        ("顔を出して", "顔お出して", "顔を出して", "two kana of one sound are no double"), ("かおをだして", "かおらだして", "かおをだして", "… nor beside another letter"), ("哈哈哈", "哈哈啊", "哈哈哈", "laughter"), ("ぺたぺたぺたぺた", "ぺたぺた", "ぺたぺたぺたぺた", "a sound that goes on"), ("やったあ！やったあ！", "やったあ！", "やったあ！", "… but words twice"), ("いろいろなパンがある", "いろなパンがある", "いろいろなパンがある", "a word of two letters, twice"),
+        ("焼けた！焼けた！", "焼けた！\n焼けた！", "焼けた！焼けた！", "twice in both"), ("パンだ、パンだ！", "パンた、パンだ！", "パンだ、パンだ！", "twice in both, one misread"), ("窯だよ！窯だよ！", "窯だよ！\n窯たよ！", "窯だよ！窯だよ！", "… the second one"),
+        ("ときどきパンを焼く", "ときパンを焼く", "ときどきパンを焼く", "a word that only sounds double"), ("港港口中午才開門", "爐子今天又壞掉了", "港港口中午才開門", "another text"),
+        ("一一號窯", "一二號窯", "一二號窯", "a number"), ("11時に焼ける", "12時に焼ける", "11時に焼ける", "figures"), ("", "麵包", "", "no copy"), ("麵包", "", "麵包", "the finder gave no text"), ("麵麵" * 300, "麵包" * 300, "麵麵" * 300, "too long to compare")):
+    check(checks.said_again(_c, _f) == _want, f"said_again: {_why} -> {checks.said_again(_c, _f)!r}"[:200])
+
+# ---- finder_was_right: the app's own reader says exactly what the finder says, the copy something else. Made-up lines.
+for _now, _f, _r, _want, _why in (
+        ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を消してくる", True, "two of three agree"), ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を消してくろ", False, "the reader has one letter otherwise"),
+        ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を見てくる", False, "the reader agrees with the copy"), ("窯の火を見てくる", "窯の火を\n消してくる", "", False, "the reader read nothing"),
+        ("窯の火を見てくる", "窯の火を\n消してくる", None, False, "no reader's text"), ("窯の火を見てくる", "", "", False, "the finder gave no text"), ("窯の火を見てくる", "……", "……", False, "marks only"),
+        ("窯の火を、消してくる！", "窯の火を\n消してくる", "窯の火を消してくる", False, "the copy has the same letters"), ("パンをたべる", "ハンをたへる", "ハンをたへる", False, "only marks on kana are lost"),
+        ("パンをやいた", "ハンをたへた", "ハンをたへた", True, "… more than marks"), ("ケーキの粉", "ケキの箱", "ケーキの箱", False, "the reader has a long sound that the finder lacks"),
+        ("チョット待つテ", "チョット\n持って", "チヨツト持つて", True, "small kana are the usual ones"), ("내일 빵을 구울게", "내일 빵을\n나눌게", "내일빵을 나눌게", True, "Korean, spaces aside"),
+        ("내일 방을 구울게", "내일 빵을\n구울게", "내일 빵을 구울게", True, "… one letter"), ("她把爐子賣了", "她把爐子\n買了", "她把炉子买了", True, "Traditional and Simplified are one")):
+    check(checks.finder_was_right(_now, _f, _r) is _want, f"finder_was_right: {_why} -> {_want}")
+# ---- three_texts: three readings, three texts. Made-up lines.
+for _now, _f, _r, _want, _why in (
+        ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を貸してくる", True, "each says something else"), ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を消してくる", False, "the reader says what the finder says"),
+        ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を、見てくる。", False, "… what the copy says, its marks aside"), ("窯の火を見てくる", "窯の火を\n見てくる", "窯の火を貸してくる", False, "the two readings agree"),
+        ("窯の火を見てくる", "窯の火を\n消してくる", "", False, "the reader read nothing"), ("窯の火を見てくる", "窯の火を\n消してくる", "……", False, "… marks only"), ("窯の火を見てくる", "", "窯の火を貸してくる", False, "the finder gave no text"),
+        ("내일 빵을 구울게", "내일 빵을\n나눌게", "내일 방을 나눌게", True, "Korean"), ("她把爐子賣了", "她把爐子\n買了", "她把炉子卖了", False, "Traditional and Simplified are one")):
+    check(checks.three_texts(_now, _f, _r) is _want, f"three_texts: {_why} -> {_want}")
+check(checks._read_letters("ケーキ") == "けき" and checks._read_letters("ケーキ", long=True) == "けーき", "the long-sound mark counts only where it is asked for")
+
 # ---- doubtful_reading: a piece read twice (the finder, then the translator model, whose text is taken). Made-up lines.
 for _a, _f, _want, _why in (
         ("The harbour is closed until noon.", "The harbour is closed until noon.", False, "the same twice"),

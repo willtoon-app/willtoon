@@ -96,9 +96,23 @@ check("kinsoku_ok accepts a good split", cb.kinsoku_ok(["本当に", "そうだ�
 for odd in (None, "", "   ", "\n", "😀😀😀", "A B C", "x" * 300, "ー" * 30, "「「「", "」」」"):
     try:
         ch = cb.chunks(odd)
-        check("odd %r" % (odd if not isinstance(odd, str) else odd[:10]), "".join(ch) == "".join(str(odd or "").split()), ch)
+        check("odd %r" % (odd if not isinstance(odd, str) else odd[:10]), "".join("".join(ch).split()) == "".join(str(odd or "").split()), ch)
     except Exception as e:
         check("odd input raised", False, repr(e))
+
+# ---- a name in a spelled script inside the line: the space between its words stays, and a word is never broken
+for lang in ("zh-hans", "zh-hant", "ja"):
+    for text, want in (("Anna Lee", ["Anna", " ", "Lee"]), ("Anna Lee！", ["Anna", " ", "Lee！"]), ("Mia O'Neil", ["Mia", " ", "O'Neil"]),
+                       ("Zoë\u3000Vânh", ["Zoë", " ", "Vânh"]), ("Zoe\u0308 Lee", ["Zoe\u0308", " ", "Lee"]), ("Анна Ли", ["Анна", " ", "Ли"]),
+                       ("Tom & Mia", ["Tom", " ", "&", " ", "Mia"]), ("Mia ! Tom", ["Mia!", " ", "Tom"]), ("Mia — Tom", ["Mia—", "Tom"])):
+        check(f"{lang} {text!r}", cb.chunks(text, lang) == want, cb.chunks(text, lang))
+    for text, gone in (("我 是 Mia 吗", "我是Mia吗"), ("Mia！ Tom", "Mia！Tom"), ("Mia ！", "Mia！"), ("ＡＢ ＣＤ", "ＡＢＣＤ"), ("第 3 话", "第3话"), ("えっ　Mia　さん", "えっMiaさん")):
+        check(f"{lang} {text!r}: no space stays", "".join(cb.chunks(text, lang)) == gone, cb.chunks(text, lang))
+    ch = cb.chunks("我们在 Mia's Café 等你", lang)
+    check(f"{lang}: the name in the line", "".join(ch) == "我们在Mia's Café等你" and " " in ch and any(c.endswith("Mia's") for c in ch), ch)
+check("a short name cut finer keeps its space", cb.fine_chunks("Al Bo") == ["Al", " ", "Bo"] and cb.word_chunks("Al Bo") is None, cb.fine_chunks("Al Bo"))
+check("no break at an accent or an apostrophe", not any(cb.break_ok("Zoë's", i) for i in range(1, 5)))
+check("a quote mark beside a word is no apostrophe", cb.break_ok("说'Mia", 1) and cb.segments("") == [] and cb.segments(None) == [])
 
 # ---- fallback: fugashi refused
 cb._ALLOW_FUGASHI = False

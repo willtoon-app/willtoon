@@ -346,6 +346,19 @@ check(W.score(dict(_ok, ocr=0.9, height_ratio=1.9, letter_height_px=40, box_floo
       "score(): a round under the box floor comes after a usable one that is off the measured size")
 
 
+# no row begins with a mark that closes: neither in the rows the model is shown as an example nor in the ones it answers with
+for dst, text, bad, whole in (("zh-hans", "今天有热面包，明天没有面包，后天再来！", ["今天有热面包", "，明天没有面包", "，后天再来！"], ["今天有热面包，", "明天没有面包，", "后天再来！"]),
+                              ("fr", "Du pain frais ! Et du miel !", ["Du pain frais", "! Et du miel", "!"], ["Du pain frais !", "Et du miel !"])):
+    pc = art_piece(text=text)
+    pc.dst, pc.vertical, pc.can_vertical = dst, dst != "fr", dst != "fr"
+    ways = pc.layouts()
+    shown = [rows for rows, _stacked, _w in ways]
+    got = pc.to_page({"lines": bad})["lines"]
+    check(len(shown) > 1 and (dst == "fr" or sum(stacked and len(rows) > 1 for rows, stacked, _w in ways) == 2) and all("".join("".join(r).split()) == "".join(text.split()) and not any(x[0] in "，！!" for x in r) for r in shown),
+          f"{dst}: the rows shown as an example never begin with a mark ({shown})")
+    check(got == whole, f"{dst}: nor do the rows of its answer ({got})")
+
+
 def sign_piece(src_px=3.4, angle=0.0, src="출구", text="出口"):
     """A made-up sign: a grey plate on a white page, the line's 96 x 55 box on it, 2 source characters; its measured
     letter size is GIVEN (src_px: 3.4 = the defect's wrong measure; None = not measured), as is its turn."""

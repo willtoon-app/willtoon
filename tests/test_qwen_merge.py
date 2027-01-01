@@ -70,6 +70,43 @@ check(n == 1 and len(nb) == 1 and nb[0]["kind"] == "sfx" and nb[0]["bubble"] is 
 check(len(new["blocks"]) == 3 and {b["src"] for b in new["blocks"]} >= {"ab", "cd"}, "…the app's blocks stay")
 check(int((tm == nb[0]["id"]).sum()) == 40 * 100, "…its box fills the text mask")
 check(any(u["blocks"] == [nb[0]["id"]] for u in new["units"]), "…and it is a unit of its own")
+# ---- what the app's own reader had read where the finds stand now stays in the layout (a third reading: translate.apply_piece_reading)
+def read_there(finds, src="ja", texts=("ab", "cd"), third=None):   # -> {the finds' texts: the reader's}, over the page's caption (1) and balloon (2)
+    lay, im, bl, tl = page()
+    lay["src"] = src
+    if third:   # (the caption in two blocks, its second half named first)
+        lay["blocks"] = [blk(3, [62, 340, 140, 555], vertical=True, src=third)] + lay["blocks"]
+        lay["blocks"][1]["bbox"] = [62, 125, 140, 335]
+        lay["units"][0]["blocks"] = [1, 3]
+    for b, t in zip([b for b in lay["blocks"] if b["id"] < 3], texts):
+        b["src"] = t
+    new, _tm, _n = M.merge_page(lay, [{"box": b, "text": t, "kind": "text", "score": 0.9} for b, t in finds], im, bl, tl, dict(OPTS, src=src, rtl=src == "ja"))
+    at = {b["id"]: b for b in new["blocks"]}
+    assert all(at[i].get("found") for g in new.get("reader_saw", []) for i in g["blocks"]) and new.get("reader_saw") != []
+    return {" ".join(at[i]["src"] for i in g["blocks"]): g["src"] for g in new.get("reader_saw", [])}
+
+
+CAPTION, BALLOON = [62, 125, 140, 555], [408, 398, 432, 472]
+for finds, kw, want, why in (
+        ([(CAPTION, "xy"), (BALLOON, "cz")], {}, {"xy": "ab", "cz": "cd"}, "the reader's text stays beside the find that replaces its block"),
+        ([(CAPTION, "xy")], {}, {"xy": "ab"}, "... a block no find replaces is not named"), ([([300, 600, 340, 700], "xy")], {}, {}, "... nor a find where the reader had read nothing"),
+        ([(CAPTION, "xy")], {"texts": ("…", "cd")}, {}, "... or no letters"),
+        ([([408, 398, 432, 432], "xy"), ([408, 438, 432, 472], "vw")], {"texts": ("ab", "cdef"), "src": "ko"}, {"xy vw": "cdef"}, "two finds on one block: one text for both"),
+        ([(CAPTION, "xyvw")], {"third": "ef"}, {"xyvw": "abef"}, "two blocks under one find: both, in reading order"),
+        ([(CAPTION, "xyvw")], {"texts": ("", "cd"), "third": "ef"}, {}, "... one of them without a text: none"),
+        *(([(CAPTION, "xy")], {"src": x}, {"xy": "ab"}, f"... {x}: kept") for x in ("ko", "zh-hans", "zh-hant")),
+        *(([(CAPTION, "xy")], {"src": x}, {}, f"... {x}: not kept, spelled scripts do not use it") for x in ("en", "fr", "vi"))):
+    got = read_there(finds, **kw)
+    check(got == want, f"{why} ({got})")
+lay, im, bl, tl = page()
+lay["reader_saw"] = [{"blocks": [1], "src": "ab"}]
+lay["blocks"][0]["found"] = True
+new, _tm, _n = M.merge_page(lay, [{"box": CAPTION, "text": "xy", "kind": "text", "score": 0.9}], im, bl, tl, dict(OPTS, src="ja", rtl=True))
+check("reader_saw" not in new and lay["reader_saw"], "a page merged a second time: the list of the run before goes out, and a find's own text is not the reader's")
+SEEN = {"blocks": [blk(i, (0, 0, 9, 9), src=t) for i, t in ((1, "ab"), (2, "cd"), (3, "ef"), (4, "gh"))], "units": [{"blocks": [3, 1]}]}
+check(M.reader_saw(SEEN, {1: [5], 2: [6]}, {5}, "") == [({6}, "cd")], "a piece whose text was put together with the reader's (rules c and h) has no third reading")
+check(M.reader_saw(SEEN, {1: [5, 6], 2: [7], 3: [6, 8]}, set(), " ") == [({5, 6, 8}, "ef ab"), ({7}, "cd")], "blocks and finds in a chain stand together, in the reader's order")
+
 # 🖼 the ground mark (worker/ground.py, art_text): only the merge's new pieces get one; a carried piece keeps the reader's
 lay, im, bl, tl = page()
 lay["units"][0]["ground"] = "art"
@@ -116,6 +153,78 @@ got = clapped(NEAR, said=False)
 check(len(got[0]) == 1 and "뿅" in got[0][0], f"a balloon without other words keeps it ({got})")
 got = clapped(NEAR, kind="bubble")
 check(len(got[0]) == 1 and "뿅" in got[0][0], f"what the finder calls no sound is left as it was ({got})")
+
+
+# ---- a balloon's last line whose box lies past the balloon (the finder's steps are wider than the lines stand apart)
+def stepped(said, rows, step=40, down=False, past=None, aids=False, src="de", kind="bubble", gap=0, high=26, wide=(230, 370), bmap=True, deep=26):
+    """A balloon (200, 300, 400, 440; down: its columns from right to left) with `rows` lines of ink 24 apart, on a drawing; the finder's boxes of `said`
+    in steps of `step`, the last line's (a list: words side by side) `gap` farther on. past: ink under the balloon, as a cry there has; aids: columns half as wide beside them."""
+    im, bl = np.full((H, W, 3), (160, 150, 120), np.uint8), np.zeros((H, W), np.uint8)
+    im[300:441, 200:401], bl[300:441, 200:401] = 255, 1
+    for r in range(rows):
+        for x in range(232, 366, 20):
+            im[318 + 24 * r:(330 if aids else 334) + 24 * r, x:x + 14] = 20
+        if aids:
+            im[333 + 24 * r:339 + 24 * r, 232:366] = 20
+    if past:
+        im[past[1]:past[3], past[0]:past[2]] = 20
+    fs = []
+    for n, words in enumerate(said):
+        ws = words if isinstance(words, list) else [words]
+        y, w = 313 + step * n + (gap if n == len(said) - 1 else 0), (wide[1] - wide[0]) / len(ws)
+        fs += [{"box": [wide[0] + w * k, y, wide[0] + w * (k + 1) - 4, y + (high if n == len(said) - 1 else deep)], "text": t, "kind": kind if n == len(said) - 1 else "bubble", "score": 1.0} for k, t in enumerate(ws)]
+    if down:   # (the page turned: rows become columns, the first one on the right)
+        im, bl = im.transpose(1, 0, 2)[:, ::-1].copy(), bl.T[:, ::-1].copy()
+        for f in fs:
+            x0, y0, x1, y1 = f["box"]
+            f["box"] = [H - y1, x0, H - y0, x1]
+    h, w = bl.shape
+    ys, xs = np.nonzero(bl)
+    lay = {"page": "001", "w": w, "h": h, "src": src, "ocr": "", "panels": [[0, 0, w, h]], "blocks": [], "units": [],
+           "bubbles": [{"bbox": [int(xs.min()), int(ys.min()), int(xs.max()), int(ys.max())]}]}
+    new, tm, _n = M.merge_page(lay, fs, im, bl if bmap else None, np.zeros_like(bl, np.int32), dict(OPTS, src=src, rtl=down))
+    return [" ".join(u["src"].split()) for u in new["units"] if u["bubble"] == 0], [u["src"] for u in new["units"] if u["bubble"] is None], int(((tm > 0) & (bl == 0)).sum())
+
+
+FOUR = ["Heute regnet", "es sehr, wir", "gehen lieber", "nach Hause."]
+got = stepped(FOUR, 4)
+check(got == (["Heute regnet es sehr, wir gehen lieber nach Hause."], [], 0), f"four lines of ink, the fourth box lies past the balloon: its last line, nothing beside it is marked as letters ({got})")
+got = stepped(FOUR[:3] + [["nach", "Hause."]], 4)
+check(got == (["Heute regnet es sehr, wir gehen lieber nach Hause."], [], 0), f"... boxed word by word: both words, in order ({got})")
+got = stepped(["今日は雨", "だから", "もう家に", "帰ろうよ"], 4, down=True, src="ja")
+check([t.replace(" ", "") for t in got[0]] == ["今日は雨だからもう家に帰ろうよ"] and got[1:] == ([], 0), f"... in columns: the last one on the left ({got})")
+CRY = ["Komm her!", "Schnell!", "Lauf!", "Lauf!"]
+got = stepped(CRY, 3, past=(240, 446, 360, 462))
+check(got[:2] == (["Komm her! Schnell! Lauf!"], ["Lauf!"]), f"a cry said again under the balloon, a box for each line of ink in it: both stay ({got})")
+got = stepped(CRY, 4, step=24)
+check(got[:2] == (["Komm her! Schnell! Lauf! Lauf!"], []), f"a cry said twice in the balloon stays twice in it ({got})")
+got = stepped(["今日は雨", "だから", "帰ろうよ", "帰ろうよ"], 3, down=True, src="ja", aids=True, past=(240, 446, 360, 462))
+check(len(got[1]) == 1, f"reading aids beside the columns are no line left over: the cry stays beside it ({got})")
+for what, kw in (("a sound", {"kind": "sfx"}), ("farther off than a line", {"gap": 24}), ("in letters twice as large", {"high": 56}), ("no map of the balloons", {"bmap": False})):
+    got = stepped(FOUR, 4, **kw)
+    check(len(got[1]) == 1, f"the same box, {what}: it stays beside the balloon ({got})")
+got = stepped(["Heute regnet es sehr,\nwir gehen", "lieber", "nach", "Hause."], 4)
+check(len(got[1]) == 1, f"a find of several lines in the balloon: its lines are not counted, all stays as it was ({got})")
+got = stepped(["Heute regnet es sehr, wir", "gehen lieber nach Hause.", "Lauf schnell, lauf!"], 4, step=48, gap=24, high=50, deep=50, past=(240, 446, 360, 476))
+check(len(got[0]) == 1 and len(got[1]) == 1, f"... also when the finder named no line breaks in them: a text of their size right under the balloon stays beside it ({got})")
+
+def moved(down):   # (four lines of ink, three boxes on them, the fourth past the balloon) -> (that box, the last one in the balloon)
+    im, bl = np.full((H, W, 3), (160, 150, 120), np.uint8), np.zeros((H, W), np.uint8)
+    im[300:441, 200:401], bl[300:441, 200:401] = 255, 1
+    for n in range(4):
+        im[318 + 24 * n:333 + 24 * n, 240:360] = 0
+    boxes = [[230, 313 + 32 * n, 370, 343 + 32 * n] for n in range(3)] + [[230, 411, 370, 441]]
+    if down:
+        im, bl = im.transpose(1, 0, 2)[:, ::-1].copy(), bl.T[:, ::-1].copy()
+        boxes = [[H - 1 - b[3], b[0], H - 1 - b[1], b[2]] for b in boxes]
+    fs = [{"box": [float(v) for v in b], "text": x, "kind": "bubble", "score": 1.0} for b, x in zip(boxes, ["今日は雨", "だから", "早くに", "帰ろうよ"])]
+    return M.next_line({"src": "ja"}, fs, [0, 0, 0, None], im, bl).get(3, (0, None))[1], boxes[2]
+
+
+got, last = moved(False)
+check(bool(got) and got[3] <= last[3] + 0.5 and got[1] + got[3] > last[1] + last[3], f"the last line's box: no farther out than the balloon's own, its middle past the last one's ({got}, the last {last})")
+got, last = moved(True)
+check(bool(got) and got[0] >= last[0] - 0.5 and got[0] + got[2] < last[0] + last[2], f"... and a column's ({got}, the last {last})")
 
 # a kept sound's box over half a sign: the sign's letters are the sign's, whichever the finder names first; a small sound in a text's large box stays the sound's
 for name, sound, words in (("a sound's large box over half a sign", [120, 560, 330, 760], [250, 640, 460, 672]), ("a small sound in a text's large box", [250, 640, 300, 672], [120, 560, 330, 760])):
@@ -583,6 +692,145 @@ for left, right, r in ((250, 320, 50), (270, 350, 70), (290, 320, 70)):
     check(same[0] is lay, f"one balloon behind two heads, a round bite on each side ({left}, {right}, {r}), three paragraphs: it stays one")
 
 
+
+# (the finder counts its rows evenly from the first to the last: with a wide gap between two joined balloons a box of it lies across the joint. And texts
+# it gave one by one, near each other, with two flat notches between them. Seen on drawn pages on 12-31: one balloon stayed empty)
+ROWS7 = ["Bring bread.", "Not today, no", "Come home!", "It is late now", "The oven is", "still warm and", "smells good."]
+
+
+def grown_two(shape, rows, many, evenly=True):
+    """Words `rows` [(middle, top)] on `shape`; one find for each `many` rows, its box counted evenly over all of them or drawn close."""
+    said = [(x - 5 * len(w), y, len(w)) for (x, y), w in zip(rows, ROWS7)]
+    im, finds, k = written(shape, said), [], 0
+    top, high = rows[0][1] - 4, (rows[-1][1] - rows[0][1] + 28) / len(rows)
+    for n in many:
+        mine = said[k:k + n]
+        y0, y1 = (top + k * high, top + (k + n) * high) if evenly else (mine[0][1] - 4, mine[-1][1] + 24)
+        finds.append({"box": [min(r[0] for r in mine) - 4.0, y0, max(r[0] + 10 * r[2] for r in mine) + 4.0, y1], "text": "\n".join(ROWS7[k:k + n]), "kind": "bubble", "score": 1.0})
+        k += n
+    ys, xs = np.nonzero(shape)
+    lay = {"page": "001", "w": W, "h": H, "src": "en", "panels": [[0, 0, W, H]], "blocks": [], "units": [],
+           "bubbles": [{"bbox": [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1], "score": 0.9}]}
+    return lay, finds, im, shape.astype(np.uint8)
+
+
+def oval(cx, cy, rx, ry):
+    return ((xx - cx) / rx) ** 2 + ((yy - cy) / ry) ** 2 <= 1
+
+
+def stands(lay, finds, im, bl):
+    """-> (the finds as they are cut by, the words of each balloon)."""
+    put = M.on_rows(lay, finds, im, bl)
+    new_lay, bl2 = M.cut_joined(lay, M.part_finds(lay, put, im, bl), im, bl)
+    units = M.merge_page(new_lay, put, im, bl2, None, opts)[0]["units"]
+    return put, sorted((u["bubble"], u["src"].replace("\n", " ")) for u in units)
+
+
+for above, joint in ((2, 60), (2, 68), (4, 60)):
+    many = 7 if above == 2 else 6
+    ys = [100 + 25 * i for i in range(above)]
+    ys += [ys[-1] + joint + 25 * i for i in range(many - above)]
+    rows = [(230 if i < above else 260, y) for i, y in enumerate(ys)]
+    a, b, c, d = ys[0] - 26, ys[above - 1] + 20 + 0.32 * joint, ys[above] - 0.32 * joint, ys[-1] + 46
+    shape = oval(230, (a + b) / 2, 120, (b - a) / 2) | oval(260, (c + d) / 2, 130, (d - c) / 2)
+    lay, finds, im, bl = grown_two(shape, rows, [1] * many)
+    check(len(M.cut_joined(lay, finds, im, bl)[0]["bubbles"]) == 1, f"{above} rows and {many - above} in two joined balloons {joint} apart, a find for each row, counted evenly: by its boxes one balloon")
+    put, got = stands(lay, finds, im, bl)
+    check(got == [(0, " ".join(ROWS7[:above])), (1, " ".join(ROWS7[above:many]))], f"... the boxes on their own rows: each balloon its own words ({got})")
+    on = [(f["box"][1] < y + 4 and y + 16 < f["box"][3], f["box"][3] - f["box"][1] < 30) for f, (_x, y) in zip(put, rows)]
+    check(all(p and q for p, q in on) and [f["text"] for f in put] == [f["text"] for f in finds] and finds[0]["box"][1] == ys[0] - 4, "... each box round its row, no word changed, the given finds untouched")
+    less = [dict(f) for f in finds[:-2]] + [dict(finds[-1], text=" ".join(ROWS7[many - 2:many]))]
+    check(M.on_rows(lay, less, im, bl) is less, "... fewer lines than rows are drawn: nobody can tell which is whose, the finds as they are")
+    drawn = [dict(f, kind="sfx") if i == 1 else f for i, f in enumerate(finds)]
+    check(M.on_rows(lay, drawn, im, bl) is drawn, "... a drawn sound among them: the same")
+    check(M.on_rows(lay, finds, im, None) is finds and M.on_rows(lay, finds[:1], im, bl) is not None and M.on_rows(dict(lay, bubbles=[]), finds, im, bl) is finds, "... no map, one find, no balloon: no fault")
+one = oval(245, 200, 170, 150)
+rows = [(245, y) for y in (100, 125, 150, 200, 225, 250, 275)]
+for what, shape in (("one balloon", one), ("one balloon behind a head", one & ~oval(75, 185, 50, 40))):
+    for many in ([1] * 7, [3, 4]):
+        lay, finds, im, bl = grown_two(shape, rows, many)
+        put, got = stands(lay, finds, im, bl)
+        check(put is finds and {b for b, _t in got} == {0}, f"{what}, a wide gap between its rows, {len(many)} finds: it stays one, no box moved")
+flat = [((200, 120), (225, 156), (250, 192))]
+for at in flat:
+    shape = oval(*at[0], 105, 24) | oval(*at[1], 105, 24) | oval(*at[2], 105, 24)
+    lay, finds, im, bl = grown_two(shape, [(x, y - 10) for x, y in at], [1] * 3, evenly=False)
+    put, got = stands(lay, finds, im, bl)
+    check(got == [(i, ROWS7[i]) for i in range(3)], f"three flat balloons close together, two shallow notches at each joint, a find each: three ({got})")
+    kept, detect.LOBE_FINDS = detect.LOBE_FINDS, ()
+    few = len(M.cut_joined(lay, M.part_finds(lay, finds, im, bl), im, bl)[0]["bubbles"])
+    detect.LOBE_FINDS = kept
+    check(few < 3, f"... by the rules for the reader's own texts alone they are not ({few})")
+block = lambda cx, cy, rx, ry: (abs(xx - cx) / rx) ** 6 + (abs(yy - cy) / ry) ** 6 <= 1
+far = [(oval(230, 130, 130, 56) | block(x, 195, rx, 32), [(230, 100), (230, 125), (230, 150), (x, 193)], [3, 1]) for x, rx in ((250, 52), (262, 60))]
+near = [(oval(170, 138, 88, 62) | oval(170 + dx, 178 + dy, 88, 62), [(170, 110), (170, 135), (170, 160)] + [(170 + dx, y + dy) for y in (142, 167, 192)], [3, 3]) for dx, dy in ((95, 40), (80, 43))]
+for what, both in (("the lower one hardly wider than its neck, the texts well apart", far), ("texts close together, a narrow neck between deep notches", near)):
+    for shape, rows, many in both:
+        lay, finds, im, bl = grown_two(shape, rows, many, evenly=False)
+        put, got = stands(lay, finds, im, bl)
+        check(got == [(0, " ".join(ROWS7[:3])), (1, " ".join(ROWS7[3:sum(many)]))], f"two joined balloons, {what}: two ({got})")
+for one, y0 in ((block(240, 182, 110, 78), 157), (block(240, 182, 110, 78), 182), (oval(240, 182, 120, 85), 182)):
+    left, right = np.flatnonzero(one[y0])[[0, -1]]
+    lay, finds, im, bl = grown_two(one & ~oval(left, y0, 20, 16) & ~oval(right, y0, 20, 16), [(240, y) for y in (134, 159, 184, 209)], [1] * 4, evenly=False)
+    put, got = stands(lay, finds, im, bl)
+    check({b for b, _t in got} == {0}, f"one balloon with a bite on either side between two of its rows, a find for each row: it stays one ({got})")
+for (rx, ry), (x, y, rx2) in (((105, 30), (240, 156, 70)), ((110, 34), (225, 160, 65))):
+    both, rows = oval(200, 120, rx, ry) | oval(x, y, rx2, ry), [(200, 110), (x, y - 10)]
+    lay, finds, im, bl = grown_two(both, rows, [1] * 2, evenly=False)
+    put, got = stands(lay, finds, im, bl)
+    check(got == [(0, ROWS7[0]), (1, ROWS7[1])], f"a small balloon deep in a wide one, nearly as full as one balloon, a find each: two ({got})")
+    whole = oval((200 + x) / 2, (120 + y) / 2, rx + 30, ry + 32)
+    for what, shape in (("one oval round the same words", whole), ("... with a head before it", whole & ~oval((200 + x) / 2 - rx - 20, (120 + y) / 2, 40, 26))):
+        lay, finds, im, bl = grown_two(shape, rows, [1] * 2, evenly=False)
+        put, got = stands(lay, finds, im, bl)
+        check({b for b, _t in got} == {0}, f"{what}: it stays one ({got})")
+
+
+# (two joined balloons that the reader told apart, and the finder gave one box with the words of both: all of them stood in one, the other stayed empty)
+def both_in_one(text, reads, cut=(3, 4), slips=None):
+    """Seven rows in two joined balloons, each half with a text of the reader's (`reads`), one find `text` over both."""
+    ys = [100, 125, 150, 210, 235, 260, 285]
+    rows = [(230 if i < 3 else 260, y) for i, y in enumerate(ys)]
+    shape = oval(230, 131, 120, 57) | oval(260, 262, 130, 70)
+    lay, finds, im, bl = grown_two(shape, rows, cut, evenly=False)
+    lay2, bl2 = M.cut_joined(lay, finds, im, bl)
+    assert len(lay2["bubbles"]) == 2
+    b0, b1 = finds[0]["box"], finds[1]["box"]
+    blocks = [dict(id=i, kind="bubble", bubble=i, bbox=list(b), src=r, order=i, vertical=False) for i, (b, r) in enumerate(zip((b0, b1), reads))]
+    one = {"box": [min(b0[0], b1[0]) - 6, b0[1] - 4, max(b0[2], b1[2]) + 6, b1[3] + 4], "text": text, "kind": "bubble", "score": 1.0}
+    return dict(lay2, blocks=blocks), one, im, bl2, (b0, b1)
+
+
+up, low = " ".join(ROWS7[:3]), " ".join(ROWS7[3:])
+for what, text, reads in (("read well", f"{up} {low}", (up, low)), ("in the finder's lines", "\n".join(ROWS7), (up, low)), ("the lower one first", f"{low} {up}", (up, low)),
+                          ("with slips", f"{up} {low}", ("Bring bnead. Not tolay, no Come hone", "lt is lale now The ovon is still warn and smells g00d")),
+                          ("a row of each missed", "\n".join(ROWS7), ("Bring bread. Not today, no", "The oven is still warm and smells good."))):
+    lay, one, im, bl, (b0, b1) = both_in_one(text, reads)
+    check(len({u["bubble"] for u in M.merge_page(lay, [one], im, bl, None, opts)[0]["units"]}) == 1, f"one find over two joined balloons, {what}: as it was given all its words stand in one")
+    got = M.one_each(lay, [one], im, bl)
+    units = M.merge_page(lay, got, im, bl, None, opts)[0]["units"]
+    check(sorted((u["bubble"], u["src"].replace("\n", " ")) for u in units) == [(0, up), (1, low)], f"... parted by what was read in each: each balloon its own ({[g['text'][:9] for g in got]})")
+    check(all(detect._iou(g["box"], b0 if g["text"].startswith("Bring") else b1) > 0.75 for g in got) and one["text"] == text, "... each on the place of its letters, the given find untouched")
+for what, text, reads in (("nothing of it was read", f"{up} {low}", ("Quite other words here", "and nothing like it at all")), ("the words of one alone", up, (up, low)),
+                          ("a word of the other's by chance", f"{up} {low}", (f"{up} {low}", "now"))):
+    lay, one, im, bl, _b = both_in_one(text, reads)
+    given = [one]
+    check(M.one_each(lay, given, im, bl) is given, f"one find over two joined balloons, {what}: as it is")
+lay, one, im, bl, (b0, b1) = both_in_one(f"{up} {low}", (up, low))
+for what, given, on in (("the other balloon has its own find", [one, {"box": list(b1), "text": low, "kind": "bubble", "score": 1.0}], lay), ("a drawn sound", [dict(one, kind="sfx")], lay),
+                        ("no words", [dict(one, text="")], lay), ("the reader read only one of them", [one], dict(lay, blocks=lay["blocks"][:1])),
+                        ("the other is a drawing", [one], dict(lay, bubbles=[lay["bubbles"][0], dict(lay["bubbles"][1], drawn=True)]))):
+    check(M.one_each(on, given, im, bl) is given, f"... {what}: as it is")
+check(M.one_each(lay, given, im, None) is given, "... no map: no fault")
+as_read = lambda text, reads, spaced=False: M.parted_text(text, [M.letters_of(r) for r in reads], spaced, [len(r) for r in reads])
+check(as_read("パンがやけましたかごをもっていってね", ("かごをもっていってね", "パンがやけました")) == ["かごをもっていってね", "パンがやけました"], "words without blanks: parted between two letters, each reading's part in the readings' order")
+check(as_read("面包烤好了快把篮子拿来", ("面包烤好", "把篮子拿来")) == ["面包烤好了", "快把篮子拿来"], "letters that nobody read go by the room in each balloon")
+check(as_read("パンがやけたってかごをもって", ("パンがやけ", "かごをもって"))[1][0] not in M.NO_START, "... never before a letter that no word begins with")
+check(as_read("パンがやけたよ。\nんっ、いいにおい！", ("パンがやけたよ", "んっいいにおい")) == ["パンがやけたよ。", "んっ、いいにおい！"], "... only where the sentence before is over")
+check(as_read(" ".join(ROWS7), (ROWS7[0] + ROWS7[1], ROWS7[2] + ROWS7[3], "".join(ROWS7[4:])), True) == [" ".join(ROWS7[:2]), " ".join(ROWS7[2:4]), " ".join(ROWS7[4:])], "three balloons: three parts")
+check(as_read("Bread", ("Bread", "Bread"), True) is None and as_read("", ("Bread", "now"), True) is None, "one word is never parted")
+
+
 egg = ((xx - 260) / 170) ** 2 + ((yy - 330) / 60) ** 2 <= 1
 im = written(egg, [(170, 300, 18), (150, 334, 22)])
 im[190:240, 180:330:12] = (240, 200, 60)   # (the drawn sound over it)
@@ -636,6 +884,20 @@ for reader, blocks in (("read well", READ), ("the sound misread", [READ[0], dict
 for form, text in (("one line", "Krring !! " + SAID), ("two lines", "Krring !!\n" + SAID), ("the sound last", SAID + " Krring !!")):
     got, us = parted(dict(lay, blocks=[dict(READ[0])]), [dict(finds[0], text=text)])
     check(as_it_should(us) and all(80 <= bx[0] and bx[2] <= 460 for _k, b, _t, bx in us if b is None), f"... the reader never saw the sound, {form}: it stands over the balloon, inside the panel ({us})")
+
+
+def sound_lent(src, words, sound, text):   # -> [the texts of the app's own reader that stay, as a third reading], the sound's line
+    blocks = [dict(READ[0], src=words), dict(READ[1], src=sound, kind="sfx")]
+    one = dict(lay, src=src, blocks=blocks)
+    new = M.merge_page(one, M.parted_outside(one, M.sound_beside(one, [dict(finds[0], text=text)], im, bl), im, bl), im, bl, None, dict(opts, src=src, sfx=True))[0]
+    return [g["src"] for g in new.get("reader_saw", [])], [u["src"] for u in new["units"] if u["bubble"] is None]
+
+
+for src, words, sound in (("ko", "오늘은 정말 추우니까 모자와 장갑을 챙겨 가거라", "덜킥덜킥"), ("zh-hans", "今天外面非常冷你要记得带上帽子和手套再出门", "轰陸")):
+    got = sound_lent(src, words, sound, words)
+    check(got == ([words], [sound]), f"... {src}, the finder left the sound out, its line has the reader's own text: that text is no second witness against the copy ({got})")
+    got = sound_lent(src, words, sound, sound + "\n" + words)
+    check(sorted(got[0]) == sorted([words, sound]) and got[1] == [sound], f"... {src}, the finder named the sound itself: both readings stay ({got})")
 more = bl.copy()
 more[600:700, 100:300] = 7
 got, us = parted(dict(lay, blocks=[dict(b) for b in READ]), [dict(finds[0], text="Krring !! " + SAID)], bl=more)
@@ -724,6 +986,12 @@ taken[100:500, 100:104] = 1
 taken[120:220, 120:300], taken[300:420, 250:480] = 2, 3
 check([M.balloon_at(b, bubbles, taken) for b in ([130, 130, 290, 210], [260, 310, 470, 410], [130, 430, 240, 480])] == [1, 2, 0], "a balloon whose place others took: its lines go to those, one on open ground stays with it")
 check(M.balloon_at([130, 130, 290, 210], [bubbles[0], dict(bubbles[1], drawn=True)], taken) == 0 and M.balloon_at([130, 130, 290, 210], bubbles[:1], taken) == 0, "... never to a drawing, nor to a number the layout does not have")
+# (two joined balloons below another one: the box of the upper one of the two reaches up over that balloon, its place does not)
+three = [{"bbox": [100, 100, 500, 330], "score": 0.9, "pair": 2}, {"bbox": [110, 100, 310, 200], "score": 0.9}, {"bbox": [250, 330, 480, 420], "score": 0.9, "pair": 0}]
+lies = np.zeros((H, W), np.uint8)
+lies[100:200, 110:310], lies[230:330, 200:500], lies[330:420, 250:480] = 2, 1, 3
+check([M.balloon_at(b, three, lies) for b in ([120, 110, 300, 190], [210, 240, 480, 320], [260, 340, 470, 410])] == [1, 0, 2], "a balloon beside two joined ones keeps its words, also inside the box of one of them")
+check(M.balloon_at([120, 110, 300, 190], [three[0], dict(three[1], drawn=True), three[2]], lies) == 0, "... never to a drawing")
 lay, im, bl, finds = joined(FIRST, SECOND)
 for wrong in (7, -1, "0", True, 1.0, None, [0], 1):   # (a project file can say anything)
     check(M.balloon_at(finds[0]["box"], [lay["bubbles"][0], dict(lay["bubbles"][1], pair=wrong)], bl) == 1, f"a balloon whose other half is {wrong!r}: itself")

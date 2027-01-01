@@ -115,7 +115,7 @@ Willtoon. Every other download holds only the finished pages or parts of them.
 
 ## Exports
 
-**The finished pages:** a project's **⋯** menu → **Download .cbz**; as PNG or JPG pictures in a `.zip`, or as one PDF, they
+**The finished pages:** **Download** beside Reader mode (or a project's **⋯** menu) → **Download .cbz**; as PNG or JPG pictures in a `.zip`, or as one PDF, they
 are in **Export**. The PNG pictures are the
 pages exactly; the JPG file is much smaller (quality 92), for places that take only JPG or small files.
 **Script and cleaned pages** (a project's **⋯** menu → **Export**; on your own PC also through the API, the script also

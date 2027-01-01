@@ -45,7 +45,7 @@ import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
 from .. import langs, line_looks
-from . import contrast
+from . import cjk_break, contrast, letter_h
 from . import letter_spec as L
 from .common import job_options, load_rgb, models_dir, read_json, src_path
 
@@ -506,18 +506,18 @@ class Piece:
         text = self.text.strip().upper() if self.caps else self.text.strip()
         out = []
         if self.vertical and self.can_vertical:
-            letters = [c for c in text if not c.isspace()]
+            letters = cjk_break.pieces(text)
             for n in (1, 2, 3):
                 if n > 1 and len(letters) < 2 * n:
                     break
-                cols = balanced(letters, n, "")
+                cols = [c.strip() for c in balanced(letters, n, "")]
                 sz = self._flat_size(cols, "vertical")
                 if sz:
                     out.append((cols, True, sz[1] / GUIDE_PX))
-        words = text.split()
+        words = letter_h.held(text, self.dst)             # (no row begins with a mark: the model takes these rows over)
         joiner = " "
         if len(words) == 1 and len(text) >= 8 and L.script_of(text) not in ("latin", "cyrillic", "greek"):
-            words, joiner = list(text), ""                # Korean / Japanese / Chinese may break anywhere
+            words, joiner = cjk_break.pieces(text), ""    # Korean / Japanese / Chinese may break anywhere but before such a mark
         last = 0.0
         for n in (1, 2, 3):
             if n > len(words):
@@ -540,6 +540,8 @@ class Piece:
         """The model's object in picture px -> the spec fields in page px (fields line_looks does not know are left out)."""
         s, ox, oy = self.s, float(self.f["crop"][0]), float(self.f["crop"][1])
         out = {k: v for k, v in obj.items() if k in line_looks.SPEC_KEYS or k in line_looks.SPEC_DROPPED}
+        if isinstance(out.get("lines"), list) and all(isinstance(x, str) for x in out["lines"]):
+            out["lines"] = letter_h.rows_kept(out["lines"], self.text, self.dst)
 
         def pt(p):
             if isinstance(p, (list, tuple)) and len(p) == 2 and _num(p[0]) is not None and _num(p[1]) is not None:

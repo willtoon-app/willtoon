@@ -1583,11 +1583,11 @@ def sfx_kept(u, entry, opts):
     """True when a sound effect stays in the source language although 🔊 is on (options.sfx): the piece is kind "sfx",
     marked keep, and has real lettering (not one or two stray letters). With 🔊 on, translate.keep_default keeps such a
     piece only when the model gave no line in the target language: a suspicion either way. Not with 🖼 "speech bubbles
-    and narration only" (art_text.left): there every sound word stays as drawn by the person's choice. Nor a number, an address or
-    a sign read as a sound effect (art_text.same): it stays as printed on purpose."""
+    and narration only" (art_text.left): there every sound word stays as drawn by the person's choice. Nor a number, an address,
+    a sign or words in the target language read as a sound effect (art_text.same): it stays as printed on purpose."""
     opts = opts or {}
     return bool(opts.get("sfx") and (u or {}).get("kind") == "sfx" and (entry or {}).get("keep") and not art_text.left(u, opts)
-                and not art_text.same(u)
+                and not art_text.same(u, opts)
                 and letters((u or {}).get("src")) and not junk_source((u or {}).get("src")))
 
 
@@ -1829,12 +1829,12 @@ _ONE_FORM = str.maketrans("ゐゑをゔぢづぁぃぅぇぉゃゅょっゎđł"
 _ONE_FORM.update({i: _ONE_FORM.get(i - 0x60, i - 0x60) for i in range(0x30A1, 0x30F7)})   # (katakana as hiragana)
 
 
-def _read_letters(t):
+def _read_letters(t, long=False):
     """A reading's letters and digits, one form each, for doubtful_reading: any case, no accents, one kind of kana (old and
-    small ones as the usual ones), no long-sound mark, Traditional characters as the Simplified ones."""
+    small ones as the usual ones), no long-sound mark (`long`: with it), Traditional characters as the Simplified ones."""
     out = []
     for c in unicodedata.normalize("NFKC", t or "").casefold():
-        if c.isalnum() and c != "ー":
+        if c.isalnum() and (long or c != "ー"):
             out.append(unicodedata.normalize("NFD", c)[0] if ord(c) < 0x2000 else _SIMP_OF_TRAD.get(c, c))
     return "".join(out).translate(_ONE_FORM)
 
@@ -1845,10 +1845,12 @@ SEEN_FEW, SEEN_ONE = 2, 20    # … or so many, where the two readings are one t
 GUESS_SHARED, GUESS_MOST = 0.6, 20   # two_guesses
 JUMBLED_LEAST, JUMBLED_SHARED = 6, 0.6   # jumbled: a copy of so many letters or more, this share of them the finder's …
 JUMBLED_BACK, JUMBLED_STRETCH = 2, 7     # … with so many steps back in the finder's text, and fewer letters than this between two of them
+AGAIN_RUN, AGAIN_SHARED = 3, 0.5         # said_again: a stretch of so many letters, in a copy that has this share of its letters from the finder's text
 SEEN_APART = 0.5              # in_the_wrong_piece: two texts with less than this share of their letters in common are two texts
 SEEN_THERE = 0.9              # only_its_own: the share of a neighbour's words that its own text must still say, if it is not what the finder saw
 _RUBY = re.compile("[\u3040-\u309f\u30fc]+")
 _KANJI = re.compile("[\u3005\u3400-\u9fff]*")
+_HAN, _KANA_HAN = re.compile("[\u3400-\u9fff]"), re.compile("[\u3041-\u3096\u30a1-\u30fa\u3400-\u9fff]")
 _OPENS = "\"'([{\u300c\u300e\uff08\u3010\u201c\u2018\u00bf\u00a1"
 _SPELT = re.compile("[^\\W\\d_\u1100-\u11ff\u3040-\u30ff\u3130-\u318f\u3400-\u9fff\uac00-\ud7af]")   # a letter of a script whose words stand apart
 
@@ -2278,6 +2280,63 @@ def jumbled(copy, finder):
         i += size or 1
     back = sum(at < end and not (at in begins.values() and at < begins.get(end, 0)) for (_s, end), (at, _e) in zip(runs, runs[1:]))
     return back >= JUMBLED_BACK and len(b) < JUMBLED_STRETCH * (back + 1)
+
+
+def said_again(copy, finder):
+    """The translator model's copy of a piece without what it says a second time by a slip: while it writes, the model sometimes takes the letter
+    or the words beside once more. A Chinese character that is its neighbour's double where the finder saw another one -> the finder's
+    character; a stretch of AGAIN_RUN kana or characters and more, twice in a row where the finder saw it once (not once more beside it, a letter or
+    two misread) -> once. Nothing else: kana
+    are often doubled in earnest, and so are words of two letters; a letter that the finder has not seen at all is mostly one it missed; three
+    of a kind are laughter, and a stretch that is itself said twice (clapping) goes on as long as it likes. Only for scripts written without
+    spaces between words: a spelled word has double letters that the finder misses."""
+    a, b = ([(x, i) for i, c in enumerate(t or "") for x in _read_letters(c)] for t in (copy, finder))
+    has, whole = "".join(x for x, _i in a), "".join(x for x, _i in b)
+    if not a or not b or has == whole or max(len(a), len(b)) > READ_MOST:
+        return copy
+    ops = difflib.SequenceMatcher(None, has, whole, autojunk=False).get_opcodes()
+    if sum(i1 - i0 for t, i0, i1, _j0, _j1 in ops if t == "equal") < AGAIN_SHARED * max(len(a), len(b)):
+        return copy
+    written = [copy[i] for _x, i in a]   # (as they stand there: in the letters' one form two kana can look like a double)
+    new = copy
+    for t, i0, i1, j0, j1 in reversed(ops):
+        n, run = i1 - i0, written[i0:i1]
+        if t == "replace" and n == 1 == j1 - j0:
+            c, seen = run[0], finder[b[j0][1]]
+            beside = [i for i, j in ((i0 - 1, j0 - 1), (i1, j1)) if 0 <= i < len(a) and 0 <= j < len(b) and written[i] == c and has[i] == whole[j]]
+            if beside and _HAN.match(c) and _HAN.match(seen) and c * 3 not in "".join(written[max(0, i0 - 2):i1 + 2]):
+                new = new[:a[i0][1]] + seen + new[a[i0][1] + 1:]
+        elif t == "delete" and n >= AGAIN_RUN and "".join(run) not in ("".join(run) * 2)[1:-1] and all(map(_KANA_HAN.match, run)):
+            ahead = i0 >= n and written[i0 - n:i0] == run   # (then the finder's own one ends at j0, else it begins there)
+            near = [whole[max(0, j0 + k * n):max(0, j0 + k * n + n)] for k in ((-2, 0) if ahead else (-1, 1))]
+            if (ahead or written[i1:i1 + n] == run) and not any(2 * _shared(has[i0:i1], w) >= n for w in near):
+                new = new[:a[i0][1]] + new[a[i1][1] if i1 < len(a) else len(copy):]
+    return new
+
+
+THIRD_LOOK = ("ja", "ko", "zh-hans", "zh-hant")   # finder_was_right: not in spelled scripts, where two readers make the same slip more often
+
+
+def finder_was_right(now, finder, reader):
+    """A piece's text and the finder's are two: does the app's own reader, which read the same place before either of them and knows neither
+    (`reader`; "" or None = it read nothing there), say exactly what the finder says? Then two of three agree against the copy. Exactly:
+    letter for letter, the long-sound mark and the marks on kana too. Not where the copy differs from the finder in such marks only: the
+    small reader loses them as the finder does, and the copy has them right."""
+    def bare(t):
+        return "".join(c for c in unicodedata.normalize("NFD", _read_letters(t)) if c not in "\u3099\u309a")
+    saw = _read_letters(finder, long=True)
+    return bool(saw) and _read_letters(reader, long=True) == saw and bare(now) != bare(finder)
+
+
+THIRD_MARK = False   # True: a line gets the mark "Check" because the finder's text went back (finder_was_right). Two of three agree there, and that text was the right one on every line looked at: no mark of its own
+THREE_TEXTS = ("ja", "zh-hans")   # the languages whose lines with three different texts get the mark (three_texts): those where it stood on wrong lines more often than on right ones (not so in Korean; Traditional Chinese had no such line); none: ()
+
+
+def three_texts(now, finder, reader):
+    """Three readings of one piece, and each says something else (`now`: the text it has, `finder`, `reader`: as in finder_was_right)? Nobody
+    can tell which one is right: the text stays, the line is to be looked at. Letters only (_read_letters). Nothing read by the reader says nothing."""
+    a, b, c = (_read_letters(t) for t in (now, finder, reader))
+    return bool(a and b and c) and len({a, b, c}) == 3
 
 
 def doubtful_reading(src, finder):

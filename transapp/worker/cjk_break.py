@@ -6,11 +6,14 @@ Chunks are phrase units (bunsetsu-like) from MeCab (fugashi + unidic_lite): a co
 suffixes and punctuation that follow it; a prefix or an opening bracket goes with the word after it. A chunk longer than
 CAP characters is split at token boundaries, then (a token itself too long) between characters. Every break obeys
 kinsoku: no chunk starts with NO_START, none ends with NO_END, a run of the same mark ("……", "！！", "!?", "――") and a
-1-2 digit / letter run of ASCII stay whole. Without fugashi: one character per chunk, same kinsoku. Never raises.
+word or number of a spelled script (Latin, Cyrillic, Greek: Anna, Zoë, O'Neil) stay whole. Without fugashi: one character
+per chunk, same kinsoku. Never raises.
 
-Whitespace (including U+3000 and newlines) is dropped: "".join(chunks(t)) == "".join(t.split()).
+Whitespace (including U+3000 and newlines) is dropped, but for the space between two words of a spelled script (a name:
+Anna Lee), which is a chunk " " of its own: a line may end there (`segments`).
 """
 import functools
+import unicodedata
 
 CAP = 8   # longest chunk (characters) before it is split further (7 split "深刻なんだから…" inside)
 NO_START = set("、。，．・！？!?）」』】〕〉》ー〜～…‥っゃゅょぁぃぅぇぉッャュョァィゥェォヵヶ々ゝゞ"
@@ -43,8 +46,41 @@ def _get_tagger():
     return _tagger or None
 
 
-def _ascii_word(c):
-    return c.isascii() and c.isalnum()
+def spelled(c):
+    """A letter (or its accent) or a digit of a script that puts spaces between its words: Latin, Cyrillic, Greek. Not the full-width ones."""
+    if c.isascii():
+        return c.isalnum()
+    return (c.isalpha() or unicodedata.combining(c) > 0) and unicodedata.east_asian_width(c) not in "WFH"
+
+
+def _in_word(t, i):
+    """Is the place before index i inside a word of a spelled script, its apostrophe too (O'Neil)?"""
+    a, b = t[i - 1], t[i]
+    if spelled(a) and spelled(b):
+        return True
+    return b in "'’" and spelled(a) and i + 1 < len(t) and spelled(t[i + 1]) or a in "'’" and spelled(b) and i > 1 and spelled(t[i - 2])
+
+
+def segments(text):
+    """The text cut at the spaces that stay: those between two words of a spelled script, marks beside them or not (Anna Lee, Tom & Mia).
+    Every other space goes, as Japanese and Chinese are written; so does one before a mark that may not begin a line, and behind a long dash."""
+    words = str(text or "").split()
+    first = [next((c for c in w if c.isalnum()), "") for w in words]
+    last = [next((c for c in reversed(w) if c.isalnum()), "") for w in words]
+    for k in range(len(words) - 2, -1, -1):   # a word of marks alone (&): what stands behind it, before it
+        first[k] = first[k] or first[k + 1]
+    for k in range(1, len(words)):
+        last[k] = last[k] or last[k - 1]
+    out = words[:1]
+    for k in range(1, len(words)):
+        a, b = last[k - 1], first[k]
+        ends = words[k - 1][-1], words[k][0]
+        if a and b and spelled(a) and spelled(b) and ends[0] not in NO_END and ends[0] not in "—―" and ends[1] not in NO_START \
+                and not any(unicodedata.east_asian_width(c) in "WF" for c in ends):
+            out.append(words[k])
+        else:
+            out[-1] += words[k]
+    return out
 
 
 def is_chinese(lang):
@@ -70,7 +106,7 @@ def break_ok(t, i, kata=True):
         return False
     if a in BANG and b in BANG:
         return False
-    if _ascii_word(a) and _ascii_word(b):
+    if _in_word(t, i):
         return False
     if kata and _kata(a) and _kata(b):   # inside a katakana word (a name, a loan word): whole, unless the run is very long
         s, e = i - 1, i
@@ -179,13 +215,20 @@ def _split(t, cands, pen=None):
     return sorted(cuts)
 
 
+def _spaced(text, cut):
+    """Each segment of the text cut by `cut`, a chunk " " between two."""
+    out = []
+    for k, t in enumerate(segments(text)):
+        out += ([" "] if k else []) + list(cut(t))
+    return out
+
+
 @functools.lru_cache(maxsize=4096)
 def _chunks(text, zh=False):
-    t = "".join(text.split())
-    if not t:
-        return ()
-    if zh:   # a Chinese target: one character per chunk, kinsoku kept, a Latin word / a number whole
-        return _zh_chunks(t)
+    return tuple(_spaced(text, _zh_chunks if zh else _ja_chunks))   # (Chinese: one character per chunk)
+
+
+def _ja_chunks(t):
     toks = _tokens(t)
     if toks is None:   # fallback: every allowed boundary between characters
         out, s = [], 0
@@ -236,13 +279,11 @@ def _chunks(text, zh=False):
 
 def _zh_chunks(t):
     """A Chinese line: one character per chunk (a break between any two characters), except that a NO_START mark joins the
-    character before it, a character after a NO_END one joins it, and a run of Latin letters or digits stays whole."""
+    character before it, a character after a NO_END one joins it, and a word or number of a spelled script stays whole."""
     out = []
-    for c in t:
-        if c.isspace():
-            continue
+    for i, c in enumerate(t):
         prev = out[-1] if out else ""
-        if prev and (c in NO_START or prev[-1] in NO_END or (_ascii_word(c) and _ascii_word(prev[-1]))):
+        if prev and (c in NO_START or prev[-1] in NO_END or _in_word(t, i)):
             out[-1] = prev + c
         else:
             out.append(c)
@@ -250,7 +291,7 @@ def _zh_chunks(t):
 
 
 def chunks(text, lang="ja"):
-    """The text (whitespace dropped) cut into unbreakable chunks. `lang` is the target language: a Chinese target is cut one
+    """The text cut into unbreakable chunks (the spaces: `segments`). `lang` is the target language: a Chinese target is cut one
     character at a time (is_chinese), every other language by the Japanese tagger. Never raises."""
     try:
         return list(_chunks(str(text or ""), is_chinese(lang)))
@@ -262,19 +303,21 @@ def chunks(text, lang="ja"):
 SHORT = 8   # a line of at most this many characters (a shout, a name in a small balloon) may break inside its words
 
 
+def pieces(text):
+    """The text cut at every place kinsoku allows, inside words and katakana words too (the spaces: `segments`)."""
+    return _spaced(text, _pieces)
+
+
+def _pieces(t):
+    cuts = [0] + [i for i in range(1, len(t)) if break_ok(t, i, kata=False)] + [len(t)]
+    return [t[a:b] for a, b in zip(cuts, cuts[1:]) if b > a]
+
+
 def fine_chunks(text, lang="ja"):
     """A short line cut at every place kinsoku allows, inside words and katakana words too (as a letterer sets キャン /
     ディ！ in two columns of a small round balloon rather than tiny letters); None for a longer line."""
     t = "".join(str(text or "").split())
-    if not t or len(t) > SHORT:
-        return None
-    out, s = [], 0
-    for i in range(1, len(t)):
-        if break_ok(t, i, kata=False):
-            out.append(t[s:i])
-            s = i
-    out.append(t[s:])
-    return out
+    return pieces(text) if 0 < len(t) <= SHORT else None
 
 
 def word_chunks(text, lang="ja"):
@@ -282,7 +325,7 @@ def word_chunks(text, lang="ja"):
     than コミで / す！. None for a longer line, without the tagger, or when that gives no more breaks than `chunks`. A
     Chinese target has no tagger of its own: its lines break one character at a time (chunks), so this is None there."""
     t = "".join(str(text or "").split())
-    if not t or len(t) > SHORT or is_chinese(lang):
+    if not t or len(t) > SHORT or is_chinese(lang) or len(segments(text)) > 1:
         return None
     try:
         toks = _tokens(t)

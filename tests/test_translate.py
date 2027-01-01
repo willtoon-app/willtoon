@@ -339,6 +339,15 @@ check(got[:3] == ["(14) One day", "(19, 20) they went into the forest", "(3) All
 check(got[3:] == ["Yes", "", "Three people came"], f"... never in a balloon, on an empty line, or for a number in a sentence ({got[3:]})")
 col = translate.collect({"lines": [{"id": 2, "text": "숲으로 갔다"}], "names": []}, n_units, {"src": "ja", "dst": "ko"})
 check(col["units"]["2"]["tr"] == "(19・20) 숲으로 갔다", f"... in Korean the numbers stay as printed ({col['units']['2']['tr']})")
+# a footnote's star the model left out is back at its end of the line; never doubled, never for two stars, a short sound, or against a comment
+f_units = [{"id": 1, "kind": "text", "bubble": 0, "src": "Our bakery is open every single day!*"}, {"id": 2, "kind": "text", "bubble": None, "src": "*But closed on Mondays."},
+           {"id": 3, "kind": "text", "bubble": 1, "src": "The oven never sleeps.*"}, {"id": 4, "kind": "text", "bubble": 2, "src": "*I hope the bread is fine*"},
+           {"id": 5, "kind": "text", "bubble": 3, "src": "crunch*"}, {"id": 6, "kind": "text", "bubble": 4, "src": "What a d*rn good loaf"},
+           {"id": 7, "kind": "text", "bubble": 5, "src": "We also sell honey cake.*", "wish": {"now": "Auch Honigkuchen.*", "note": "no star"}}, {"id": 8, "kind": "text", "bubble": 6, "src": "We are never late.*"}, {"id": 9, "kind": "text", "bubble": 7, "src": "Where the h* is my honey cake"}, {"id": 10, "kind": "text", "bubble": 8, "src": "Who burnt the b*"}]
+f_lines = ["Unsere Bäckerei hat jeden Tag offen!", "Nur montags nicht.", "Der Ofen schläft nie.*", "Hoffentlich ist das Brot gut", "knusper", "Was für ein gutes Brot", "Auch Honigkuchen.", "", "Wo ist mein Honigkuchen", "Wer hat das verbrannt"]
+col = translate.collect({"lines": [{"id": i + 1, "text": t} for i, t in enumerate(f_lines)], "names": []}, f_units, {"src": "en", "dst": "de"})
+got = [col["units"][str(i)]["tr"] for i in range(1, 11)]
+check(got == ["Unsere Bäckerei hat jeden Tag offen!*", "*Nur montags nicht.", *f_lines[2:]], f"a footnote's star stays at its end of the line ({got})")
 check(translate.keep_default(s_units[0], {"sfx": True}) is True, "keep_default without a line: the old rule (unsure = kept)")
 ut3 = translate.user_text(units[:1], "ja", "ko", {"タロウ": "타로", "ねえまって": "네에맛테", "あっにげろ！": "앗, 도망쳐!"})
 check("タロウ = 타로" in ut3 and "ねえまって" not in ut3 and "にげろ" not in ut3,

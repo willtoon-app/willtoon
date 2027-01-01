@@ -372,9 +372,11 @@ function mgNowLists() {
   MG.jobs.forEach((j) => { if (mgJobActive(j) && j !== run && !wait.includes(j)) wait.push(j); });
   wait.push(...later.filter((j) => j !== run));
   const now = Date.now() / 1000;
-  const fin = MG.jobs.filter((j) => !mgActive(j.state) && !prLater(j) && j.run_started && now - mgNowEnded(j) < 1800)
+  // one that waits for its person (its price, a question) has not ended: it stands in the place of "Idle", however long it waits
+  const ask = MG.jobs.filter((j) => j.state === "awaiting" && !mgJobActive(j)).sort((a, b) => mgNowEnded(b) - mgNowEnded(a)).slice(0, 3);
+  const fin = MG.jobs.filter((j) => !mgActive(j.state) && !prLater(j) && !ask.includes(j) && j.run_started && now - mgNowEnded(j) < 1800)
     .sort((a, b) => mgNowEnded(b) - mgNowEnded(a)).slice(0, 3);
-  return { run, wait, fin };
+  return { run, wait, ask, fin };
 }
 // when its work began. Hosted: the Worker's `since`, the same in every tab and known the moment a task is sent (the sealed
 // detail still names the run before it then); the time a project waited for an answer (its price) is left out, so the clock
@@ -391,7 +393,7 @@ function mgNowRender() {
   const box = $("#mg-now"); if (!box) return;
   box.hidden = !MG.jobs.length;   // (no project yet: nothing to say)
   if (!MG.info) return;
-  const { run, wait, fin } = mgNowLists();
+  const { run, wait, ask, fin } = mgNowLists();
   const busy = !!run || wait.length > 0, folded = busy && !MGN.open;
   box.classList.toggle("busy", busy); box.classList.toggle("folded", folded);
   $("#mg-now-count").textContent = busy ? [run ? t("now.running") : "", wait.length ? t("now.waiting", { n: wait.length }) : ""].filter(Boolean).join(" · ") : "";
@@ -417,13 +419,19 @@ function mgNowRender() {
     return `<div class="mg-now-it st-${esc(j.state)} is-${how}" data-now-open="${esc(j.id)}" tabindex="0"><div class="mg-now-t" title="${esc(mgName(j))}">${esc(mgName(j))}</div>${btn}
       ${what ? `<div class="mg-now-what">${esc(what)}</div>` : ""}${mid}<div class="mg-now-s">${esc(s)}</div>${j.error && how === "fin" ? `<div class="mg-j-err">${esc(mgErrText(j))}</div>` : ""}</div>`;
   };
-  drawKeep($("#mg-now-body"), (busy ? "" : `<div class="mg-now-idle">${esc(t("now.idle"))}</div>`)
-    + (run ? item(run, "run") : "")
+  let askPrice = () => "";
+  const asks = (j) => `<div class="mg-now-it st-awaiting is-ask" data-now-open="${esc(j.id)}" tabindex="0"><div class="mg-now-t" title="${esc(mgName(j))}">${esc(mgName(j))}</div><span></span>
+      <div class="mg-now-s">${esc(mgStateWord(j))}</div>${askPrice(j)}</div>`;
+  drawKeep($("#mg-now-body"), (busy || ask.length ? "" : `<div class="mg-now-idle">${esc(t("now.idle"))}</div>`)
+    + (run ? item(run, "run") : "") + ask.map(asks).join("")
     + (wait.length ? `<div class="mg-now-wait"><div class="mg-now-sec">${esc(t("now.waitSec"))}</div>` + wait.map((j, i) => item(j, "wait", i)).join("") + "</div>" : "")
     + (fin.length ? `<div class="mg-now-fin"><div class="mg-now-sec">${esc(t("now.finSec"))}</div>` + fin.map((j) => item(j, "fin")).join("") + "</div>" : ""));
+  const show = (id) => mgOpen(id, MG.job?.id === id && "press");
   $$("#mg-now-body [data-now-open]").forEach((el) => {
-    el.onclick = (e) => { if (!e.target.closest("button")) mgOpen(el.dataset.nowOpen, MG.job?.id === el.dataset.nowOpen && "press"); };
-    el.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); mgOpen(el.dataset.nowOpen, MG.job?.id === el.dataset.nowOpen && "press"); } };
+    // (one that waits for its person comes into sight, as from the list)
+    const open = () => { const id = el.dataset.nowOpen; show(id).then(() => { if (el.classList.contains("is-ask") && MG.job?.id === id) mgToViewer(); }); };
+    el.onclick = (e) => { if (!e.target.closest("button")) open(); };
+    el.onkeydown = (e) => { if ((e.key === "Enter" || e.key === " ") && e.target === el) { e.preventDefault(); open(); } };
   });
   $$("#mg-now-body [data-now-stop]").forEach((b) => b.onclick = async (e) => {
     e.stopPropagation();
@@ -434,7 +442,7 @@ function mgNowRender() {
     mgNowSyncSoon(0);
     if (MG.job?.id === j.id) mgRefresh();
   });
-  ncPillRender(run, wait, fin);
+  ncPillRender(run, wait, fin, ask);
   prTitle();
   // the clock: tick while busy and the tab is shown
   if (busy && !$("#manga").hidden) { if (!MGN.tick) MGN.tick = setInterval(mgNowTick, 1000); }
@@ -563,7 +571,7 @@ function homeGo(e) {
   $("#nc-title").tabIndex = -1;
   ncTexts();
 })();
-function ncPillRender(run, wait, fin) {
+function ncPillRender(run, wait, fin, ask = []) {
   const b = NC.pill || ncPillMake(); if (!b) return;
   const pct = run ? prOf(run).pct : null;
   ncLive(run);
@@ -587,10 +595,10 @@ function ncPillRender(run, wait, fin) {
       + prBar(run)
       + `<div class="now-pop-acts"><button class="ghost sm" type="button" data-nc-open="${esc(run.id)}">${esc(ncT("open"))}</button>`
       + (mgNoStop() ? "" : `<button class="ghost sm now-pop-stop" type="button" data-nc-stop="${esc(run.id)}">${esc(ncT("stop"))}</button>`) + "</div></div>";
-  } else h += `<div class="now-pop-idle">${esc(ncT("idle"))}</div>`;
-  const list = (title, js) => (js.length ? `<div class="now-pop-lab">${esc(title)}</div><ul class="now-pop-list">`
+  } else if (!ask.length) h += `<div class="now-pop-idle">${esc(ncT("idle"))}</div>`;
+  const list = (title, js) => (js.length ? `${title ? `<div class="now-pop-lab">${esc(title)}</div>` : ""}<ul class="now-pop-list">`
     + js.map((j) => `<li><button class="link" type="button" data-nc-open="${esc(j.id)}">${esc(mgName(j))}</button><span class="hint">${esc(prWord(j))}</span></li>`).join("") + "</ul>" : "");
-  h += list(ncT("waiting", { n: wait.length }), wait) + list(ncT("ended"), fin);
+  h += list("", ask) + list(ncT("waiting", { n: wait.length }), wait) + list(ncT("ended"), fin);
   drawKeep(NC.pop, h);
   NC.pop.querySelector("[data-nc-close]").onclick = () => { ncPopShow(false); NC.pill.focus(); };
   NC.pop.querySelectorAll("[data-nc-open]").forEach((x) => x.onclick = () => { ncPopShow(false); mgOpen(x.dataset.ncOpen, MG.job?.id === x.dataset.ncOpen && "press").then(() => window.mgToViewer?.()); });

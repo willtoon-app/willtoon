@@ -12,7 +12,7 @@
 <!-- the API server when this page is served from another host (a static site): content="https://api.example.com"; empty = this host -->
 <meta name="transapp-api" content="">
 <link rel="stylesheet" href="/static/uifonts.css" integrity="sha384-sE/9qoL3mUUnnfKVsSjTh9ZbWb4t1dLAMDLw5LShrXWt0eu4pCAB9ohdKURyhCfq" crossorigin="anonymous">
-<link rel="stylesheet" href="/static/style.css" integrity="sha384-tU1WKdShIMEonmt6QffvdMmSrr2ZMzEN0Bvx3e+z3arhLidSeK/s+KueLiIb/+KA" crossorigin="anonymous">
+<link rel="stylesheet" href="/static/style.css" integrity="sha384-tS3znOVjm6zOqGIamgCf6Mhdkbc3E1km+tjysGEU8fSD0X2V52HDMxpHIaOfB8Ji" crossorigin="anonymous">
 <!-- the top bar's menu: its words (web/layout_i18n.js; they join the dictionary once the page has loaded) -->
 <script src="/static/layout_i18n.js" integrity="sha384-ZsE6m1TCZpvZaRJKAuVLKly71d8+wdhh4+Xnmws8QB9Dl/TekZslV2YQFGMF1QEp" crossorigin="anonymous"></script>
 <!-- access key: the words and the code of a server that asks for one (web/access_i18n.js, web/access.js; the key goes in a
@@ -24,23 +24,23 @@
      its looks web/exports.css; the box #ex below) -->
 <link rel="stylesheet" href="/static/exports.css" integrity="sha384-T06imWicQprls+ZWpgJWu1TSPfagKS2pIS/5JPnBO1Pzxz22E/1jvNN8gGWd2NW9" crossorigin="anonymous">
 <script src="/static/exports_i18n.js" integrity="sha384-SBq7nF9q+Z3rlVyGHxHdhOOBKhGJBOzDOVHcQ/lCx5O7gmkFDDIydC5gv3dky3TK" crossorigin="anonymous"></script>
-<script src="/static/exports.js" integrity="sha384-0jwuHQtX6g+nhPbZ5eTMDmlf60zeCXAXY/0GJSGnW4SxXl/jGIuajxdFibJKxSwg" crossorigin="anonymous"></script>
+<script src="/static/exports.js" integrity="sha384-IBkTzIyEIkVtu3ym1kEnQqB83eJBquZZ5QzhmGUt3YSCqHNonit7lMAY+oPMN4eX" crossorigin="anonymous"></script>
 <!-- /Export -->
 <!-- the language packs (de, es, fr, id, it, pl, pt, ru, uk, vi, zh-hans, zh-hant; web/i18n.js i18nLoadPack): type="text/plain" means a browser never
      fetches or runs them; tools/update_sri.py still writes each integrity below, and i18nLoadPack copies it onto the real
      <script> it adds when the visitor chooses that language, so a visitor never downloads a language they do not use. -->
-<script type="text/plain" data-lang-pack="de" src="/static/i18n/de.js" integrity="sha384-/lp3cd4YdgIOfE9oh8a2OYZRwdqHkI+d9QuSyhlNl9GxZK/hZhyJhTull2Dv8zwK" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="es" src="/static/i18n/es.js" integrity="sha384-zFgyGQADkDbwoNMWpCWTt15usdsSugEy4IixSPIWiBykVE31pTw9Am9UE97FFS/s" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="fr" src="/static/i18n/fr.js" integrity="sha384-CQ0SVpQxU2wosV5pdQ7klK5Pu/PtdCluIAYJgma1WRt0Z/yQXQFtioA46imt3HIq" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="id" src="/static/i18n/id.js" integrity="sha384-1q6ZFao2Pd4jf6HtPswHitTA8SrlSjsNlzZiQRTi/+V3CuSE818atNYvMI7Nlb0G" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="it" src="/static/i18n/it.js" integrity="sha384-0n9pUbwSxPjnME+2REb6lOwl6bOJCn1RSY8dEQVxjdw5mNrpq5xeO5Qne5ORWBQY" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="pl" src="/static/i18n/pl.js" integrity="sha384-CzyswD8s6dETwc4S6GfQGhYVKSzYQLTAfTe5PfVeRAAGHHRGtbWR3MqT7RO2pxvD" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="pt" src="/static/i18n/pt.js" integrity="sha384-zQMStIremeRQ+zxBLXn1LrtM+qRivi3ApiqHJoS1BkScwepLZXnSPzZk4zQ1yCm3" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="ru" src="/static/i18n/ru.js" integrity="sha384-gOMcZnkYvb+Q9jJJjRJJ/vdm02hmsxHHnlf/mVkX7eFhxYt31xNaC60SGYDeWDUH" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="uk" src="/static/i18n/uk.js" integrity="sha384-aSiR/9kAo3AlYvE0S6NEiFURTEdnKjCYeZG2UiGTNeeDPzQtkKgyFp4W+OxHPm1v" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="vi" src="/static/i18n/vi.js" integrity="sha384-GOSK65mMLqcXGxyeR+hqQLcvXOx6SuRr1V/FumFlAz0e1ar5pndIHiDcLsTs5Sbx" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="zh-hans" src="/static/i18n/zh-hans.js" integrity="sha384-SF/IkGSr7tVM935yyEX97tEHVb/39lll0GkoxiH7iSJeWcsbCo62ehfowikgMOV8" crossorigin="anonymous"></script>
-<script type="text/plain" data-lang-pack="zh-hant" src="/static/i18n/zh-hant.js" integrity="sha384-tvAFi2xqX7cLvnqbZbtOhahy1Yi435GftAh2JqK6LLEH73ZVzU65Dk/FVXH92zyY" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="de" src="/static/i18n/de.js" integrity="sha384-EjzxgKKg37qU4UrHie5QNDg03mfmhlc1IeZaPc8lwRe+67419IIxPMNdMVfB8QQX" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="es" src="/static/i18n/es.js" integrity="sha384-THd+LY2KCf2CS8dvjLGdTDC+3cloHXpSKrSS496mmw3SsNbc6CxETOvaQb4um3RM" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="fr" src="/static/i18n/fr.js" integrity="sha384-kdVhBZM7FLjesS2/IoIYQL6MZ7rpARJPELyYkHKTMZ4399Padk/bzTqCquVxezA2" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="id" src="/static/i18n/id.js" integrity="sha384-A2nLXLPyifEDNrL0pnmrY7s8aCWpCpb3/UMWyN/tlTmhSXWfXIg4OFdApcCm0TOc" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="it" src="/static/i18n/it.js" integrity="sha384-KM4a2fyr4WtVgliAh9aKd8ErZPgnvlfEgCUQZzXz/51hAUo9T0pf1UncWn7j8iY9" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pl" src="/static/i18n/pl.js" integrity="sha384-Zsq/+HO1Q8LtLk6MtukqzmNKnaNskocajJYa8w3VfctUVDDE1gWd929XZOTq87Wh" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="pt" src="/static/i18n/pt.js" integrity="sha384-AxByfHVw+fH2sw6m6Jv+ByEfU9pA45/frsnwqOVExKrgApp5VZt0TakaRFKUNSNx" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="ru" src="/static/i18n/ru.js" integrity="sha384-uxoF3u5dC9gw4VLAu/M0Sk1ZUs7IrzUYi7wf90n1gKOoQMwuXxq3/ad17Pupek40" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="uk" src="/static/i18n/uk.js" integrity="sha384-/iT2svXB4sd62J8OXlWnRdjicVvpW+CCVUmNaVuMFCEvexVpwkBYBDgm3VFDjeoc" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="vi" src="/static/i18n/vi.js" integrity="sha384-utdn1kq9aA7izRSdAUhhyGu+c3jIYooJQv2ZFS+qcMTr2iLpfvWLpdH5lQUOdclH" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hans" src="/static/i18n/zh-hans.js" integrity="sha384-Ps6TAe2RuCAX/OLF0GafrmUrMnLxxJmTNJ6BHf8PRseAxLzJL4cCj+HcR12s2lLi" crossorigin="anonymous"></script>
+<script type="text/plain" data-lang-pack="zh-hant" src="/static/i18n/zh-hant.js" integrity="sha384-SnGMr3qhuuXqb+OwLThVkwOyGOo5UABrnfheZKz0fuzO8hzGOIhspriSEVi0FxJa" crossorigin="anonymous"></script>
 <!-- /language packs -->
 <!-- page language before the first paint (web/lang_boot.js) -->
 <script src="/static/lang_boot.js" integrity="sha384-Nk/S74fku+TZIH6+OS2gHZgQTLbd3dU3Pi2RLUnJ+NV8b9++Lv8O66JmpoUjtAbp" crossorigin="anonymous"></script>
@@ -85,6 +85,7 @@
   <!-- ✎ Edit mode's tool row on a phone (web/reader.js): the lines list, the pen, Apply's tick -->
   <symbol id="i-list" viewBox="0 0 24 24"><path d="M9 6.5h11M9 12h11M9 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01"/></symbol>
   <symbol id="i-brush" viewBox="0 0 24 24"><path d="M14.5 4.5 19.5 9.5 11 18l-5-5zM6 13l-2.5 6.5L10 17"/></symbol>
+  <symbol id="i-down" viewBox="0 0 24 24"><path d="M12 4v11m-5-5 5 5 5-5M5 20h14"/></symbol>
   <symbol id="i-check" viewBox="0 0 24 24"><path d="m5 12.5 4.5 4.5L19 7.5"/></symbol>
   <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.3" fill="currentColor"/><path d="M12 3v2M12 19v2M3 12h2M19 12h2M5.6 5.6 7 7M17 17l1.4 1.4M5.6 18.4 7 17M17 7l1.4-1.4"/></symbol>
 </svg>
@@ -255,11 +256,11 @@
                   <button type="button" class="rd-mi" id="mg-hide" data-i18n="pgact.hide" data-i18n-title="pgact.hideTitle" title="Leave this page out of the reader, the .cbz and every export; its files stay in the project, and Show again brings it back">Hide this page</button>
                   <button type="button" class="rd-mi danger" id="mg-page-delete" data-i18n="pgact.delete" data-i18n-title="pgact.deleteTitle" title="Remove this page and all its files from the project; this cannot be undone">Delete this page for good</button>
                   <hr>
-                  <a class="rd-mi" id="mg-download" download data-i18n="view.download" data-i18n-title="view.downloadTitle" title="All translated pages as one .cbz file (a zip of PNG pages; comic readers open it)">Download .cbz</a>
+                  <a class="rd-mi rd-file" id="mg-download" download data-i18n="view.download" data-i18n-title="view.downloadTitle" title="All translated pages as one .cbz file (a zip of PNG pages; comic readers open it)">Download .cbz</a>
                   <!-- the script, the cleaned pages and the layered PSDs: opens the #ex box (web/exports.js; shown as the .cbz is) -->
-                  <button type="button" class="rd-mi" id="ex-open" hidden aria-haspopup="dialog" aria-controls="ex" data-i18n="ex.open" data-i18n-title="ex.openTitle" title="The script, the cleaned pages and layered Photoshop files of this project">Export</button>
+                  <button type="button" class="rd-mi rd-file" id="ex-open" hidden aria-haspopup="dialog" aria-controls="ex" data-i18n="ex.open" data-i18n-title="ex.openTitle" title="The script, the cleaned pages and layered Photoshop files of this project">Export</button>
                   <!-- the whole project as one .willtoon file (web/projfile.js; its words are set there) -->
-                  <button type="button" class="rd-mi" id="mg-save-file" hidden><span></span><small class="rd-mi-type">.willtoon</small></button>
+                  <button type="button" class="rd-mi rd-file" id="mg-save-file" hidden><span></span><small class="rd-mi-type">.willtoon</small></button>
                   <hr>
                   <button class="rd-mi danger" id="mg-delete" data-i18n-title="view.deleteTitle" data-i18n-aria="view.deleteTitle" title="Delete this project" aria-label="Delete this project"><svg class="ico" aria-hidden="true"><use href="#i-trash"/></svg><span data-i18n="view.deleteTitle">Delete this project</span></button>
                 </div>
@@ -296,9 +297,10 @@
           <div class="rd-body" id="rd-body">
             <div class="rd-col">
               <div id="mg-stage" class="mg-stage"></div>
-              <!-- 📖 Reader mode and ✎ Edit mode: two big labelled buttons under the page (under both pages in Side by side);
-                   Alt + R / R, Alt + E. Edit mode is a full window too (#ed below, web/reader.js edOpen) -->
-              <div class="rd-read-row" id="mg-read-row"><button type="button" class="primary rd-read" id="mg-read" data-i18n-title="view.readTitle" title="Read the project page by page in a full-window reader (Alt + R; Esc closes it)" aria-keyshortcuts="Alt+R"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="view.read">Reader mode</span></button><button type="button" class="rd-read rd-edit" id="rd-edit" aria-keyshortcuts="Alt+E"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg><span id="rd-edit-label">Edit mode</span></button></div>
+              <!-- 📖 Reader mode and ✎ Edit mode: two big labelled buttons under the page (under both pages in Side by side; on a phone over it);
+                   Alt + R / R, Alt + E. Edit mode is a full window too (#ed below, web/reader.js edOpen). Beside them, once a
+                   page is finished, Download: the files of the ⋯ menu (.rd-file) at this button (web/reader.js rdMenu) -->
+              <div class="rd-read-row" id="mg-read-row"><button type="button" class="primary rd-read" id="mg-read" data-i18n-title="view.readTitle" title="Read the project page by page in a full-window reader (Alt + R; Esc closes it)" aria-keyshortcuts="Alt+R"><svg class="ico" aria-hidden="true"><use href="#i-book"/></svg><span data-i18n="view.read">Reader mode</span></button><button type="button" class="rd-read rd-edit" id="rd-edit" aria-keyshortcuts="Alt+E"><svg class="ico" aria-hidden="true"><use href="#i-pencil"/></svg><span id="rd-edit-label">Edit mode</span></button><button type="button" class="rd-read rd-edit" id="rd-save" aria-expanded="false" aria-controls="rd-menu" hidden><svg class="ico" aria-hidden="true"><use href="#i-down"/></svg><span data-i18n="view.save">Download</span></button></div>
               <!-- changes kept for later when Edit mode closed: one quiet line, and the way back (web/reader.js edKeptRender) -->
               <p class="ed-kept" id="ed-kept" role="status" hidden><span id="ed-kept-w"></span> <span aria-hidden="true">·</span> <button type="button" class="link" id="ed-kept-go"></button></p>
             </div>
@@ -598,11 +600,11 @@
 </footer>
 <!-- the page's short messages: news in a polite live region, failures in an alert region (web/app.js toast) -->
 <div id="toast"><section id="toast-say" role="status" aria-live="polite"></section><section id="toast-alert" role="alert"></section></div>
-<script src="/static/i18n.js" integrity="sha384-QisrTB5EyQ7Zl/RWnr+B21SvQm3RNjoZUFoIu0lHPc6/8ISVt1yz9L1IxA/PGKm5" crossorigin="anonymous"></script>
+<script src="/static/i18n.js" integrity="sha384-JiTyV9L6u8wVGZWImiqqwoXesLQ9jiesbw4+Zu5YB7UTtkB/J6KQypTVZtE+wK2w" crossorigin="anonymous"></script>
 <!-- a project name's cap (the same rule as the server's transapp/namecap.py) -->
 <script src="/static/namecap.js" integrity="sha384-SpykAVYhEpGI/bma4NpMJ3ct9qeLjpO8llEs/KNKzsTjvjx0HEBGyTY4BxC88BB9" crossorigin="anonymous"></script>
 <script src="/static/app.js" integrity="sha384-6/z1usKTx3tndVdEpOUdzHIxX49QWXfS/ksNjxOJkjJYh2CyfYrAKBC4WT67q+gl" crossorigin="anonymous"></script>
-<script src="/static/projects.js" integrity="sha384-Pq40ekwi1dfKDhHdtLUyUmpRqA4xDK34qhrHnK27ft1MgItw952LIMogWQXE1yWe" crossorigin="anonymous"></script>
+<script src="/static/projects.js" integrity="sha384-Dg+baPJ2BGWm2Qj9dJlNacOoCh63uFpV7rIDceTH5qyrI0vXhP19HKwJhJIT/pLb" crossorigin="anonymous"></script>
 <script src="/static/redo_pages.js" integrity="sha384-NVpzWf2kHemHXXaVGJHV9dHFLSnBYiW0Ui/kxBppzFnAuluz9CZeswDlNwqyi42B" crossorigin="anonymous"></script>
 <script src="/static/lang_ask.js" integrity="sha384-TGoz5OPeEnbZyyeDWOS+e6Jy5GzISYafOS43TTnq74s/usVVQIdnrZxOMR/otxdA" crossorigin="anonymous"></script>
 <script src="/static/signs_later.js" integrity="sha384-+0ul/gxtNCA0O5aNMU5E/wkTgt0uTW0Gh78lK1R152DriKHpR85OePSA+E1t1z52" crossorigin="anonymous"></script>
@@ -625,14 +627,14 @@
 <link rel="stylesheet" href="/static/newproject.css" integrity="sha384-0htpU5vL22VJGDFnXmZ+EIZSvLhUNei+CzPqSOZkdbpoSvbD3Die9p2IpBroGkpT" crossorigin="anonymous">
 <script src="/static/now_i18n.js" integrity="sha384-WIKg7meSx9uBU/Gr+bLUiprrueTgKoiYeejNxWDC0SJSdhRAYcw3ecN+8Snqwy1K" crossorigin="anonymous"></script>
 <!-- /new project and Now -->
-<script src="/static/newproject.js" integrity="sha384-MdVu/Q8/742n0JxG8OKF3HyZyxo+3DZpdippzrXX8o1y/z5G+tan45uBzPw0TEyi" crossorigin="anonymous"></script>
+<script src="/static/newproject.js" integrity="sha384-nwJnlbOBW/8j2koQtVi/AXMXTrcaFDizZ45XEpQ2uoYauz4ayyKBYyTxGAJvf0AM" crossorigin="anonymous"></script>
 <!-- the project file (.willtoon): save the whole project, open it again (web/projfile.js) -->
-<script src="/static/projfile.js" integrity="sha384-MYWH9GxWVNaYwBEl3tSK0EV/gxOab1l1br6MwgH4TYYqeNGDNxETdPI9j8GXXQiH" crossorigin="anonymous"></script>
+<script src="/static/projfile.js" integrity="sha384-A7Q113Tm1B8IYfZCMB040vRRc49DlpJ5oCp2EKDAVI4YU2cweJtx0XYdwhVLNgRO" crossorigin="anonymous"></script>
 <!-- reader: its words and look (web/reader_i18n.js, reader.css) -->
-<link rel="stylesheet" href="/static/reader.css" integrity="sha384-FqCDDRhYfR2R9kuf0mBQSQISSy/c4b4gMpPYddt6bmK4rcqf3l87XhDxGs+hjXrU" crossorigin="anonymous">
+<link rel="stylesheet" href="/static/reader.css" integrity="sha384-r5i4BEG4H4WetWEJOSJqCq5hemVvToRxeOjpMItH4ngJQJQi1izqxohcca/Wnt5C" crossorigin="anonymous">
 <script src="/static/reader_i18n.js" integrity="sha384-+T7yJMPCDYcrpCA/zBQy0BFr7AFxOVsyG9md1isKEbJVY76t8IDm8W5EB4nbvH6N" crossorigin="anonymous"></script>
 <!-- /reader -->
-<script src="/static/reader.js" integrity="sha384-pUyoh27w4kC4GS5D2do5Bt6X0JC79Ua4u0VBvwdSdqwKPw4dtHZM8DxVeWknc1UJ" crossorigin="anonymous"></script>
+<script src="/static/reader.js" integrity="sha384-MhlEq3XXjn0fuT32sDWmKihk7aRErpJa96KdxRH4UuBdvw8fInT2ZqTUipZham89" crossorigin="anonymous"></script>
 <!-- settings screen: its words and look (web/settings_i18n.js, settings.css) -->
 <link rel="stylesheet" href="/static/settings.css" integrity="sha384-dwgH3oqbcICjujcKtcgCfU6QApK09JuQABTgoGLlkDsCtfr933qXtI4I6Larz9RB" crossorigin="anonymous">
 <script src="/static/settings_i18n.js" integrity="sha384-g6S8+UCWlBzG+yv2tdy1MEPZZ6qixJ307khx+gyu6GcsGEB45OJopm7cffVAFPEQ" crossorigin="anonymous"></script>

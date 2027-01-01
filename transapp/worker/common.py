@@ -249,13 +249,14 @@ def keep_of(u, t, opts):
     """A piece keeps its original lettering (not erased, not lettered): the page's choice, else the one a person made for
     the piece (translate.chosen: a page whose lines are not there yet), else sound effects while the
     project's `sfx` option is off, unsure pieces (see detect), and with 🖼 "speech bubbles and narration only" every piece
-    off a balloon that is not narration on a plain ground (transapp/art_text.py). A number, an address or a sign alone stays too."""
+    off a balloon that is not narration on a plain ground (transapp/art_text.py). A number, an address or a sign alone stays too, and words
+    that are in the target language already."""
     t = t or {}
     if "keep" in t:
         return bool(t["keep"])
     if isinstance(u.get("keep"), bool):
         return u["keep"]
-    return art_text.same(u) or art_text.left(u, opts) or (u["kind"] == "sfx" and not opts.get("sfx")) or bool(u.get("low"))
+    return art_text.same(u, opts) or art_text.left(u, opts) or (u["kind"] == "sfx" and not opts.get("sfx")) or bool(u.get("low"))
 
 
 def trans_text(t):

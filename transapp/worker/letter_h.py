@@ -69,9 +69,17 @@ _HOLD = re.compile(r"^(?:[0-9][0-9,.:]*|[AaIi]|[Aa]n|[Tt]he|THE|AN|[Oo]f|OF|[Tt]
 _ONE = re.compile(r"^[A-Za-zÀ-ɏЀ-ӿḀ-ỿ]$")
 # a Korean title or honorific after a name (김 씨, 선생 님) stays with the word before it
 _TAIL = re.compile(r"^(?:씨|님|군|양)[!?.,…~]*$")
-# marks written with a space before them (French: QUOI ? « OUI ! ») stay with the word they close, « with the word behind it
-_CLOSES = re.compile(r"^[^\w«‹¿¡(\[]*[!?:;»›]\W*$")
+# what never begins a line: a mark that closes, written with a space before it (French: QUOI ? « OUI ! »), stays with its word, « with the word behind it
+_CLOSES = re.compile(r"^(?:[^\w«‹¿¡(\[]*[!?:;,»›)\]]\W*|\.)$")
 _OPENS = re.compile(r"(?:^|\s)[«‹]$")
+# ... and a dash between spaces (Lena — my sister), but for one behind a finished sentence: there it may open what the next one says (— Yes? — No!)
+_DASH, _SAID = re.compile(r"^[-–—―]+$"), re.compile(r"[.!?…][\"'”’»)]*$")
+
+
+def _stays(mark, before, after, lang, dash=True):
+    """Must the word `mark` stay on the line of the words `before` it? `after` = the word behind it. (Korean keeps its own way with a dash;
+    dash=False: a dash may stand anywhere.)"""
+    return bool(_CLOSES.match(mark) or dash and _DASH.match(mark) and lang[:2] not in ("ja", "ko", "zh") and not (_SAID.search(before) and not after[:1].islower()))
 
 
 SOFT = "­"   # in front of a token: the rest of a word broken by hyphenate (no hyphen unless the line breaks there)
@@ -158,7 +166,7 @@ def paragraphs(text):
     return [p.strip() for p in str(text or "").replace("\r\n", "\n").replace("\r", "\n").split("\n") if p.strip()]
 
 
-def tokens_of(text, lang, hyph=False, hold=True):
+def tokens_of(text, lang, hyph=False, hold=True, dash=True):
     """-> (tokens, joiner): the pieces a line may be broken between, and what joins two pieces on one line.
     "words": a word is never broken, but a word written with a hyphen (DING-DONG, twenty-five) may go on after the
     hyphen on the next line, and so may a picture sign close behind a word; a stutter (W-wait) and a name with a digit (U-2) stay whole. hyph=True: long words may also
@@ -168,29 +176,14 @@ def tokens_of(text, lang, hyph=False, hold=True):
     if len(paras) > 1:
         out, joiner = [], " "
         for k, p in enumerate(paras):
-            toks, joiner = tokens_of(p, lang, hyph, hold)
+            toks, joiner = tokens_of(p, lang, hyph, hold, dash)
             out += ([BREAK] if k else []) + toks
         return out, joiner
     text = paras[0] if paras else ""
     if langs.target(lang).wrap == "cjk":
         return _cjk_chunks(text.strip(), lang), ""
-    words = [w for w in re.split(r"\s+", text.strip()) if w]
-    said = re.search(r"\w", text)   # (a text of marks alone, "! ! !", may stand in several lines)
-    # words a letterer never leaves at a line's end:
-    # held to the next word, while the pair stays short (hold=False: not held; fit tries that when the held pair is too wide;
-    # hold="ones": the words of one letter too)
-    held, i = [], 0
-    while i < len(words):
-        w = words[i]
-        while i + 1 < len(words) and (
-                said and (_CLOSES.match(words[i + 1]) or _OPENS.search(w))   # (always: no line begins with "!")
-                or hold and (_HOLD.match(re.split(r"[\s,.…!?~]+", w)[-1]) or _TAIL.match(words[i + 1])
-                             or hold == "ones" and _ONE.match(re.split(r"[\s,.…!?~]+", w)[-1])) and len(w) + 1 + len(words[i + 1]) <= HOLD_MAX):
-            w, i = w + " " + words[i + 1], i + 1
-        held.append(w)
-        i += 1
     out = []
-    for w in held:
+    for w in held(text, lang, hold, dash):
         parts = _APART.split(w)
         out.append(parts[0])
         out += [GLUE + p for p in parts[1:]]
@@ -204,6 +197,43 @@ def tokens_of(text, lang, hyph=False, hold=True):
     return out, " "
 
 
+def held(text, lang, hold=False, dash=True):
+    """The words of a text, each with the marks that stay with it. hold: also words a letterer never leaves at a line's end, held to the
+    next word while the pair stays short (False: not held; fit tries that when the held pair is too wide; "ones": the words of one letter too); dash=False: a dash is a word like others."""
+    words = text.split()
+    said = re.search(r"\w", text)   # (a text of marks alone, "! ! !", may stand in several lines)
+    out, i = [], 0
+    while i < len(words):
+        w = words[i]
+        while i + 1 < len(words) and (
+                said and (_stays(words[i + 1], w, words[i + 2] if i + 2 < len(words) else "", lang, dash) or _OPENS.search(w))   # (always)
+                or hold and (_HOLD.match(re.split(r"[\s,.…!?~]+", w)[-1]) or _TAIL.match(words[i + 1])
+                             or hold == "ones" and _ONE.match(re.split(r"[\s,.…!?~]+", w)[-1])) and len(w) + 1 + len(words[i + 1]) <= HOLD_MAX):
+            w, i = w + " " + words[i + 1], i + 1
+        out.append(w)
+        i += 1
+    return out
+
+
+def rows_kept(rows, text, lang):
+    """The rows a model chose for `text` (worker.art_plan), a mark that may not begin one moved up to the row before. Letters stacked one a row
+    stay so."""
+    if not re.search(r"\w", text):
+        return rows
+    cjk, out = langs.target(lang).wrap == "cjk", list(rows[:1])
+    for row in rows[1:]:
+        while len(out[-1].strip()) > 1 and row.strip():
+            mark, _, rest = (row.strip()[0], "", row.strip()[1:]) if cjk else row.strip().partition(" ")
+            if not (mark in NO_START if cjk else _stays(mark, out[-1], rest, lang)):
+                break
+            gap = " " if not cjk and re.search(r"\s" + re.escape(mark), text) else ""
+            out[-1], row = out[-1].rstrip() + gap + mark, rest
+        if row.strip():
+            out.append(row)
+    return out
+
+
+DASH_LEAST = 0.9   # a dash stays on the line before it as long as the letters keep this share of their size without that rule (fit)
 RIM = 3   # rows: a bump this low in the area's top or bottom edge is only the margin kept from what is drawn or lettered there
 SPECK = 0.1   # a spot in the middle no wider and no higher than this share of the area is a speck (a bit of dust, with its margin): the letters go across
 
@@ -414,6 +444,11 @@ def fit(text, area, font_key, lang, max_size, min_size=9, phases=None, stack=Fal
         if rf and (not res or (len(rf["lines"]) > 1 and rf["size"] >= FINE_GAIN * res["size"])):
             res = rf
         whole.append(alt)
+    free = tokens_of(text, lang, hyph, hold=False, dash=False)[0]
+    if free != loose:   # a dash kept on the line before it: not when that makes the letters more than a tenth smaller (one word a line: "duerme —")
+        rf = search([free])
+        if rf and (not res or res["size"] < DASH_LEAST * rf["size"]):
+            res = rf
     return res
 
 

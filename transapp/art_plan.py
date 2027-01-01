@@ -70,7 +70,7 @@ def _kept(u, e, opts):
         return bool(e["keep"])
     if translate.chosen(u) is not None:
         return translate.chosen(u)
-    return art_text.same(u) or art_text.left(u, opts) or (u.get("kind") == "sfx" and not (opts or {}).get("sfx")) or bool(u.get("low"))
+    return art_text.same(u, opts) or art_text.left(u, opts) or (u.get("kind") == "sfx" and not (opts or {}).get("sfx")) or bool(u.get("low"))
 
 
 def wanted(lay, units, opts):

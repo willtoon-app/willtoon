@@ -230,7 +230,7 @@ _PANELS = _opt(_list(_BOX, 2000))
 LAYOUT = _obj(("w", "h", "blocks", "units"), page=_code, src=_text(255), w=_int(1, 10 ** 6), h=_int(1, 10 ** 6), ocr=_opt(_code),
               ocr_pending=_bool, finder=_opt(_code), finder_read=_opt(_code), panels=_PANELS, panels_user=_PANELS,
               blocks=_list(_BLOCK, 5000), bubbles=_list(_obj(bbox=_BOX, score=_opt(_COORD), paper=_bool, pair=_int(0, 5000), chain=_list(_int(0, 5000), 5000)), 5000),
-              units=_list(_LAY_UNIT, checks.PAGE_LINES))
+              units=_list(_LAY_UNIT, checks.PAGE_LINES), reader_saw=_list(_obj(("blocks", "src"), blocks=_list(_ID, 5000), src=_LINE), 5000))
 _FACTS = dict(src_angle=_opt(_COORD), src_dir=_opt(_code), src_fill=_opt(_code), src_outline=_opt(_code),
               src_outline_px=_opt(_COORD), src_px=_opt(_COORD), src_stacked=_opt(_bool))
 FIT = _map(_UNIT_KEY, _obj(**{"as": _opt(_code)}, area=_opt(_BOX), by=_code, dir=_opt(_code),
@@ -551,6 +551,7 @@ class Checker:
                 raise _Bad(rel + ": a box beside the page")
         _letters(v["units"], rel)
         _letters(v.get("blocks") or [], rel)
+        _letters(v.get("reader_saw") or [], rel)
 
     def _history(self, p, have, size, raw, looks, checked):
         """The page's history: the index (steps in order, each with its own number, the position inside), every snapshot of

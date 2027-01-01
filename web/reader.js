@@ -376,7 +376,7 @@ window.mgrOpen = mgrOpen;
 
 // ---------------------------------------------------------------- the project screen: ✎ Edit mode, page actions, line card
 // The project opens as the reader: the page, its turning and the view switch; it only reads. ✎ Edit mode
-// (the button under the page, or Alt+E; edOpen below) makes the page's text boxes numbered buttons; choosing one chooses
+// (its button at the page, or Alt+E; edOpen below) makes the page's text boxes numbered buttons; choosing one chooses
 // its line in the lines column beside the page. The line card (rdCardOpen: a phone's bottom sheet in Edit mode) mirrors
 // the line's row: every change goes to the row at once, so 💾 Apply, the changed marks and a language switch see one set
 // of values.
@@ -390,7 +390,7 @@ function rdRowOf(el) {
   const k = RD_KEYS.find((a) => el.dataset[a] != null); if (!k) return null;
   return $(`#mg-units ${el.tagName.toLowerCase()}[data-${k}="${el.dataset[k]}"]`);
 }
-// ✎ Edit mode open or closed (the button under the page, Alt+E, "Move the text", a spot's Show): the full window below
+// ✎ Edit mode open or closed (its button at the page, Alt+E, "Move the text", a spot's Show): the full window below
 // (edOpen / edClose; closing with changes not applied asks first, so it may not close)
 function rdEditSet(on) {
   if (on) edOpen(); else edClose();
@@ -674,15 +674,19 @@ function rdMenuLines(m) {
   for (const x of m.children) {
     if (x.tagName === "HR") { x.hidden = true; if (any) line = x; continue; }
     if (x.hidden || !x.getClientRects().length) continue;
-    if (line) line.hidden = false;
+    if (line) line.hidden = RD.files;
     line = null; any = true;
   }
 }
+// where the menu opened: at ⋯, or at Download beside Reader mode and Edit mode, where it holds the files only
+const rdMenuBtn = () => $(RD.files ? "#rd-save" : "#rd-more");
+window.rdMenuBtn = rdMenuBtn;
+const RD_MENU_IN = ".rd-more-wrap, #rd-save";
 // ⋯ its place: under its button, else over it, else beside it, inside the screen between the top bar and the phone's tab bar,
 // never on the button (a second press there closes it). The first place that holds the whole menu; where none does, the
 // highest one, and the menu scrolls
 function rdMenuPlace() {
-  const m = $("#rd-menu"), b = $("#rd-more"); if (m.hidden) return;
+  const m = $("#rd-menu"), b = rdMenuBtn(); if (m.hidden) return;
   const r = b.getBoundingClientRect(), gap = 6, edge = 10, wide = document.documentElement.clientWidth, nav = $("header .topnav"), bar = $("body > header");
   const low = nav && getComputedStyle(nav).position === "fixed" ? nav.getBoundingClientRect().top : innerHeight;
   const from = Math.max(0, bar ? bar.getBoundingClientRect().bottom : 0) + gap, to = low - gap;
@@ -698,39 +702,43 @@ function rdMenuPlace() {
   m.style.left = (p.x ?? Math.min(Math.max(r.right - p.w, edge), wide - edge - p.w)) + "px";
   m.scrollTop = was;
 }
-// ⋯ the page and project actions
-function rdMenu(open, focusBack = false) {
-  const m = $("#rd-menu"), b = $("#rd-more");
-  m.hidden = !open; b.setAttribute("aria-expanded", String(open));
+// ⋯ the page and project actions; files: only its downloads, at the button Download
+function rdMenu(open, focusBack = false, files = false) {
+  if (open) RD.files = files;
+  const m = $("#rd-menu"), b = rdMenuBtn();
+  m.hidden = !open; m.classList.toggle("files", !!RD.files);
+  [$("#rd-more"), $("#rd-save")].forEach((x) => x.setAttribute("aria-expanded", String(open && x === b)));
   popHear();
   if (open) { rdMenuLines(m); rdMenuPlace(); }
-  if (open) m.querySelector(".rd-mi:not([hidden]):not(:disabled)")?.focus();
+  if (open) rdMenuItems()[0]?.focus();
   else if (focusBack) b.focus({ preventScroll: true });   // (a click beside the menu goes on: nothing may move under it)
 }
+const rdMenuItems = () => [...$("#rd-menu").querySelectorAll(".rd-mi")].filter((x) => x.getClientRects().length && !x.disabled);
 function rdWire() {
-  $("#rd-more").onclick = () => rdMenu($("#rd-menu").hidden);
+  $("#rd-more").onclick = () => rdMenu($("#rd-menu").hidden || !!RD.files);
+  $("#rd-save").onclick = () => rdMenu($("#rd-menu").hidden || !RD.files, false, true);
   const menu = $("#rd-menu");
   menu.addEventListener("click", (e) => { if (e.target.closest(".rd-mi")) rdMenu(false); });
   menu.addEventListener("keydown", (e) => {
     if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); rdMenu(false, true); return; }
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
     e.preventDefault();
-    const items = [...menu.querySelectorAll(".rd-mi")].filter((x) => !x.hidden && !x.disabled), i = items.indexOf(document.activeElement);
+    const items = rdMenuItems(), i = items.indexOf(document.activeElement);
     items[(i + (e.key === "ArrowDown" ? 1 : -1) + items.length) % items.length]?.focus();
   });
-  popShut({ open: () => !menu.hidden, inside: ".rd-more-wrap", shut: () => rdMenu(false, true) });   // (web/app.js)
-  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(".rd-more-wrap")) rdMenu(false); });   // (a click without a press: a script, a screen reader)
+  popShut({ open: () => !menu.hidden, inside: RD_MENU_IN, shut: () => rdMenu(false, true) });   // (web/app.js)
+  document.addEventListener("click", (e) => { if (!menu.hidden && !e.target.closest(RD_MENU_IN)) rdMenu(false); });   // (a click without a press: a script, a screen reader)
   // it stays at its button while the page moves, and closes when the button leaves the screen
   let go = 0;
   const follow = (e) => {
     if (menu.hidden || go || (e?.target instanceof Node && menu.contains(e.target))) return;
-    go = requestAnimationFrame(() => { go = 0; if (menu.hidden) return; const q = $("#rd-more").getBoundingClientRect(); if (!q.height || q.bottom < 0 || q.top > innerHeight) rdMenu(false); else rdMenuPlace(); });
+    go = requestAnimationFrame(() => { go = 0; if (menu.hidden) return; const q = rdMenuBtn().getBoundingClientRect(); if (!q.height || q.bottom < 0 || q.top > innerHeight) rdMenu(false); else rdMenuPlace(); });
   };
   document.addEventListener("scroll", follow, { capture: true, passive: true }); window.addEventListener("resize", follow);
   if (typeof ResizeObserver === "function") new ResizeObserver(() => follow()).observe(menu);   // (an entry more or less)
   // Tab out of the menu closes it (only when the focus lands outside: a click on an item may leave no focused element)
   menu.closest(".rd-more-wrap")?.addEventListener("focusout", (e) => {
-    if (!menu.hidden && e.relatedTarget && !e.relatedTarget.closest?.(".rd-more-wrap")) rdMenu(false);
+    if (!menu.hidden && e.relatedTarget && !e.relatedTarget.closest?.(RD_MENU_IN)) rdMenu(false);
   });
   $("#rd-m-source").onclick = () => { if (!MG.sourceOpen) mgSourceToggle(); $("#mg-source-toggle").focus(); };
   const st = $("#mg-stage");   // (its boxes, buttons in ✎ Edit mode only: edWire below)
@@ -783,7 +791,7 @@ function rdWire() {
   edWire();
 }
 // ---------------------------------------------------------------- ✎ Edit mode: the full window
-// Outside Edit mode the project screen is calm: the page, its turning, the views and the two buttons under the page (no
+// Outside Edit mode the project screen is calm: the page, its turning, the views and the buttons at the page (no
 // boxes, tools or lines). Edit mode (the ✎ Edit mode button, Alt+E, "Show" on a spot, "Move the text") is a full window in
 // the theme's colours: row 1 the page turning and, always at its right end, Apply · Undo · Redo · 🕘 | Close; row 2 the
 // tools, Find and the views; then the page (left; a click on a box chooses its line) and the lines (right; a phone: a

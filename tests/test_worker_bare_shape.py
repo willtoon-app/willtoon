@@ -230,6 +230,12 @@ for said, wide in (("6", 40), ("- 14 -", 62), ("tell.me/name", 112)):
         check(art_text.same(bs.take(layout(p), np.array(p.im), p.blab, p.tlab)[0]["units"][0]), "… and it stays as printed")
 p, a, ink = scene(ONE, [oval((300, 250), (62, 34))], [((300, 250), ("Six!",))])
 found("… a word on the same patch", p, ink, [truth(oval((300, 250), (62, 34)))], 0.9)
+p, a, ink = scene(ONE, [oval((300, 250), (62, 34))], [((300, 250), ("?!",))])
+check(art_text.same(layout(p)["units"][0]), "marks alone off a balloon stay as drawn")
+new, _lab, _tl = found("… but on the same patch they are said: they get their balloon", p, ink, [truth(oval((300, 250), (62, 34)))], 0.9)
+check(not art_text.same(new["units"][0]), "… and are lettered in it")
+p, a, ink = scene(ONE, [oval((300, 250), (62, 34))], [((300, 250), ("...",))])
+none("… three dots alone are too little to find one by", p, ("no letters",))
 
 # ---- a shop's sign on a coloured board is no speech: it is lettered in the drawing's own way; a shout on the same colour is
 for tint in ((250, 226, 128), (236, 120, 110)):

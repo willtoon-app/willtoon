@@ -560,13 +560,13 @@ const NEW_JOB = (id, title, state) => ({ id, title, state, progress: null, optio
     await ev(() => document.activeElement?.blur());
     // the project's bar at 1024 px: one row, every control named (the name of the page turning, then of the page size, then
     // of Previous / Next give way to their icons); Reader mode is not in it: one big labelled button under the page, ✎ Edit
-    // mode beside it (the pair centred under the page)
+    // mode and Download beside it (the three centred under the page)
     await page.setViewportSize({ width: 1024, height: 768 }); await sleep(250);
     const READ = () => ev(() => {
       const b = document.querySelector("#mg-read"), r = b.getBoundingClientRect(), st = document.querySelector("#mg-stage").getBoundingClientRect(), lab = b.querySelector("span").getBoundingClientRect();
-      const two = ["#mg-read", "#rd-edit"].map((q) => document.querySelector(q).getBoundingClientRect()), pl = Math.min(two[0].left, two[1].left), pr = Math.max(two[0].right, two[1].right);
+      const row = ["#mg-read", "#rd-edit", "#rd-save"].map((q) => document.querySelector(q).getBoundingClientRect()).filter((k) => k.width), pl = Math.min(...row.map((k) => k.left)), pr = Math.max(...row.map((k) => k.right));
       return { inBar: !!b.closest(".mg-bar"), shown: b.getClientRects().length > 0, under: r.top >= st.bottom - 1, mid: Math.round(Math.abs((pl + pr) / 2 - (st.left + st.right) / 2)),
-        pair: Math.abs(two[0].top - two[1].top) < 2,
+        pair: row.length === 3 && row.every((k) => Math.abs(k.top - row[0].top) < 2),
         w: Math.round(r.width), h: Math.round(r.height), lab: b.querySelector("span").textContent, labW: Math.round(lab.width), oneLine: lab.height < 30, inWin: r.bottom <= innerHeight + 0.5,
         fit: document.querySelector("#mg-viewer").classList.contains("fit-page"), primary: b.classList.contains("primary") };
     });
@@ -577,7 +577,7 @@ const NEW_JOB = (id, title, state) => ({ id, title, state, progress: null, optio
     });
     const rd1 = await READ();
     check(bar.one && bar.vis && !rd1.inBar && rd1.shown && rd1.under && rd1.mid <= 2 && rd1.pair && rd1.lab === "Reader mode" && rd1.labW > 60 && rd1.oneLine && rd1.w >= 200 && rd1.h >= 48 && rd1.primary,
-      `the project's bar in one row at 1024 px; Reader mode = a big labelled button under the page, ✎ Edit mode beside it, the pair centred (${JSON.stringify({ bar, rd1 })})`);
+      `the project's bar in one row at 1024 px; Reader mode = a big labelled button under the page, ✎ Edit mode and Download beside it, the three centred (${JSON.stringify({ bar, rd1 })})`);
     await page.setViewportSize({ width: 1400, height: 900 }); await sleep(250);
     check(await ev(() => (document.querySelector("#mg-viewer .mg-bar").dataset.fold || "0") <= "1" && document.querySelector('#mg-fit button[data-f="page"] > span').getBoundingClientRect().width > 30),
       "at 1400 px the page size keeps its names in the bar");

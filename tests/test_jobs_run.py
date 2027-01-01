@@ -997,6 +997,50 @@ for _what, _left in (("replace", {"6": ["reading"]}), ("edit", {})):   # ... als
     jobs.edit_many(_rd, [{"page": "001", "units": [{"id": 6, "tr": "그러면 얼른 와요, " + _what}]}], what=_what, sync=True)
     check(_rd_marks() == _left, f"edits, {_what}: {_rd_marks()}")
 
+# ---- marks alone off a balloon stay as drawn; where the finder read a word there, the line carries "Check" all the same (made-up pieces)
+_rd_lay = {"w": 100, "h": 100, "bubbles": [{"bbox": [10, 82, 60, 92]}], "units": [
+    {"id": 1, "kind": "text", "src": "...", "src_finder": "HARBOUR\nCLOSED"},
+    {"id": 2, "kind": "text", "src": "?!", "src_finder": "I?"},
+    {"id": 3, "kind": "text", "src": "...", "src_finder": "..."},
+    {"id": 4, "kind": "sfx", "src": "!!", "src_finder": "CREAK"},
+    {"id": 5, "kind": "text", "src": "...", "src_finder": "12:30"},
+    {"id": 6, "kind": "text", "src": "...", "src_finder": "www.lantern.example"},
+    {"id": 7, "kind": "text", "bubble": 0, "src": "...", "src_finder": "HARBOUR"},
+    {"id": 8, "kind": "text", "src": "...", "src_finder": "HARBOUR", "keep_why": "logo"},
+    {"id": 9, "kind": "text", "src": "...", "src_finder": "HARBOUR", "keep": True},
+    {"id": 10, "kind": "text", "src": "..."},
+    {"id": 11, "kind": "text", "src": "…", "src_finder": "No"},
+    {"id": 12, "kind": "text", "src": "We will wait at the gate.", "src_finder": "WE WILL WAIT AT THE GATE"}]}
+for _i, _u in enumerate(_rd_lay["units"]):
+    _u["bbox"] = [10, 2 + 8 * _i, 60, 9 + 8 * _i]
+_rd = jobs.create("marks over words", [], [("1.png", page_png())], _rd_opts)
+for _d in ("layout", "trans", "out"):
+    os.makedirs(jobs.path(_rd, _d), exist_ok=True)
+_rd_json("layout", put=_rd_lay)
+fake.lines = {**{_i: "..." for _i in range(1, 12)}, 12: "문에서 기다릴게요."}
+jobs._translate(_rd, ["001"])
+_rd_json("out", "001_fit.json", {"7": {"size": 9, "faults": []}, "12": {"size": 9, "faults": []}})   # (what the letterer writes: the lettered lines only)
+jobs._page_faults(_rd, "001")
+_rd_seen = lambda: {u["id"]: (u["keep"], (u["fit"] or {}).get("faults") or []) for u in jobs.detail(_rd)["pages"][0]["units"]}   # noqa: E731
+_got = _rd_seen()
+check([i for i, (_k, f) in _got.items() if f] == [1, 4, 7, 11] and all(_got[i] == (True, ["reading"]) for i in (1, 4, 11)) and _got[7] == (False, ["reading"]) and _got[12] == (False, []),
+      f"marks alone where the finder read two letters or more: as drawn, with \"Check\"; not one letter, marks, a clock, an address, a logo, a person's choice, no second reading ({_got})")
+check(set(_rd_json("out", "001_fit.json")) == {"7", "12"}, "... the lettered page's report stays the lettered lines' own")
+_job = jobs.read(_rd)
+_job["options"]["sfx"] = False
+jobs._write(_rd, _job)
+check(_rd_seen()[4] == (True, []) and _rd_seen()[1] == (True, ["reading"]), f"... a sound carries it only while sound effects are translated ({_rd_seen()})")
+_job["options"]["sfx"] = True
+jobs._write(_rd, _job)
+check(_rd_seen()[4] == (True, ["reading"]), "... switched on again: there again")
+jobs._edit(_rd, "001", [{"id": 1, "src": "Harbour closed"}, {"id": 4, "tr": "끼익"}, {"id": 11, "keep": False}])
+_got = _rd_seen()
+check(_got[1][1] == [] and _got[4][1] == [] and _got[11][0] is False, f"... gone with a corrected source and with a line written by hand; unticked, the line is lettered ({_got})")
+jobs._edit(_rd, "001", [{"id": 11, "keep": True}])
+check(_rd_seen()[11] == (True, []), f"... a person keeps it as drawn: no mark ({_rd_seen()[11]})")
+jobs._translate(_rd, ["001"])
+check(_rd_seen()[11] == (True, []) and _rd_seen()[1][1] == [], f"... also when the page is translated again ({_rd_seen()})")
+
 # ---- a clock put right in every Latin / Cyrillic target: the re-ask that brings the digits back is taken (this is the
 # case the label fault used to refuse: a clock line starts with digits and a colon). Made-up pieces.
 _clock_words = {"en": ("nine fifteen", "thanks"), "es": ("las nueve y cuarto", "gracias"),

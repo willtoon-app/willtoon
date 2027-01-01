@@ -1,7 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-only
 """🖼 "Text on the artwork" (transapp/art_text.py, options.art_text): the rule (mode / check / left),
 the one keep rule in every place that decides it (translate.keep_default, worker/common.keep_of, art_plan._kept /
-wanted, checks.sfx_kept), the ground mark (worker/ground.py) on made-up pages (narration on a plain ground, drawn art, a
+wanted, checks.sfx_kept), the pieces that stay in every mode (a number, an address, a sign, words in the target
+language already: transapp/already.py), the ground mark (worker/ground.py) on made-up pages (narration on a plain ground, drawn art, a
 badge on art, white on black, too little ground, balloons; the finder's merge marks only its new pieces), the option resolved / stored / refused
 (settings form, resolve_options), and with the stand-in worker and model: a first run in both modes, the detail's
 `art`, un-keep and keep again, a line translated again, the page translated again and read again, and "Finish the rest".
@@ -14,7 +15,7 @@ import numpy as np
 
 sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")))
 from tests.fake_llm import Check, FakeLLM, make_cfg, page_png, tmp_root, wait_for  # noqa: E402
-from transapp import art_plan, art_text, checks, store, translate, who  # noqa: E402
+from transapp import already, art_plan, art_text, checks, erased, store, translate, who  # noqa: E402
 from transapp.gpu import Gate  # noqa: E402
 from transapp.jobs import Jobs  # noqa: E402
 from transapp.llm import Llm  # noqa: E402
@@ -110,18 +111,92 @@ for t in ("ラララ♪", "♪ la la", "♥!", "…♥", "!?", "…", "♪3", "�
     check(not art_text.sign(dict(SGN, src=t, bubble=0)), f"words or marks beside them are lettered: {ascii(t)}")
 check(not art_text.sign(dict(SGN, src="♪", bubble=0, hand=True)), "a box a person added is theirs, also with a note")
 check(not art_text.sign(dict(SGN, hand=True)) and not art_text.sign(None) and not art_text.sign({"bubble": None}), "a box a person added is theirs")
+# ---------------------------------------------------------------- marks alone off a balloon stay as drawn
+MRK = dict(NUM, src="?!", ground="plain")
+for t in ("!", "?", "?!", "！！", "？！", "!!!", "...", "…", "．．．", "・・・", "。。。", "-", "—", "~", "〜", "&", "→", "×", "⁉\ufe0f", "? !\n!", "💢!", "¿?", "?!؟", "“…”"):
+    check(art_text.marks(dict(MRK, src=t)) and art_text.same(dict(MRK, src=t)), f"marks alone off a balloon: {ascii(t)}")
+    check(not art_text.marks(dict(MRK, src=t, bubble=0)) and not art_text.same(dict(MRK, src=t, bubble=0)) and not art_text.same(dict(MRK, src=t, hand=True)),
+          f"… said in a balloon, or in a box a person added: lettered as ever: {ascii(t)}")
+for t in ("", " ", "\ufe0f", "え!?", "No!", "ッ!", "ー", "ーー!", "3!", "!1", "三", "あ…", "네?", "хм…", "٣!", "♥", "♪!", "★★", "…♥", "💢", "㊙", "㊙️!", "(㈱)", "℡", "Ⓐ", None, 6):
+    check(not art_text.marks(dict(MRK, src=t)), f"not marks alone: {ascii(t)}")
+check(not art_text.marks(None) and not art_text.marks({"bubble": None}), "marks: a malformed piece is none")
 for opts in (NAR, ALL, {}, {**NAR, "sfx": True}, {**ALL, "sfx": True}):
-    for u in (NUM, dict(NUM, ground="plain"), dict(NUM, kind="sfx"), SGN, dict(SGN, bubble=0), dict(SGN, src="♪♫", bubble=0), dict(SGN, kind="sfx"), ADR, dict(ADR, bubble=0), dict(ADR, kind="sfx"), dict(ADR, src="www.example.com", ground="art")):
+    for u in (MRK, dict(MRK, src="!", ground="art"), dict(MRK, src="...", kind="sfx"), NUM, dict(NUM, ground="plain"), dict(NUM, kind="sfx"), SGN, dict(SGN, bubble=0), dict(SGN, src="♪♫", bubble=0), dict(SGN, kind="sfx"), ADR, dict(ADR, bubble=0), dict(ADR, kind="sfx"), dict(ADR, src="www.example.com", ground="art")):
         check(translate.keep_default(u, opts) and keep_of(u, {}, opts) and keep_of(u, None, opts) and art_plan._kept(u, {}, opts),
-              f"a number, an address, a sign starts kept in every rule ({u['src']}, {u['kind']}, {u['ground']}, {opts})")
+              f"a number, an address, a sign, marks alone start kept in every rule ({u['src']}, {u['kind']}, {u['ground']}, {opts})")
         check(keep_of(u, {"keep": False}, opts) is False and art_plan._kept(u, {"keep": False}, opts) is False,
               "… and the line's own switch letters it after all")
 check(translate.keep_default(dict(NUM, kind="sfx", low=True), {**ALL, "sfx": True, "dst": "en"}, tr="six", dst="en"),
       "a number read as an unsure sound effect stays, whatever the model wrote for it")
 check(not checks.sfx_kept(dict(NUM, kind="sfx", src="17"), {"keep": True}, {**ALL, "sfx": True, "src": "ja"})
       and not checks.sfx_kept(dict(ADR, kind="sfx"), {"keep": True}, {**ALL, "sfx": True, "src": "en"})
-      and not checks.sfx_kept(dict(SGN, kind="sfx"), {"keep": True}, {**ALL, "sfx": True, "src": "ja"}),
-      "sfx_kept: no suspicion for a number, an address or a sign that stays on purpose")
+      and not checks.sfx_kept(dict(SGN, kind="sfx"), {"keep": True}, {**ALL, "sfx": True, "src": "ja"})
+      and not checks.sfx_kept(dict(MRK, kind="sfx"), {"keep": True}, {**ALL, "sfx": True, "src": "ja"}),
+      "sfx_kept: no suspicion for a number, an address, a sign or marks that stay on purpose")
+# ---------------------------------------------------------------- words in the target language already stay as drawn
+JAEN, FREN = {"src": "ja", "dst": "en"}, {"src": "fr", "dst": "en"}
+WRD = dict(NUM, src="GOOD LUCK")
+
+
+def there(text, src="ja", dst="en", **more):
+    u = dict(WRD, src=text, **more)
+    return already.there(u, {"src": src, "dst": dst}) and art_text.same(u, {"src": src, "dst": dst})
+
+
+for t in ("GOOD LUCK", "Closed on Sunday", "THE END", "To be continued...", "CHAPTER 3", "COFFEE", "ＣＯＦＦＥＥ", "STOPTHEBUS", "TOBECONTINUED", "DONT LOOK BACK", "DON’T LOOK BACK!",
+          "OPEN\nALL NIGHT", "PAIN", "Please keep off the grass, and do not feed the ducks in our pond"):
+    check(there(t) and there(t, bubble=0) and there(t, kind="sfx") and there(t, src="ko") and there(t, src="ru"), f"English on a page in other letters, for sure: {t!r}")
+for t in ("", " ", "12", "!?", "OK", "NO", "THE", "TBC", "A B C", "MADE", "SAKE", "TAKE NO SHIRT", "ROSE", "Mina", "Mina Lund", "HELLO MINA", "GRABADOOM", "COFFEE 大好き", "コーヒー COFFEE", "KAWAII NIGHT", "CAFÉ",
+          "ÉCOLE", "привет", "THANKYOUMINA", "COFFEE ☕ กาแฟ", "X" * 50, "GOOD" * 20, "Não se preocupe, tudo vai ficar bem com você e com a minha mãe", None, 6):
+    check(not there(t), f"not for sure: translated as ever: {t!r}")
+for t in ("GOOD LUCK", "COFFEE", "Chapter 3", "NEXT WEEK"):
+    check(there(t, src="fr") and there(t, src="es") and not there(t, src="fr", bubble=0), f"on a page in Latin letters: off the balloons only: {t!r}")
+for t in ("PAIN", "GIFT", "CHAT", "COME", "SALE", "FOUR", "STOPTHEBUS", "LE SHOP", "Bon week-end", "DÉCISION", "NO", "PLOUF", "Please keep off the grass, and do not feed the ducks in our pond"):
+    check(not there(t, src="fr"), f"… and no word that may be the page's own, none run together: {t!r}")
+for src, dst, yes, no in (("ja", "ko", ("어서 오세요", "오늘은 쉽니다!"), ("꽝", "ㅋㅋ", "COFFEE", "어서 오세요 HELLO", "営業中")),
+                          ("en", "ja", ("いらっしゃいませ", "本日はお休みです", "パーティー"), ("の", "だめ", "大売出し", "驚喜サプライズ", "営業中", "いらっしゃい Tokyo")),
+                          ("zh-hant", "ja", ("また明日ね",), ("美の味", "貓咪カフェ", "今天的天氣很好そ")),
+                          ("ja", "ru", ("Рыбный рынок открыт",), ("Кафе", "Вхід вільний", "привіт", "Open рынок")),
+                          ("ja", "uk", ("Вхід вільний",), ("Рыбный рынок открыт", "Кафе")), ("ru", "uk", (), ("Вхід вільний",)), ("uk", "ru", (), ("Рыбный рынок открыт",)),
+                          ("ja", "es", ("No es para mí, pero te quiero mucho y ahora estoy aquí.",), ("SALIDA", "Mina", "Please keep off the grass, and do not feed the ducks")),
+                          ("ja", "fr", ("Je ne sais pas pourquoi, mais il est toujours dans la cuisine",), ("Tôi không biết vì sao mẹ tôi nói như thế, nên tôi đi về nhà",)),
+                          ("ja", "vi", ("Tôi không biết vì sao mẹ tôi nói như thế, nên tôi đi về nhà",), ("COFFEE",)),
+                          ("en", "es", (), ("No es para mí, pero te quiero mucho y ahora estoy aquí.",)),
+                          ("ja", "zh-hans", (), ("欢迎光临", "这里没有人")), ("en", "zh-hant", (), ("歡迎光臨",))):
+    for t in yes:
+        check(there(t, src, dst), f"{src} > {dst}, already {dst}: {t!r}")
+    for t in no:
+        check(not there(t, src, dst), f"{src} > {dst}, not for sure: {t!r}")
+check(not there("GOOD LUCK", hand=True) and not there("GOOD LUCK", src="en") and not there("GOOD LUCK", src="xx") and not there("GOOD LUCK", dst="xx") and not already.there(None, JAEN)
+      and not any(already.there(WRD, o) for o in (None, {}, "x", {"dst": "en"}, {"src": "ja"}, {"src": ["ja"], "dst": "en"})) and not art_text.same(WRD),
+      "a box a person added is theirs; without the project's two languages nothing is sure")
+for src, t in (("it", "PIANO 2"), ("it", "STUDIO"), ("de", "ANGEL"), ("de", "STATION 3"), ("fr", "SALON"), ("fr", "NOTICE"), ("pt", "ROMANCE"), ("es", "SAUCE"), ("vi", "THAN")):
+    check(not there(t, src=src) and there(t + " BAKERY SHOP", src=src), f"a word the page's language has with another meaning proves nothing: {src} {t!r}")
+for t in ("FIGHTING!", "Fighting, fighting!", "SERVICE", "MORNING CALL", "HOT CAKE"):
+    check(not there(t, src="ko", bubble=0) and not there(t, bubble=0), f"an English word with a meaning of its own in Korean or Japanese is translated as ever: {t!r}")
+check(there("STOP FIGHTING", bubble=0) and there("SERVICE DOOR") and there("FIGHTING", src="fr"), "… but not among others, nor on a page of another language")
+# the model may give a translation where a copy was asked for: what the first reader saw there has to be in the same letters
+for src, dst, text, seen, want in (("en", "ko", "집에 가자", "LET'S GO HOME", False), ("en", "ja", "おうちに帰ろう", "LET'S GO HOME", False), ("ko", "en", "GOOD LUCK", "힘내세요", False), ("en", "ru", "Рыбный рынок открыт", "THE FISH MARKET IS OPEN", False),
+                                   ("ja", "en", "GOOD LUCK", "GDLK", True), ("ja", "en", "GOOD LUCK", "ＧＯＯＤ", True), ("ja", "en", "GOOD LUCK", "", True), ("ja", "en", "GOOD LUCK", "一", True), ("ja", "en", "GOOD LUCK", 5, True),
+                                   ("en", "ja", "本日はお休みです", "本日休", True)):
+    check(there(text, src, dst, src_finder=seen) is want, f"{src} > {dst}: {text!r}, first read as {seen!r}")
+check(not already.ENGLISH & already.TOO and already.UNSURE <= already.ENGLISH | already.TOO and all(w == w.casefold() and w.isascii() for w in already.ENGLISH | already.TOO),
+      "the word lists: no word in both, all in small plain letters")
+check(already.words("were don't dont stopthebus") == ["were", "don't", "don't", "stop", "the", "bus"] and already.words("stopthebus", runs=False) is None,
+      "a word with its apostrophe lost, words run together; a plain word stays itself")
+for opts in ({**NAR, **JAEN}, {**ALL, **JAEN}, {**ALL, **JAEN, "sfx": True}):
+    for u in (WRD, dict(WRD, ground="plain"), dict(WRD, bubble=0), dict(WRD, kind="sfx"), dict(WRD, kind="sfx", low=True)):
+        check(translate.keep_default(u, opts) and translate.keep_default(u, opts, tr="Viel Erfolg", dst="en") and keep_of(u, {}, opts) and keep_of(u, None, opts) and art_plan._kept(u, {}, opts),
+              f"words in the target language start kept in every rule ({u['kind']}, {u['ground']}, {opts})")
+        check(keep_of(u, {"keep": False}, opts) is False and art_plan._kept(u, {"keep": False}, opts) is False and translate.keep_default(dict(u, keep=False), opts) is False,
+              "… and the line's own switch letters them after all")
+    u = dict(WRD, src="GOOD MINA", ground="plain")
+    check(not translate.keep_default(u, opts) and not keep_of(u, {}, opts) and not art_plan._kept(u, {}, opts), "a name beside them: translated as ever, in every rule")
+check(not checks.sfx_kept(dict(WRD, kind="sfx"), {"keep": True}, {**ALL, **JAEN, "sfx": True}), "sfx_kept: no suspicion for words in the target language")
+LAY1 = {"units": [dict(WRD, blocks=[1]), dict(PLAIN, src="やめて", blocks=[2])], "blocks": [{"id": 1}, {"id": 2}]}
+check(erased.whole(LAY1, {}, {**ALL, **JAEN}, {"units": {"3": {}}}) and not erased.whole(LAY1, {}, {**ALL, "src": "ja", "dst": "de"}, {"units": {"3": {}}})
+      and erased.whole(LAY1, {}, {**ALL, "src": "ja", "dst": "de"}, {"units": {"3": {}, "7": {}}}),
+      "the erase leaves them alone; the same page into another language is erased anew, with them")
 check([w[0] for w in art_plan.wanted({"units": [NUM, dict(ART, bbox=[0, 0, 9, 9])]}, {"7": {"tr": "6"}, "2": {"tr": "B"}}, ALL)] == [2]
       and [w[0] for w in art_plan.wanted({"units": [NUM]}, {"7": {"tr": "6", "keep": False}}, ALL)] == [7],
       "the planner is not asked about a number, unless the person switched it on")

@@ -321,6 +321,7 @@ i18nPack("pt", {
     "view.boxes": "Caixas de texto",
     "view.boxesTitle": "Mostrar as caixas numeradas do texto que o leitor encontrou (aponte para uma fala abaixo para destacá-la)",
     "view.read": "Modo leitura",
+    "view.save": "Baixar",
     "view.readTitle": "Ler o projeto página por página num leitor de janela inteira (Alt + R; Esc fecha)",
     "view.total": "{t} no total",
     "view.noPages": "Ainda não há páginas.",

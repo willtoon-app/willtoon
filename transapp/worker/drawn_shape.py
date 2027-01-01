@@ -20,6 +20,7 @@ INK = 90            # so far from the shape's colour (sum over R, G, B) a pixel 
 LEAST = 0.25        # a mark is at least this many letters long (less: a speck of paper, a dot's rest)
 MOST = 60           # more marks than this are a tone or old paper, not a drawing
 CROWD = 1000        # more marks than this in the words' own boxes are printed dots, not letters: no look (each is held against each other: 6 s for 6,000)
+GROUND = 0.2        # the colour round the words is the shape's ground when it covers this share of it; an outline covers far less
 APART = 0.22        # the two marks' middles lie this share of the shape's width apart …
 GAP = 0.12          # … with at least so much of it free between them …
 GAP_ALIKE, GAP_ANY = 0.6, 1.2   # … and so many times the larger one's own width: two alike (eyes), any two (an eye and an ear)
@@ -29,6 +30,7 @@ ROW = 0.5           # a mark with this share of its height on the words' rows is
 NEXT = 1.1          # letters of one line stand at most this many letters apart: three such marks are a line, not a drawing …
 TALL = 1.6          # … none of them taller (in a column: wider) than this many letters
 WIDE = 0.4          # lines that fill less than this share of the reader's box: the box holds more than the words
+DOT = (0.6, 1.5)    # a mark that fills this share of its box, no side longer than this x the other, is a dot
 BY = 1.0            # what stands this near (in letters) to a line of the words belongs to it: a last short line, a mark, a tail
                     # (along the line: up to two letters off)
 
@@ -40,10 +42,10 @@ def _filled(m):
     return m | ~np.isin(lab, rim)
 
 
-def _by_lines(at, big, own, boxes, edge):
+def _by_lines(at, big, own, boxes, edge, area):
     """The words by their lines. `at`: the boxes of all marks, `big`: their lengths, `own`: those in the words' boxes or letter mask,
-    `edge` (HxW bool): the letter mask's ink that is one with the shape's outline -> (the marks that are words, for each of `boxes` the
-    box of its lines; one without a line of three letters stays)."""
+    `edge` (HxW bool): the letter mask's ink that is one with the shape's outline, `area`: the marks' pixels -> (the marks that are words, for
+    each of `boxes` the box of its lines; one without a line of three letters stays)."""
     ids = np.flatnonzero(own)
     if len(ids) < 3:
         return own, list(boxes)
@@ -53,6 +55,14 @@ def _by_lines(at, big, own, boxes, edge):
     line = [int(ids[k]) for k in line]
     if not line:
         return own, list(boxes)
+    if all(area[j] >= DOT[0] * w * h and max(w, h) <= DOT[1] * min(w, h) for j in line for w, h in ((at[j][2] - at[j][0], at[j][3] - at[j][1]),)):
+        # (only the dots that end the line, "……": the size is that of the letters before them. With the dots' own size those letters were no
+        # words: a dot between two of them and one beside them were two eyes then, and the narrow balloon was a face)
+        mid, dot = (float(np.median(v)) for v in ([(at[j][1 - a] + at[j][3 - a]) / 2 for j in line], [big[j] for j in line]))
+        over = [big[i] for i in ids if big[i] >= 2 * dot and at[i][1 - a] <= mid <= at[i][3 - a]]
+        if over:
+            size = float(np.median(over))
+            line = sorted(set(line) | {int(ids[k]) for k in _lines([at[i] for i in ids], size, (a,))})
 
     def off(a, b):
         return max(a[0] - b[2], b[0] - a[2], a[1] - b[3], b[1] - a[3], 0)
@@ -109,10 +119,13 @@ def marks(im, inb, words, boxes):
         said[max(0, int(y0) - oy):max(0, int(y1) + 1 - oy), max(0, int(x0) - ox):max(0, int(x1) + 1 - ox)] = True
     high = max(4, int(0.5 * min(min(b[2] - b[0], b[3] - b[1]) for b in boxes)))
     ring = sin & ~said & (cv2.dilate(said.astype(np.uint8), np.ones((2 * high + 1, 2 * high + 1), np.uint8)) > 0)
-    px = sub[ring if ring.sum() >= 50 else sin] >> 4      # (the ground the words stand on: a map may hold more than one colour)
-    vals, cnt = np.unique((px[:, 0] << 8) | (px[:, 1] << 4) | px[:, 2], return_counts=True)
-    v = int(vals[cnt.argmax()])
-    near = np.abs(sub - np.array([v >> 8, (v >> 4) & 15, v & 15]) * 16 - 8).sum(axis=2) < 48
+    for on in ((ring, sin) if ring.sum() >= 50 else (sin,)):   # (the ground the words stand on: a map may hold more than one colour)
+        px = sub[on] >> 4
+        vals, cnt = np.unique((px[:, 0] << 8) | (px[:, 1] << 4) | px[:, 2], return_counts=True)
+        v = int(vals[cnt.argmax()])
+        near = np.abs(sub - np.array([v >> 8, (v >> 4) & 15, v & 15]) * 16 - 8).sum(axis=2) < 48
+        if near[sin].mean() >= GROUND:   # (else the box went round the whole balloon and left only its outline: the holes in the letters
+            break                        # were its "marks" then, two of them far apart its "eyes", and the balloon kept its old text)
     paper = np.median(sub[sin & near], axis=0) if (sin & near).any() else np.median(sub[sin], axis=0)
     ink = (np.abs(sub - paper).sum(axis=2) > INK) & sin
     n, lab, st, _ = cv2.connectedComponentsWithStats(ink.astype(np.uint8), connectivity=8)
@@ -128,7 +141,7 @@ def marks(im, inb, words, boxes):
     out[z] = words[z] & rim[lab] & (lab > 0)
     if (own & ~rim & (area >= 8)).sum() > CROWD:
         return None
-    own, boxes = _by_lines(at, big, own & ~rim & (area >= 8), boxes, out)
+    own, boxes = _by_lines(at, big, own & ~rim & (area >= 8), boxes, out, area)
     letters = own & ~rim & (area >= 8)
     if not letters.any():
         letters = own & (area >= 8)

@@ -232,7 +232,7 @@ document.addEventListener("DOMContentLoaded", () => {
   if (!box) return;
   $("#ex-open").addEventListener("click", () => {
     if (typeof MG === "undefined" || !MG.job) return;
-    $("#rd-more")?.focus();   // closing the box gives the keyboard back to ⋯ (the menu closes behind it)
+    window.rdMenuBtn?.().focus();   // closing the box gives the keyboard back to ⋯ or Download (the menu closes behind it)
     exRender();
     // news told by a toast while the box was closed, still on the screen: it stays in the box's status line, the toast goes
     const told = EX.told.filter((d) => d.isConnected);

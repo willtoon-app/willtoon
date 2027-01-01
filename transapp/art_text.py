@@ -19,8 +19,12 @@ and the letterer) and art_plan._kept (the artwork planner).
 A piece off a balloon that is ONLY a number (a page number, a panel number) stays as printed in both modes (`number`), and so does
 a piece that is ONLY an address or an @name (`address`): it reads the same in every language, so there is nothing to translate;
 lettered again it stood in another font, beside its place, or as another number or name when it was misread. So does a piece
-that is ONLY a drawn sign (`sign`: an anger mark, a sweat drop, a sleep sign). `same` = any of these."""
+that is ONLY a drawn sign (`sign`: an anger mark, a sweat drop, a sleep sign) or ONLY marks (`marks`: "!", "?!", "..."), and words that are in
+the project's target language already (already.there: an English slogan on a shirt, translated into English). `same` = any of these."""
 import re
+import unicodedata
+
+from . import already
 
 MODES = ("all", "narration")
 DEFAULT = "all"
@@ -97,9 +101,20 @@ def sign(u):
     return bool(s) and all(c in SIGNS or 0x1F300 <= ord(c) <= 0x1FAFF or u.get("bubble") is not None and c in SUNG for c in s)
 
 
-def same(u):
-    """True: this piece reads the same in every language, so it starts as in the original: only a number, an address or a sign."""
-    return number(u) or address(u) or sign(u)
+def marks(u):
+    """True: this piece off a balloon is only marks ("!", "?!", "...", "💢!"). Lettered again they came out beside their place, and a line of the
+    drawing that was read as a mark (the inside of an ear) was lettered over it. Not in a balloon (somebody says it), not a text box a person
+    added, not marks with a letter or a number beside them (nor a sign that stands for a word: ㊙, ㈱), and not with a heart, a star or a note (SUNG)."""
+    if not isinstance(u, dict) or u.get("bubble") is not None or u.get("hand") or not isinstance(u.get("src"), str):
+        return False
+    s = [c for c in u["src"] if not c.isspace() and c not in _JOINS]
+    return bool(s) and not any(c in SUNG or any(x.isalnum() for x in c + unicodedata.normalize("NFKC", c)) for c in s) and not sign(u)
+
+
+def same(u, opts=None):
+    """True: there is nothing to translate, so this piece starts as in the original: only a number, an address, a sign or marks, which read the
+    same in every language, or (with the project's options) words that surely are in its target language already."""
+    return number(u) or address(u) or sign(u) or marks(u) or already.there(u, opts)
 
 
 def left(u, opts):

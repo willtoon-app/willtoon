@@ -606,7 +606,8 @@ def take(lay, im_np, blab, tlab, tell=None):
     marked "bare" (the others keep theirs), and the mask gets the letters its words' box ended short of; it loses what lay past the balloon.
     Rows of ONE text that the finder gave one by one, each now with its part of one balloon, are one line in all of it (_goes_on).
     Never for a person's own box, for words on a face (worker/drawn_shape.py), where nothing was read, or for a number, an address or a sign
-    alone (a page number on a white tab: art_text.same keeps it as printed, but in a balloon it would be somebody's words).
+    alone (a page number on a white tab: art_text.same keeps it as printed, but in a balloon it would be somebody's words). Marks alone
+    ("?!") do get theirs: in a balloon somebody says them.
     -> (layout, balloon map, letter mask, how many): the given ones when there is none."""
     units, bubbles = lay.get("units") or [], [dict(b) for b in lay.get("bubbles") or []]
     if im_np is None or blab is None or tlab is None:
@@ -637,7 +638,7 @@ def take(lay, im_np, blab, tlab, tell=None):
     for u in units:
         its = [block[i] for i in u.get("blocks") or [] if i in block]
         if u.get("kind") != "text" or u.get("bubble") is not None or u.get("hand") or not its or any(b.get("hand") for b in its) \
-                or not (u.get("src") or "").strip() or art_text.same(u) or len(bubbles) >= 250:
+                or not (u.get("src") or "").strip() or art_text.same(u) and not art_text.marks(u) or len(bubbles) >= 250:
             continue
         box = [f(b["bbox"][k] for b in its) for k, f in enumerate((min, min, max, max))]
         mid = (box[0] + box[2]) / 2, (box[1] + box[3]) / 2

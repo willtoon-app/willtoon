@@ -324,6 +324,8 @@ def _words(pc, text):
             out[-1] += t[1:]
         elif t.strip():
             out.append(t)
+        elif out:   # (the space between two words of a name in a Japanese or Chinese line)
+            out[-1] += t
     return out, joiner
 
 
@@ -344,7 +346,7 @@ def even_lines(words, n, joiner, width):
         cut.append(frm)
     out, j = [], len(words)
     for frm in reversed(cut):
-        out.insert(0, joiner.join(words[frm[j]:j]))
+        out.insert(0, joiner.join(words[frm[j]:j]).rstrip())
         j = frm[j]
     return out
 

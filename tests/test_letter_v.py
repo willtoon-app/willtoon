@@ -290,6 +290,22 @@ check("".join(cjk_break.chunks("明天见，我们走吧！")) == "明天见，�
       and not any(c[0] in cjk_break.NO_START for c in cjk_break.chunks("明天见，我们走吧！")[1:]),
       "zh: kinsoku over ， 。 ！ ？ (a mark never starts a chunk)")
 
+# a name of two Latin words in a column: sideways, a gap between the words, no column begins with the gap
+f = lv.fit("Anna Maria", np.ones((400, 60), bool), "ja_gothic", "ja", 40)
+check("two Latin words in one column", f and f["lines"] == ["Anna Maria"] and [c for c in f["cols"][0]["cells"] if c != lv.SIDE_REST] == [lv.SIDE + "Anna ", lv.SIDE + "Maria"], f and f["cols"])
+f = lv.fit("Anna Maria", np.ones((130, 200), bool), "ja_gothic", "ja", 40)
+check("two Latin words in two columns", f and len(f["cols"]) == 2 and all(c["cells"][0].startswith(lv.SIDE) for c in f["cols"]), f and f["cols"])
+check("a pair of letters keeps the gap too", lv.cells("Al ") == ["Ａ", "ｌ", " "], lv.cells("Al "))
+# ... a name with accents, a curly apostrophe or in Cyrillic letters lies on its side like any other; a face's letters and marks stand as before
+for name in ("Zoë", "Élodie", "O’Neil", "Анна", "Jean-René"):
+    check(f"{name} sideways", [c for c in lv.cells(name) if c != lv.SIDE_REST] == [lv.SIDE + name], lv.cells(name))
+check("two letters, a face, a quote stand upright", lv.cells("Né") == ["Ｎ", "é"] and lv.cells("´Д｀") == list("´Д｀") and lv.cells("’あ") == ["’", "あ"], [lv.cells(t) for t in ("Né", "´Д｀", "’あ")])
+# ... and the space behind the last word of a column takes no room: the letters are as large as the words allow
+for name, want in (("Mia Ott", ["Mia", "Ott"]), ("Al Bo", ["Al", "Bo"]), ("Élodie Lefèvre", ["Élodie", "Lefèvre"])):
+    high = max(len(lv.cells(w)) for w in want)
+    f = lv.fit(name, np.ones((high * 42 - 2, 110), bool), "ja_gothic", "ja", 40)
+    check(f"{name}: a column a word, letters at full size", f and f["size"] == 40 and f["lines"] == want and not f["spill"] and not f.get("fine") and all(c["cells"] == lv.cells(w) for c, w in zip(f["cols"], want)), f and (f["size"], f["lines"]))
+
 # ---- N7: an outlined mark's ink sits where its fill does. _mask's ink box already holds pad, so a placement that
 #      subtracts pad (or - pad) again, by the stroke's width, puts the outline a few px up and left of the fill.
 def _mark_centre(cell, key, lang, sw):

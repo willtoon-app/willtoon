@@ -321,6 +321,7 @@ i18nPack("vi", {
     "view.boxes": "Khung chữ",
     "view.boxesTitle": "Hiện các khung chữ được đánh số mà trình đọc tìm thấy (trỏ vào một dòng bên dưới để làm nổi bật)",
     "view.read": "Chế độ đọc",
+    "view.save": "Tải xuống",
     "view.readTitle": "Đọc dự án theo từng trang trong trình đọc toàn cửa sổ (Alt + R; Esc đóng)",
     "view.total": "tổng {t}",
     "view.noPages": "Chưa có trang nào.",

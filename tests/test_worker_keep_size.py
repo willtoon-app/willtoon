@@ -11,7 +11,9 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import numpy as np  # noqa: E402
 import pagekit  # noqa: E402
+from PIL import Image  # noqa: E402
 from pagekit import Checker  # noqa: E402
 
 os.environ["TRANSAPP_MODELS"] = os.path.join(pagekit.SCRATCH, "no_models")
@@ -125,6 +127,40 @@ said = change(said, c, tr="NOTWITHSTANDING ALL THAT")
 one, _ = letter(job1, said, edit=False)
 two, _ = letter(job1, change(said, d, tr="GOOD EVENING"))
 check(one[c]["area"][0] < 385 and "side" not in one[c] and two[c] == one[c], f"across the line for the size of its letters: it stays there too ({one[c]} -> {two[c]})")
+
+# ------------------------------------------------------------------ a head beside a line's place (typeset.clear_of)
+def headed(name):
+    job = pagekit.new_job(name, {"src": "ja", "dst": "en", "font": "en_comic"})
+    p = pagekit.Page(1000, 900, "ja")
+    p.panels = [[10, 10, 990, 890]]
+    c = p.caption([300, 200, 352, 380], src="あいうえおか")
+    p.dr.ellipse((356, 190, 560, 420), fill="black")
+    d = p.balloon(500, 680, 130, 110)
+    p.write(job)
+    return job, c, d, {c: {"tr": "THE TIN KITE HAS A TAIL."}, d: {"tr": "HELLO THERE"}}
+
+
+def on_it(job):
+    """How many of the new letters' pixels stand on the head."""
+    was, now = (np.asarray(Image.open(os.path.join(job, k, "001.png")).convert("L")).astype(int) for k in ("clean", "out"))
+    return int(((was < 60) & (now > 120))[190:420, 356:560].sum())
+
+
+job1, c, d, base1 = headed("keep_head_old")
+rule, ts.clear_of = ts.clear_of, lambda *a: None   # (a page lettered before there was that rule)
+old, _ = letter(job1, base1, edit=False)
+ts.clear_of = rule
+now, _ = letter(job1, change(base1, d, tr="GOOD EVENING"))
+check(on_it(job1) > 100 and "clear" not in old[c] and now[c] == old[c], f"lettered over the head before: it stays as it is while another line changes ({old[c]} -> {now[c]})")
+new, _ = letter(job1, change(base1, c, tr="THE TIN KITE HAS A BELL."))
+check(on_it(job1) == 0 and new[c].get("clear"), f"its own words changed: they stand beside the head ({new[c]})")
+job1, c, d, base1 = headed("keep_head_new")
+one, _ = letter(job1, base1, edit=False)
+two, _ = letter(job1, change(base1, d, tr="GOOD EVENING"))
+check(on_it(job1) == 0 and one[c].get("clear") and two[c] == one[c], f"beside the head from the start: it stays there ({one[c]} -> {two[c]})")
+for scale in (1.4, 0.8, 1.0):
+    got, _ = letter(job1, change(base1, c, scale=scale))
+    check(got[c].get("clear") == one[c]["clear"] and on_it(job1) == 0, f"... and with another size of its own ({scale}: {got[c]})")
 
 # ------------------------------------------------------------------ what a first lettering does is as before
 job2, a, b, base = two_captions("keep_b")

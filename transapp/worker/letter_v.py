@@ -72,6 +72,13 @@ def vtext(text):
     return t.replace("\"", "").replace("“", "").replace("”", "")
 
 
+def _sideways(t, i):
+    """May the character at i lie on its side with the word it is in: plain ASCII, or a letter with an accent, a Cyrillic or Greek one
+    (Zoë, Анна), a curly apostrophe between two of them?"""
+    c = t[i]
+    return c.isascii() and not c.isspace() or cjk_break.spelled(c) or c == "’" and 0 < i < len(t) - 1 and cjk_break.spelled(t[i - 1]) and cjk_break.spelled(t[i + 1])
+
+
 def cells(chunk):
     """A chunk -> its cells: one character each, a tate-chu-yoko pair (an ASCII string of 1-2 characters), or a Latin
     word of 3 or more characters set sideways (SIDE + the word, then SIDE_REST cells for the room it takes; never
@@ -90,14 +97,16 @@ def cells(chunk):
                 out.extend(_fullwidth(x) for x in run)
             i = j
             continue
-        if c.isascii() and not c.isspace():
+        if _sideways(chunk, i):
             j = i
-            while j < n and chunk[j].isascii() and not chunk[j].isspace() and chunk[j] not in TCY_BANG:
+            while j < n and _sideways(chunk, j) and chunk[j] not in TCY_BANG:
                 j += 1
             run = chunk[i:j]
             if run.isdigit() and len(run) <= 2:
                 out.append(run)
             elif len(run) >= 3 and any(x.isalnum() for x in run):
+                if chunk[j:j + 1] == " ":   # (the space to the next word)
+                    run, j = run + " ", j + 1
                 out += [SIDE + run] + [SIDE_REST] * (side_len(run) - 1)
             else:
                 out.extend(_fullwidth(x) for x in run)
@@ -140,9 +149,10 @@ class _Area:
         return r
 
 
-def _fill(lens, caps, lmax, spill):
+def _fill(lens, caps, lmax, spill, tail):
     """Greedy flow of chunk lengths (cells) into columns of capacities caps (each also capped at lmax).
-    -> [(first chunk, end chunk) per used column], or None. spill: a chunk longer than its column gets a column alone."""
+    -> [(first chunk, end chunk) per used column], or None. spill: a chunk longer than its column gets a column alone.
+    tail: the cells of each chunk that its space to the next word takes: none at the end of a column."""
     cols, k, cur, start = [], 0, 0, 0
     nc = len(caps)
     for i, L in enumerate(lens):
@@ -155,7 +165,7 @@ def _fill(lens, caps, lmax, spill):
         if k >= nc:
             return None
         cap = min(caps[k], lmax)
-        if cur + L <= cap:
+        if cur + L - tail[i] <= cap:
             cur += L
             continue
         if cur:   # next column
@@ -165,7 +175,7 @@ def _fill(lens, caps, lmax, spill):
             if k >= nc:
                 return None
             cap = min(caps[k], lmax)
-            if L <= cap:
+            if L - tail[i] <= cap:
                 cur = L
                 continue
         if not spill:
@@ -180,25 +190,26 @@ def _fill(lens, caps, lmax, spill):
     return cols
 
 
-def _balanced(lens, caps, spill):
+def _balanced(lens, caps, spill, tail):
     """The flow whose longest column is shortest (same column count limit). -> (cols, lmax) or None."""
     hi = max(caps + [max(lens)])
-    if _fill(lens, caps, hi, spill) is None:
+    if _fill(lens, caps, hi, spill, tail) is None:
         return None
-    lo = max(1, -(-sum(max(0, x) for x in lens) // len(caps)))
+    bare = [x - t for x, t in zip(lens, tail)]
+    lo = max(1, -(-sum(max(0, x) for x in bare) // len(caps)))
     if not spill:
-        lo = max(lo, max(lens))
+        lo = max(lo, max(bare))
     lo = min(lo, hi)
     while lo < hi:
         mid = (lo + hi) // 2
-        if _fill(lens, caps, mid, spill) is not None:
+        if _fill(lens, caps, mid, spill, tail) is not None:
             hi = mid
         else:
             lo = mid + 1
-    return _fill(lens, caps, hi, spill), hi
+    return _fill(lens, caps, hi, spill, tail), hi
 
 
-def _layout(geo, lens, size, n, mode, spill):
+def _layout(geo, lens, size, n, mode, spill, tail):
     """Try n columns at this size. mode "level": common top; "raise": the common top raised until it fits.
     -> (cols flow, xs, starts, runs) or None."""
     adv = size + max(1, int(round(size * SPACING)))
@@ -224,13 +235,24 @@ def _layout(geo, lens, size, n, mode, spill):
     for T in cands:
         starts = [max(T, t) for t in tops]
         caps = [max(0, (r[1] + 1 - s - size) // adv + 1) if r[1] + 1 - s >= size else 0 for s, r in zip(starts, runs)]
-        if not spill and (min(caps) < 1 or sum(caps) < sum(max(0, x) for x in lens)):
+        if not spill and (min(caps) < 1 or sum(caps) < sum(max(0, x - t) for x, t in zip(lens, tail))):
             continue
-        got = _balanced(lens, caps, spill)
+        got = _balanced(lens, caps, spill, tail)
         if got is None:
             continue
         return got[0], xs, starts, runs, adv, pitch
     return None
+
+
+def _joined(chunks):
+    """The chunks with a space between two words (cjk_break.segments) at the end of the word before it: no column begins with one."""
+    out = []
+    for c in chunks or ():
+        if c == " " and out:
+            out[-1] += c
+        else:
+            out.append(c)
+    return out
 
 
 @functools.lru_cache(maxsize=256)
@@ -240,10 +262,10 @@ def _prep(text, font_key, lang):
     t = fonts.cover(vtext(text), font_key, lang) if text else ""
     ch = []
     for k, p in enumerate(x for x in t.replace("\r", "\n").split("\n") if x.strip()):
-        ch += (["\n"] if k else []) + cjk_break.chunks(p, lang)
+        ch += (["\n"] if k else []) + _joined(cjk_break.chunks(p, lang))
     out = [(tuple(ch), tuple(() if c == "\n" else tuple(cells(c)) for c in ch), "phrase")]
     if "\n" not in t.strip():   # a short line: also broken between its words, then inside them (tried after the phrases)
-        for alt, kind in ((cjk_break.word_chunks(t, lang), "word"), (cjk_break.fine_chunks(t, lang), "char")):
+        for alt, kind in ((cjk_break.word_chunks(t, lang), "word"), (_joined(cjk_break.fine_chunks(t, lang)), "char")):
             if alt and all(tuple(alt) != o[0] for o in out):
                 out.append((tuple(alt), tuple(tuple(cells(c)) for c in alt), kind))
     return tuple(out)
@@ -254,11 +276,11 @@ def _whole(phrases, lines):
     ends, pos = set(), 0
     for c in phrases:
         if c != "\n":
-            pos += len(c)
+            pos += len(c.replace(" ", ""))
             ends.add(pos)
     pos = 0
     for ln in lines[:-1]:
-        pos += len(ln)
+        pos += len(ln.replace(" ", ""))
         if pos not in ends:
             return False
     return True
@@ -277,7 +299,8 @@ def fit(text, area, font_key, lang, max_size, min_size=9, phases=None, rows=None
     if geo.empty:
         return None
     ref = next((c for c, _z, kd in sets if kd == "word"), sets[0][0])   # where a column may end without breaking a word
-    sets = [(chunks, cellz, [-1 if c == "\n" else len(z) for c, z in zip(chunks, cellz)], kind) for chunks, cellz, kind in sets]
+    sets = [(chunks, cellz, [-1 if c == "\n" else len(z) for c, z in zip(chunks, cellz)], kind,
+             [len(z) - len(cells(c.rstrip())) if c.endswith(" ") else 0 for c, z in zip(chunks, cellz)]) for chunks, cellz, kind in sets]
     max_size = int(max(min_size, max_size))
     for spill, floor in (phases or ((False, min_size),)):
         floor = int(max(min_size, min(floor, max_size)))
@@ -285,10 +308,10 @@ def fit(text, area, font_key, lang, max_size, min_size=9, phases=None, rows=None
         while size >= floor:
             pitch = int(round(size * PITCH))
             nmax = max(1, (geo.W - size) // pitch + 1)
-            for chunks, cellz, lens, kind in sets:
+            for chunks, cellz, lens, kind, tail in sets:
                 for mode in ("level", "raise"):
                     for n in ([rows] if rows and 1 <= rows <= nmax else []) + list(range(1, nmax + 1)):
-                        got = _layout(geo, lens, size, n, mode, spill)
+                        got = _layout(geo, lens, size, n, mode, spill, tail)
                         if got is None:
                             continue
                         flow, xs, starts, runs, adv, pitch = got
@@ -301,7 +324,10 @@ def fit(text, area, font_key, lang, max_size, min_size=9, phases=None, rows=None
 
 
 def _result(chunks, cellz, flow, xs, starts, runs, size, adv, pitch, spill):
-    m = len(flow)
+    m, cellz = len(flow), list(cellz)
+    for _a, b in flow:   # (no space at a column's end)
+        if chunks[b - 1].endswith(" "):
+            cellz[b - 1] = cells(chunks[b - 1].rstrip())
     heights = [sum(len(cellz[i]) for i in range(a, b)) for a, b in flow]
     ends = [starts[k] + (heights[k] - 1) * adv + size for k in range(m)]
     slack = min(runs[k][1] + 1 - ends[k] for k in range(m))
@@ -310,7 +336,7 @@ def _result(chunks, cellz, flow, xs, starts, runs, size, adv, pitch, spill):
     for k, (a, b) in enumerate(flow):
         cl = [c for i in range(a, b) for c in cellz[i]]
         cols.append({"x": xs[k], "y": starts[k] + shift, "cells": cl})
-        lines.append("".join(chunks[a:b]))
+        lines.append("".join(chunks[a:b]).rstrip(" "))
         over = over or ends[k] + shift > runs[k][1] + 1
     return {"dir": "v", "size": size, "lines": lines, "cols": cols, "adv": adv, "pitch": pitch, "spill": over}
 

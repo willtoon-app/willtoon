@@ -321,6 +321,7 @@ i18nPack("id", {
     "view.boxes": "Kotak teks",
     "view.boxesTitle": "Tampilkan kotak bernomor untuk teks yang ditemukan pembaca teks (arahkan ke baris di bawah untuk menyorotnya)",
     "view.read": "Mode pembaca",
+    "view.save": "Unduh",
     "view.readTitle": "Baca proyek halaman demi halaman di pembaca jendela penuh (Alt + R; Esc menutupnya)",
     "view.total": "{t} seluruhnya",
     "view.noPages": "Belum ada halaman.",

@@ -112,6 +112,15 @@ check(P("Well then, Kenta-kun.", "en") == "Well then, Kenta." and P("Min-su-ssi,
       and P("Tanaka-sensei is here", "en") == "Tanaka-sensei is here", "en: a suffix of address left on a name goes when honorifics are dropped")
 check(P("I'm proud of you~", "en") == "I'm proud of you" and P("Oh~! Hi~~", "en") == "Oh! Hi" and P("5 ~ 7", "en") == "5 ~ 7"
       and P("기다리고 있다구~", "ko") == "기다리고 있다구~", "en: a playful ~ after a word goes (Korean keeps it)")
+# a drawn-out ~ between two sentences leaves its pause; inside a sentence and at a line's end it goes as ever
+for lang, said, want in (("en", "So warm~ Did you bake it?", "So warm... Did you bake it?"), ("en", "Uncle Ben~~The kettle sings.", "Uncle Ben... The kettle sings."),
+                         ("ru", "Булочка~ Ты её испекла?", "Булочка... Ты её испекла?"), ("es", "Qué rico~ ¿Es de miel?", "Qué rico... ¿Es de miel?"),
+                         ("fr", "Ça sent bon~ « Miel » ?", "Ça sent bon... « Miel » ?"), ("de", "Wie warm~ \"Honig\"?", "Wie warm... \"Honig\"?"),
+                         ("en", "So~ warm and so~ sweet~", "So warm and so sweet"), ("en", "Warm!~ Did you bake it?", "Warm! Did you bake it?"),
+                         ("en", "So warm~\nDid you bake it?", "So warm\nDid you bake it?"), ("ko", "따뜻해~ TV 볼래?", "따뜻해~ TV 볼래?"), ("en", "Open 5~7 Mondays", "Open 5~7 Mondays"),
+                         ("en", "Open Mon~Fri, 10 AM~5 PM", "Open Mon–Fri, 10 AM–5 PM"), ("en", "10 a.m.~5 p.m.", "10 a.m.–5 p.m."), ("ru", "Пн~Пт", "Пн–Пт"), ("de", "2kg~3kg Mehl", "2kg–3kg Mehl"),
+                         ("en", "La la~la", "La lala"), ("en", "SO~ WARM AND SO~ SWEET", "SO WARM AND SO SWEET"), ("ko", "10시~5시", "10시~5시")):
+    check(P(said, lang) == want, f"{lang}: {said!r} -> {P(said, lang)!r}")
 check(P("「やあ、先生！」", "ja") == "やあ、先生！" and P("「はい」と「いいえ」", "ja") == "「はい」と「いいえ」"
       and P("『タイトル』を読んだ", "ja") == "『タイトル』を読んだ", "ja: a whole line in quote brackets loses them, inner quotes stay")
 check(P("「Hey, teacher!」", "en") == "Hey, teacher!" and P("「안녕!」", "ko") == "안녕!" and P("「да」", "ru") == "да"

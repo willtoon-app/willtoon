@@ -211,6 +211,30 @@ def lay_of():
 lay = lay_of()
 check([n for n, _ in translate.piece_units(lay)] == [1, 2, 3, 4, 5], "pieces = the units, numbered 1..n in layout order")
 echo = "Task: write down the text inside each listed box EXACTLY AS IT IS WRITTEN, in its original language and script."
+
+
+def late(copy, src="ja", words=("「花火」", "今夜は", "八時に集合"), past=True):   # a balloon of three finds in a wrong order, the last one boxed past it
+    blocks = [{"id": i, "kind": "text", "bbox": [200 - 30 * i, 20, 226 - 30 * i, 140], "bubble": 0, "vertical": True, "src": w, "found": True} for i, w in enumerate(words, 1)]
+    if past:
+        blocks[-1]["past"] = True
+    sep = "" if src == "ja" else " "
+    page = {"w": 400, "h": 300, "src": src, "bubbles": [{"bbox": [90, 10, 210, 150]}], "blocks": blocks,
+            "units": [{"id": 1, "blocks": [1, 2, 3], "bubble": 0, "kind": "text", "bbox": [90, 10, 210, 150], "src": sep.join(words)}]}
+    translate.apply_piece_reading(page, {1: copy}, src)
+    return page["units"][0]["src"], bool(page["units"][0].get("put_back"))
+
+
+RIGHT = "今夜は「花火」待ち合わせは八時に集合"
+check(late(RIGHT, past=False)[0] != RIGHT, "a balloon's columns in a wrong order, a right copy: it passes for a muddle ...")
+check(late(RIGHT) == (RIGHT, False), f"... not when the last line was boxed past the balloon and the copy ends with it ({late(RIGHT)})")
+got = late("今夜は「花火」")
+check(got == ("今夜は「花火」八時に集合", True), f"a copy without that last line: the line is put back, marked \"Check\" ({got})")
+got = late("今夜は「花火」ね", words=("「花火」", "今夜は", "ね"))
+check(got == ("今夜は「花火」ね", False), f"a last line of one letter that the copy has: once ({got})")
+got = late("今夜は「花火」八時に集合", words=("「花火」", "今夜は", "ハ吋に隼含"))
+check(got == ("今夜は「花火」八時に集合", False), f"a last line the finder read otherwise: the copy's words, once ({got})")
+got = late("We go home. Run! Run!", src="en", words=("We go", "home. Run!", "Run!"))
+check(got == ("We go home. Run! Run!", False), f"a cry said twice in the balloon stays twice ({got})")
 n = translate.apply_piece_reading(lay, {1: "GOOD\nLINE", 2: "", 3: "NOT A FIND", 4: echo, 5: "NEW"}, "en")
 by, u = {b["id"]: b for b in lay["blocks"]}, {x["id"]: x for x in lay["units"]}
 check(n == 2, f"apply: two units changed ({n})")
@@ -579,6 +603,61 @@ got, marks, n = page_of(["Did you mend the lantern?", "Шляпник ?...", "Co
 check(got == ["Did you mend the lantern?", "Шляпник ?...", "Come in."] and marks == [True, True, False] and n == 0, f"a page: the letters are back, and the lines are marked as read once only there ({got}, {marks})")
 got, marks, _n = page_of(["别担心，修伞交给我！", "雨伞…"], ["别担心，修他我", "雨"], "zh-hans")
 check(got == ["别担心，修伞交给我！", "雨伞…"] and marks == [True, True], f"… Chinese ({got}, {marks})")
+# ---- the app's own reader has read the place, too (the layout's "reader_saw", qwen_merge.merge_page): where it says exactly what the finder says, the copy is wrong
+def third(copy, seen, reader, src="ja", more=None):   # -> (the line, is it marked "Check", the number of lines changed)
+    pieces = [(seen, reader)] + ([more] if more else [])
+    blocks = [{"id": i, "kind": "text", "bbox": [200 - 60 * i, 20, 250 - 60 * i, 160], "bubble": 0, "found": True, "src": s} for i, (s, _r) in enumerate(pieces, 1)]
+    sep = translate.langs.source(src).joiner
+    page = {"w": 400, "h": 300, "src": src, "bubbles": [{"bbox": [60, 10, 210, 170]}], "blocks": blocks,
+            "units": [{"id": 1, "blocks": [b["id"] for b in blocks], "bubble": 0, "kind": "text", "bbox": [60, 10, 210, 170], "src": sep.join(b["src"] for b in blocks)}]}
+    page["reader_saw"] = reader if isinstance(reader, list) else [{"blocks": [i], "src": r} for i, (_s, r) in enumerate(pieces, 1) if r is not None]
+    n = translate.apply_piece_reading(page, {1: copy}, src)
+    u = page["units"][0]
+    assert len(blocks) > 1 or blocks[0]["src"] == u["src"]
+    return u["src"], bool(u.get("put_back")), n
+
+
+SEEN = "窯の火を\n消してくる"
+for copy, seen, reader, src, more, want, why in (
+        ("窯の火を見てくる", SEEN, "窯の火を消してくる", "ja", None, ("窯の火を消してくる", False), "the finder's text stays, two of three agree: no \"Check\""),
+        ("窯の火を見てくる", SEEN, "窯の火を消してくろ", "ja", None, ("窯の火を見てくる", True), "the reader says a third thing: the copy stays, marked \"Check\""),
+        ("窯の火を見てくる", SEEN, "窯の火を見てくる", "ja", None, ("窯の火を見てくる", False), "the reader says what the copy says: the copy"),
+        ("窯の火を見てくる", SEEN, None, "ja", None, ("窯の火を見てくる", False), "no reader's text (an older layout): the copy, as before"),
+        ("窯の火を見てくる", SEEN, "", "ja", None, ("窯の火を見てくる", False), "... an empty one"),
+        ("窯の火を見てくる", SEEN, 5, "ja", None, ("窯の火を見てくる", False), "... a number in a damaged layout"),
+        ("パンをたべる", "ハンをたへる", "ハンをたへる", "ja", None, ("パンをたべる", False), "only marks on kana differ: the copy"),
+        ("窯の火を、消してくる！", SEEN, "窯の火を消してくる", "ja", None, ("窯の火を、消してくる！", False), "the same letters: the copy with its marks, no \"Check\""),
+        ("내일 방을 구울게", "내일 빵을\n구울게", "내일 빵을 구울게", "ko", None, ("내일 빵을 구울게", False), "Korean: one letter, the spaces stay"),
+        ("她把麵包賣了", "她把麵包\n買了", "她把麵包買了", "zh-hant", None, ("她把麵包買了", False), "Chinese, Traditional"),
+        ("她把面包卖了", "她把面包\n买了", "她把面包买了", "zh-hans", None, ("她把面包买了", False), "... Simplified"),
+        ("她把面包卖了", "她把面包\n买了", "她把面包卷了", "zh-hans", None, ("她把面包卖了", True), "three texts in Simplified Chinese: the copy stays, marked"),
+        ("她把麵包賣了", "她把麵包\n買了", "她把麵包捲了", "zh-hant", None, ("她把麵包賣了", False), "... in Traditional Chinese: no mark"),
+        ("Bake the head now", "Bake the\nbread now", "Bake the bread now", "en", None, ("Bake the head now", False), "a spelled script: the copy, as before"),
+        ("窯の火を見てくるすぐ戻る", SEEN, "窯の火を消してくる", "ja", ("すぐ戻る", "すぐ戻る"), ("窯の火を消してくるすぐ戻る", False), "a line of two blocks, both read by the reader"),
+        ("Bake the head now", "Bake the\nbread now", "Bake the broad now", "en", None, ("Bake the head now", False), "... three texts in a spelled script: no mark"),
+        ("내일 방을 구울게", "내일 빵을\n구울게", "내일 봉을 구울게", "ko", None, ("내일 방을 구울게", False), "three texts in Korean: no mark"),
+        ("窯の火を見てくるすぐ戻る", SEEN, "窯の火を消してくる", "ja", ("すぐ戻る", "すぐ帰る"), ("窯の火を見てくるすぐ戻る", True), "two blocks, the reader has one of them otherwise: a third text"),
+        ("窯の火を見てくるすぐ戻る", SEEN, "窯の火を消してくる", "ja", ("すぐ戻る", None), ("窯の火を見てくるすぐ戻る", False), "... one of them not: the copy"),
+        ("窯の火を見てくる", "窯の火を", [{"blocks": [1, 2], "src": "窯の火を消してくる"}], "ja", ("消してくる", None), ("窯の火を消してくる", False), "the reader has one block where the finder boxed each row"),
+        ("내일 빵을 구울게", "내일 빵을", [{"blocks": [1, 2], "src": "내일빵을 나눌게"}], "ko", ("나눌게", None), ("내일 빵을 나눌게", False), "... in Korean, the finder's spaces"),
+        ("窯の火を見てくる", "窯の火を", [{"blocks": [1, 2], "src": "窯の火を貸してくる"}], "ja", ("消してくる", None), ("窯の火を見てくる", True), "... with a third text: the copy stays, marked"),
+        ("窯の火を見てくる", "窯の火を", [{"blocks": [1], "src": "窯の火を消してくる"}], "ja", ("消してくる", None), ("窯の火を消してくる", False), "its block covers the first row only, its text is the whole line's"),
+        ("窯の火を見てくる", "窯の火を", [{"blocks": [1], "src": "窯の人を"}], "ja", ("消してくる", None), ("窯の火を見てくる", False), "it read the first row only, otherwise: that says nothing about the line"),
+        ("窯の火を見てくる", SEEN, [{"blocks": [1, 9], "src": "窯の火を消してくるすぐ戻る"}], "ja", None, ("窯の火を見てくる", False), "its text holds another line's words, too: no mark"),
+        ("窯の火を見てくる", SEEN, [None, {"blocks": None, "src": "x"}, {"blocks": [1]}, {"src": "窯"}, {"blocks": ["1", None], "src": 5}], "ja", None, ("窯の火を見てくる", False), "a damaged list: none")):
+    got = third(copy, seen, reader, src, more)
+    check(got[:2] == want, f"a third reading: {why} ({got})")
+check(third("窯の火を見てくる", SEEN, "窯の火を消してくる")[2] == 1 and third("窯の火を見てくる", "窯の火を消してくる", "窯の火を消してくる")[2] == 0, "... the line says what the finder saw: none changed")
+
+KEPT, translate.checks.THREE_TEXTS = translate.checks.THREE_TEXTS, ("ko",)
+check(third("窯の火を見てくる", SEEN, "窯の火を消してくろ")[:2] == ("窯の火を見てくる", False) and third("窯の火を見てくる", SEEN, "窯の火を消してくる")[:2] == ("窯の火を消してくる", False)
+      and third("내일 빵을 구울게", "내일 빵을 나눌게", "내일 방을 나눌게", "ko")[:2] == ("내일 빵을 구울게", True), "the mark for three texts is a list of languages: Korean alone")
+translate.checks.THREE_TEXTS = KEPT
+check(third("朝に見てくる", "朝になったら窯の火を\n消してくる", "朝になったら窯の火を消してくる")[:2] == ("朝になったら窯の火を消してくる", True), "the finder's text goes back without a mark of its own, but a mark for another reason (the copy left words out) stays")
+KEPT, translate.checks.THIRD_MARK = translate.checks.THIRD_MARK, True
+check(third("窯の火を見てくる", SEEN, "窯の火を消してくる")[:2] == ("窯の火を消してくる", True) and third("窯の火を見てくる", SEEN, "窯の火を見てくる")[:2] == ("窯の火を見てくる", False), "... its own mark switched on: marked, no other line")
+translate.checks.THIRD_MARK = KEPT
+
 # ---- a faint text off balloons with two different readings is a guess twice over: it stays as drawn (an artist's tiny signature)
 
 
@@ -679,9 +758,23 @@ def columns(seen, copy, src):
 for seen, copy, src, want, why in (("パンが焼けたよ\n六時までに\n取りに来てね", "パンが六時焼けまでたよ取りにて来ね", "ja", ("パンが焼けたよ六時までに取りに来てね", ["reading"]), "jumbled"),
                                    ("今天的麵包都賣完了\n請明天早上再來", "今天的麵賣包都完了請明天早來再", "zh-hant", ("今天的麵包都賣完了請明天早上再來", ["reading"]), "jumbled, Chinese"),
                                    ("取りに来てね\n六時までに\nパンが焼けたよ", "パンが焼けたよ六時までに取りに来てね", "ja", "パンが焼けたよ六時までに取りに来てね", "the finder's columns from the wrong side"),
+                                   ("麵團放在爐邊\n等它發起來", "麵團放在爐爐等它發起來", "zh-hant", ("麵團放在爐邊等它發起來", ["reading"]), "a character doubled by a slip"),
+                                   ("你先去烤麵包，\n我等你。", "你先去烤麵包，我等你。我等你。", "zh-hans", ("你先去烤麵包，我等你。", ["reading"]), "the last words twice"),
+                                   ("粉はもうない\nサバモカツオモ\n売り切れだよ", "粉はもうない売り切れだよ売り切れだよ", "ja", ("粉はもうないサバモカツオモ売り切れだよ", ["reading"]), "… in the place of others, which come back"),
+                                   ("媽買了麵包", "媽媽買了麵包", "zh-hant", "媽媽買了麵包", "a letter the finder missed"),
+                                   ("The oven is hod", "The oven is hoo", "en", "The oven is hoo", "a script with spaces is left alone"),
                                    ("パンが焼けたよ\n六時まてに\n取リに来てね", "パンが焼けたよ六時までに取りに来てね！", "ja", "パンが焼けたよ六時までに取りに来てね！", "a repair")):
     got = columns(seen, copy, src)
     check(got == want if isinstance(want, tuple) else got[0] == want, f"columns, {why}: {got}")
+for kind, want in (("text", "ばたん"), ("sfx", "ばたんばたん")):
+    page = {"finder": "fast", "w": 90, "h": 90, "blocks": [{"id": 1, "bbox": [0, 0, 60, 60], "found": True, "src": "ばたん"}], "units": [{"id": 1, "kind": kind, "blocks": [1], "bbox": [0, 0, 60, 60], "src": "ばたん"}]}
+    translate.apply_piece_reading(page, {1: "ばたんばたん"}, "ja")
+    check(page["units"][0]["src"] == want, f"said twice, {kind}: {page['units'][0]['src']}")
+# two balloons whose copies came back exchanged, one of them with a slip: each goes home, the slip goes out
+page = {"finder": "fast", "w": 900, "h": 900, "blocks": [{"id": 1, "bbox": [0, 0, 200, 300], "found": True, "src": "麵團放在爐邊\n等它發起來"}, {"id": 2, "bbox": [205, 0, 400, 300], "found": True, "src": "港口中午\n才開門"}],
+        "units": [{"id": 1, "kind": "text", "bubble": 1, "blocks": [1], "bbox": [0, 0, 200, 300], "src": "麵團放在爐邊\n等它發起來"}, {"id": 2, "kind": "text", "bubble": 2, "blocks": [2], "bbox": [205, 0, 400, 300], "src": "港口中午\n才開門"}]}
+translate.apply_piece_reading(page, {1: "港口中午才開門", 2: "麵團放在爐爐等它發起來"}, "zh-hant")
+check([u["src"] for u in page["units"]] == ["麵團放在爐邊等它發起來", "港口中午才開門"] and page["units"][0].get("put_back") is True, f"exchanged copies, one with a slip: {[u['src'] for u in page['units']]}")
 # the label of a close-up in the request is no text of the piece
 for copy, seen, want in (("Piece 1: Hello there", "Hello there", "Hello there"), ("piece 1：\nHello there", "Hello there", "Hello there"), ("Piece 1:", "Hello there", "Hello there"),
                          ("Piece 2: Hello there", "Hello there", "Piece 2: Hello there"), ("Piece 1: the corner", "Piece I: the corner", "Piece 1: the corner"), ("One piece 1: no", "One piece 1: no", "One piece 1: no")):

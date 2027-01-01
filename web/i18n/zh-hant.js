@@ -321,6 +321,7 @@ i18nPack("zh-hant", {
     "view.boxes": "文字框",
     "view.boxesTitle": "顯示辨識到的文字框及其編號（指向下面的台詞即可亮起）",
     "view.read": "閱讀模式",
+    "view.save": "下載",
     "view.readTitle": "在全視窗閱讀器裡逐頁讀本專案（Alt + R；Esc 關閉）",
     "view.total": "共 {t}",
     "view.noPages": "還沒有頁面。",

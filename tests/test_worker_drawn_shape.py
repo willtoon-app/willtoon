@@ -164,6 +164,42 @@ for what, lines in (("three lines, the last of two letters", ((250, 200, 450, 23
     new, lab, tl2, n = ds.take_back(lay, im, bl, tl)
     check(n == 0 and new is lay and lab is bl and tl2 is tl, f"a balloon whose box is too large ({what}) stays as it is")
 
+# ---- the box goes round the whole balloon and the map holds its outline: outside the box is outline only, its colour is not the paper's
+# (the holes in the letters were marks then: three over each other the words, two far apart eyes; the balloon kept its old text, the new
+# one stood tiny on it)
+EDGE = (BOX[0] + 3, BOX[1] + 3, BOX[2] - 3, BOX[3] - 3)   # (the map: the paper and two pixels of its outline)
+
+
+def framed(by, ground, ink, on_face=False):
+    """Two lines of letters without holes, but for one of three holes in the first and one of one hole at each end of the second."""
+    im, lay, bl, tl = shape(face if on_face else lambda d: None, ground=ground, ink=ink, oval=not on_face)
+    im, m = Image.fromarray(im), Image.new("L", (W, H), 0)
+    d, box = ImageDraw.Draw(im), [BOX[0] + by, BOX[1] + by, BOX[2] - by, BOX[3] - by]
+    if not on_face:
+        d.rectangle(WORDS, fill=ground)
+        for y, holes in ((230, {4: 3}), (290, {0: 1, 8: 1})):
+            for i in range(9):
+                x = 218 + 30 * i
+                d.rectangle((x, y, x + 21, y + 39), fill=ink) if i in holes else [d.rectangle(r, fill=ink) for r in ((x + 8, y, x + 13, y + 39), (x, y + 16, x + 21, y + 21))]
+                for k in range(holes.get(i, 0)):
+                    d.rectangle((x + 5, y + 4 + 12 * k, x + 16, y + 11 + 12 * k), fill=ground)
+    e = ImageDraw.Draw(m)
+    e.rounded_rectangle(BOX, 130, fill=1) if on_face else e.ellipse(EDGE, fill=1)
+    tl[:] = 0
+    tl[box[1]:box[3], box[0]:box[2]] = 1
+    lay["blocks"][0]["bbox"] = [float(v) for v in box]
+    return np.array(im), lay, np.array(m).astype(np.uint8), tl
+
+
+for by in (4, 6, 8):
+    for what, ground, ink in (("white, black outline", (255, 255, 255), INK), ("black, white outline", (28, 28, 34), (250, 250, 250)), ("yellow, black outline", (250, 226, 120), INK)):
+        im, lay, bl, tl = framed(by, ground, ink)
+        new, lab, tl2, n = ds.take_back(lay, im, bl, tl)
+        check(n == 0 and new is lay and lab is bl and tl2 is tl, f"a balloon ({what}), its box {by} px inside its outline's edge: it stays one ({n}, {new['blocks'][0]['bbox']})")
+    im, lay, bl, tl = framed(by, SKIN, INK, on_face=True)
+    new, lab, tl2, n = ds.take_back(lay, im, bl, tl)
+    check(n == 1 and not lab.any() and about(new["blocks"][0]["bbox"], (230, 150, 457, 184)), f"... a face, its box {by} px inside its outline's edge: still none, the box is the words' ({n}, {new['blocks'][0]['bbox']})")
+
 # ---- the other balloons keep their numbers; nothing to judge gives back what it was given
 im, lay, bl, tl = shape(eyes(13))
 bl[600:630, 20:100] = 2
@@ -177,6 +213,36 @@ for args in ((lay, None, bl, tl), (lay, im, None, tl), (lay, im, bl, None), (dic
     check(ds.take_back(*args)[3] == 0, "a page without picture, map, mask or balloons is given back")
 empty = dict(lay, blocks=[dict(b, bubble=None) for b in lay["blocks"]], units=[])
 check(ds.take_back(empty, im, bl, tl)[3] == 0, "a balloon no words were read in is not judged")
+
+# ---- a narrow balloon with one column that ends in dots ("……"), small dots between its letters and beside them: the dots are the longest line of
+# marks alike, but the letters over them are words too; a dot between two of them and one beside them are no eyes
+def column(reach, dots):
+    """-> (picture, map, letter mask, the words' box): letters under each other, a dot between them, one beside each, dots at the end."""
+    im, m = Image.new("RGB", (260, 420), (150, 180, 200)), Image.new("L", (260, 420), 0)
+    for d, fill, line in ((ImageDraw.Draw(im), (255, 255, 255), INK), (ImageDraw.Draw(m), 1, 0)):
+        d.ellipse((90, 20, 170, 400), fill=fill, outline=line, width=3)
+    d = ImageDraw.Draw(im)
+    for i in range(3):
+        y = 90 + 48 * i
+        d.rectangle((112, y, 142, y + 30), outline=INK, width=5)
+        d.line((112, y + 15, 142, y + 15), fill=INK, width=4)
+        d.ellipse((149, y + 12, 156, y + 19), fill=(220, 20, 30))
+        if i < 2:
+            d.ellipse((123, y + 36, 129, y + 42), fill=INK)
+    for i in range(dots):
+        d.ellipse((124, 226 + 11 * i, 130, 232 + 11 * i), fill=INK)
+    box = [112.0 - reach, 90.0 - reach, 142.0 + reach, 226.0 + 11 * dots + reach]
+    words = np.zeros((420, 260), bool)
+    words[int(box[1]):int(box[3]), int(box[0]):int(box[2])] = True
+    return np.array(im), np.array(m) > 0, words, [box]
+
+
+for reach in (0, 6, 12, 18):
+    for dots in (3, 5, 6):
+        im_, m_, words_, box_ = column(reach, dots)
+        got = ds.marks(im_, m_, words_, box_)
+        check(ds.is_drawing(im_, m_, words_, box_) is None and got is not None and all(b[0] > 142 for b in got[0]),
+              f"a column that ends in {dots} dots, dots beside its letters: a balloon, all its letters are words (the box {reach} px round them: {got})")
 
 # ---- a balloon full of printed dots is not looked at (each mark is held against each other one); a look that fails leaves the page as it is
 def dotted(step):

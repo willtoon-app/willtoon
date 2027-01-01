@@ -321,6 +321,7 @@ i18nPack("de", {
     "view.boxes": "Textkästen",
     "view.boxesTitle": "Die nummerierten Kästen des von der Texterkennung gefundenen Textes anzeigen (fahre über eine Zeile unten, um ihren Kasten hervorzuheben)",
     "view.read": "Lesemodus",
+    "view.save": "Herunterladen",
     "view.readTitle": "Das Projekt Seite für Seite im fensterfüllenden Lesemodus lesen (Alt + R; Esc schließt ihn)",
     "view.total": "insgesamt {t}",
     "view.noPages": "Noch keine Seiten.",

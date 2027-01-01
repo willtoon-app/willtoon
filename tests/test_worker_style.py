@@ -67,6 +67,13 @@ check(ts.ink_grey(src, np.full_like(src, 20), box) is None, "white lettering on 
 src, box = sample((20, 20, 20), (130, 130, 130))
 g = ts.ink_grey(src, np.full_like(src, 20), box)
 check(g is not None and 100 <= g[0] <= 150, f"grey lettering on black: its grey ({g})")
+for ground, ink in (((1, 1, 1), (155, 155, 155)), ((11, 11, 19), (155, 155, 156)), ((0, 0, 0), (160, 160, 160)), ((255, 255, 255), (102, 102, 102)), ((255, 255, 255), (94, 94, 94))):
+    src, box = sample(ground, ink)
+    g = ts.ink_grey(src, np.full_like(src, ground), box)
+    check(g is not None and max(abs(a - b) for a, b in zip(g, ink)) <= 6, f"the greys of a drawn menu or screen stay grey, whatever the ground's last shade: {ink} on {ground} ({g})")
+for ground, ink in (((251, 249, 249), (85, 83, 84)), ((255, 255, 255), (80, 80, 80)), ((0, 0, 0), (172, 172, 172))):
+    src, box = sample(ground, ink)
+    check(ts.ink_grey(src, np.full_like(src, ground), box) is None, f"the thin strokes of small black or white letters are no grey: {ink} on {ground}")
 white_ground = np.full((500, 3), 255, np.uint8)
 f1, _o1, _b1 = ts.readable((200, 200, 200), (255, 255, 255), white_ground, None, True)
 f2, _o2, _b2 = ts.readable((200, 200, 200), (255, 255, 255), white_ground, None)
