@@ -1168,6 +1168,24 @@ for (_sl, _dl), _pair in sorted(_pr.items()):
 check(_open_n >= 36, f"the open tail is exercised in most directions ({_open_n} of {len(_pr)})")
 check(_open_bad == [], f"an open tail does not hide a lost sentence in any direction ({_open_bad[:4]})")
 
+# ---- unconfirmed: words that stand in one of the two readings only (for tiny lettering). Made-up lines.
+for _c, _f, _s, _want, _why in (
+        ("", "The oven is hot.", "The oven is hot.", True, "nothing copied"), ("", "...", "...", False, "no letters at all"), ("Bread", "", "Bread", False, "the finder gave no text: the copy is all there is"),
+        ("The oven is hot.", "The oven is hot!", "The oven is hot.", False, "the same"), ("Two rolls, please", "The oven is hot.", "Two rolls, please", True, "another text"),
+        ("The oven is hot. Bring the flour.", "The oven", "The oven is hot. Bring the flour.", False, "the finder saw less"), ("The oven", "The oven is hot. Bring the flour and the salt.", "The oven is hot. Bring the flour and the salt.", True, "most of the text is not in the copy"),
+        ("The oven is hot. Bring", "The oven is hot. Bring the salt.", "The oven is hot. Bring the salt.", False, "a part of it is not"), ("7", "17", "7", False, "one letter the other has too"), ("7", "4", "7", True, "one letter, another one"),
+        ("rolls " * 200, "bread " * 200, "rolls " * 200, False, "too long to compare"), ("rolls", "bread " * 200, "bread " * 200, True, "… but a word for a whole page")):
+    check(checks.unconfirmed(_c, _f, _s) is _want, f"unconfirmed: {_why} -> {_want}")
+
+# ---- jumbled: the finder's letters in a muddle (columns of a balloon mixed up). Made-up lines.
+for _c, _f, _want, _why in (
+        ("パンが六時焼けまでたよ取りにて来ね", "パンが焼けたよ\n六時までに\n取りに来てね", True, "a few letters here, a few there"), ("今天的麵賣包都完了請明天早來再", "今天的麵包都賣完了\n請明天早上再來", True, "… in Chinese"),
+        ("パンが焼けたよ六時までに取りに来てね", "パンが焼けたよ\n六時までに\n取りに来てね", False, "the same"), ("パンが焼けたよ六時までに取りに来てね", "取りに来てね\n六時までに\nパンが焼けたよ", False, "the finder took the columns from the wrong side"),
+        ("パンが焼けたよ六時までに取りに来てね", "六時までにパンが焼けたよ\n取りに来てね", False, "one step back"), ("パンが焼けたよ七時までに取りに来てね", "パソが焼けたょ\n六時まてに\n取リに来てね", False, "letters read otherwise"),
+        ("小麦粉がもうないから店は休みだよ", "パンが焼けたよ\n六時までに\n取りに来てね", False, "another text"), ("よたけや", "やけたよ", False, "too short to tell"), ("パンが焼けたよ", "", False, "the finder gave no text"), ("", "パンが焼けたよ", False, "no copy"),
+        ("bread the is ready now", "the bread is now ready", False, "a spelled script"), ("パン焼" * 200, "焼パン" * 200, False, "too long to compare")):
+    check(checks.jumbled(_c, _f) is _want, f"jumbled: {_why} -> {_want}")
+
 # ---- doubtful_reading: a piece read twice (the finder, then the translator model, whose text is taken). Made-up lines.
 for _a, _f, _want, _why in (
         ("The harbour is closed until noon.", "The harbour is closed until noon.", False, "the same twice"),

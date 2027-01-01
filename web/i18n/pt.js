@@ -49,6 +49,8 @@ i18nPack("pt", {
     "form.from": "De",
     "form.into": "Para",
     "form.drop": "Solte aqui imagens de páginas ou um .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif, .tiff, .psd ou .psb (clique ou pressione Enter para escolher)",
+    "form.dropTouch": "Escolha imagens ou um arquivo de quadrinhos",
+    "form.dropMore": "Adicione mais páginas",
     "form.perProject": "Até {n} páginas por projeto.",
     "form.clear": "Limpar",
     "form.linksLabel": "…ou um link para o projeto <small class=\"hint\">(um por linha)</small>",

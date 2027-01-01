@@ -16,7 +16,7 @@ import numpy as np
 from PIL import Image, ImageDraw
 
 from .. import langs
-from . import agent_letters, caption, fonts, letter_h, see_through
+from . import agent_letters, caption, fonts, letter_h, open_side, see_through
 from .common import (PUNCT, PictureFault, dilate, emit, job_options, keep_of, load_rgb, pages_of, read_json, save_picture,
                      src_path, trans_text, write_json)
 
@@ -792,6 +792,19 @@ def text_boxes(L, fit, x0, y0, lk, dst):
     return out
 
 
+def letters_of(L, fit, x0, y0, lk, dst, W, H):
+    """Where a fit result's letters stand, before they are drawn: -> (HxW bool, its corner on the page)."""
+    g = 2 * fit["size"]
+    b = text_boxes(L, fit, x0, y0, lk, dst)
+    a0, b0 = max(0, int(min(v[0] for v in b)) - g), max(0, int(min(v[1] for v in b)) - g)
+    a1, b1 = min(W, int(max(v[2] for v in b)) + g), min(H, int(max(v[3] for v in b)) + g)
+    if a1 <= a0 or b1 <= b0:
+        return None, (0, 0)
+    im = Image.new("RGB", (a1 - a0, b1 - b0))
+    L.draw(ImageDraw.Draw(im), fit, x0 - a0, y0 - b0, lk, dst, (255, 255, 255), (255, 255, 255), 0)
+    return np.asarray(im)[..., 0] > 60, (a0, b0)
+
+
 def ground_under(L, fit, x0, y0, lk, dst, clean):
     """The erased page's pixels under the letters' lines (+ a quarter letter around): -> N x 3 or None."""
     H, W = clean.shape[:2]
@@ -1344,6 +1357,7 @@ def typeset(job, names):
                                                           lettered, report, tlab, blab, lsrc, look, cpage)
         told = caption.plain(cpage, tr, dst, look, own_looks)   # {a caption lettered below: the look's font, its ink and size}
         todo, across = lay["units"][::-1], {}   # `across` = {a line whose spot a drawn line runs through: its size across that line; 0: it stays so}
+        sides, ends = open_side.Page(src_im), {}   # `ends` = {a line whose balloon is open on one side: (where it ends, its size without that)}
         while todo:
             u = todo.pop()
             t = tr.get(u["id"]) or {}
@@ -1492,6 +1506,10 @@ def typeset(job, names):
                     inb = np.zeros((H, W), bool)
                     inb[y0:y1, x0:x1] = True
                 inb = fill_holes(inb)   # holes of the model's mask where its letters were are room for the new ones
+                end = ends[u["id"]][0] if u["id"] in ends else before.get("ends") if alike else None
+                if end:   # (open on one side: not past the panel's edge there, nor into the page's margin)
+                    cut = inb & open_side.inside(end, (0, 0, W, H))
+                    inb = cut if cut.sum() >= 30 else inb
                 if (inb & ~drawn).sum() >= 30:   # not over letters already lettered (a piece outside that reached in)
                     inb = inb & ~drawn
                 ys, xs = np.nonzero(inb)
@@ -2027,6 +2045,15 @@ def typeset(job, names):
                     across[u["id"]] = 0 if sided else size
                     todo.append(u)
                     continue
+            if u["bubble"] is not None and ubox is None and fit and not alike and ends.get(u["id"], (1,))[0]:   # nothing is drawn yet: when the letters
+                # stand past an end its map does not show (open_side), the same line once more inside it; as it was when that makes them too small
+                end, size = ends.get(u["id"]) or (sides.ends(inb, tm), 0)
+                out = bool(end) and open_side.past(end, *letters_of(L, fit, x0, y0, lk, dst, W, H), 0 if size else fit["size"] // 4)
+                if size and (out or fit["size"] < side_least(size, readable_floor(dst, W))) or out:
+                    ends[u["id"]] = (None if size else end, fit["size"])
+                    todo.append(u)
+                    continue
+                end = end if size else None
             roomy = 0   # (the size its room would give now, when that is more than it keeps)
             if had_px and fit and (fit["size"] < had_px and bound >= 0 or fit["size"] > had_px and bound <= 0):
                 # an unchanged line keeps the size it had: the room its neighbours' letters leave it may be another one now (a line
@@ -2183,6 +2210,7 @@ def typeset(job, names):
                                         **({"font_fallback": True} if lk != asked else {}),   # `asked` lacks a character
                                         **({"wide": True} if wide else {}),
                                         **({"side": True} if sided else {}),
+                                        **({"ends": end} if u["bubble"] is not None and ubox is None and end else {}),
                                         **({"dir_fallback": True} if dir_fb and L is letter_h else {}),
                                         **({"overflow": True} if mode == "below" or "over" in ufault else {}),   # too long
                                         **({"faults": faults} if faults else {})})   # (in the page's line list)

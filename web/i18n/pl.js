@@ -49,6 +49,8 @@ i18nPack("pl", {
     "form.from": "Z",
     "form.into": "Na",
     "form.drop": "Upuść obrazki stron / plik .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif, .tiff, .psd lub .psb tutaj (kliknij albo naciśnij Enter, aby wybrać)",
+    "form.dropTouch": "Wybierz obrazki lub plik z komiksem",
+    "form.dropMore": "Dodaj więcej stron",
     "form.perProject": "Do {n} stron na projekt.",
     "form.clear": "Wyczyść",
     "form.linksLabel": "…albo odnośnik do projektu <small class=\"hint\">(jeden odnośnik w wierszu)</small>",

@@ -4086,6 +4086,28 @@ class Jobs:
             self.log(f"[transapp] page {page}: {what}, the page asked again, not better")
         return ok
 
+    def _ask_sentences(self, jid, page, short, src, dst, opts, glossary, prev, ctx, pic, locked, earlier):
+        """Lines that still hold letters their language does not use after the line retry, asked a last time sentence by
+        sentence (translate.by_sentence): a word the model leaves standing in a long line it translates in a short one. A
+        piece of one sentence would be the same question again: not asked. -> ({id: whole line}, {source: reading})."""
+        cut = list(translate.by_sentence(short, {u["id"] for u in short}, src)[1].values())
+        short = [u for u in short if cut.count(u["id"]) > 1]
+        if not short:
+            return {}, {}
+        pieces, whose = translate.by_sentence(short, {u["id"] for u in short}, src)
+        got, said = {}, {}
+        for part, plan in self._fit_parts(jid, page, pieces, src, dst, opts, glossary, prev, ctx, pic, locked):
+            msgs = translate.page_messages(part, src, dst, opts, plan["glossary"], plan["prev"], plan["same_page"], pic,
+                                           log=self.log, retry=True, keep=locked, make=self._pictures(jid))
+            back = translate.parse_reply(self.chat(jid, msgs, translate.answer_room(part),
+                                                   translate.schema_for(len(part)), "comic_page", temperature=0.6))
+            translate.realign(back, part)
+            translate.own_only(back, part, None)
+            one, _held = _hold_verbatim(translate.collect(back, part, opts, earlier) or {}, part)
+            got.update(one.get("units") or {})
+            said.update({a: b for a, b in (one.get("names") or {}).items() if a not in said})
+        return translate.joined(got, whose, dst, pieces), said
+
     def _ask_apart(self, jid, page, ask, doubt, cuts, lines, src, dst, opts, glossary, prev, same_page, pic, locked):
         """The pieces of a page whose line is not surely their own (translate.doubtful: `doubt`, `cuts`), asked again in
         smaller requests, where the model has fewer numbers to mix up: a half of the page that holds more than two of them
@@ -4492,6 +4514,16 @@ class Jobs:
         seams = {u["id"] for u in bad if "seam" in lost(u, res["units"][str(u["id"])])}
         if redo:   # (lines asked again by hand: once is enough, but for a sentence that can be lost the same way again)
             bad = [u for u in bad if u["id"] in seams]
+        # a short last sentence left out: the line's length says nothing there, its closing mark does (checks.end_lost). Like a
+        # seam only a reason to ask once more, sentence by sentence, and no mark on the line; not for a line with a reader's
+        # comment ("shorter, please"). The sentence can stand at the head of the next line instead: that line is asked with it.
+        line = {u["id"]: translate.tr_of(res["units"][str(u["id"])]) for u in ask}
+        good = {u["id"] for u in ask if u not in bad and not res["units"][str(u["id"])]["keep"] and u.get("kind") != "sfx"}
+        ends = {u["id"] for u in ask if u["id"] in good and not shifted and not u.get("wish")
+                and not lost(u, res["units"][str(u["id"])]) and checks.end_lost(u["src"], line[u["id"]], src, dst)}
+        took = {b["id"]: a for a, b in zip(ask, ask[1:]) if a["id"] in ends and b["id"] in good - ends
+                and checks.took_end(a["src"], b["src"], line[b["id"]], src, dst)}
+        bad = [u for u in ask if u in bad or u["id"] in ends or u["id"] in took]
         parts = []
         if bad:
             ctx = "\n".join(f"{u['src']} -> {translate.tr_of(res['units'][str(u['id'])])}" for u in units if u not in bad)
@@ -4503,7 +4535,7 @@ class Jobs:
             # a line that lost a sentence is asked sentence by sentence in that same request (translate.by_sentence)
             pieces, whose = translate.by_sentence(
                 [{**u, "shown": u["seams"]} if u["id"] in seams else u for u in bad],
-                {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src,
+                ends | {u["id"] for u in bad if "dropped" in lost(u, res["units"][str(u["id"])])}, src,
                 {u["id"] for u in bad if u.get("kind") != "sfx"
                  and checks.broke_off(u["src"], translate.tr_of(res["units"][str(u["id"])]), src, dst)})
             parts = self._fit_parts(jid, page, pieces, src, dst, opts, glossary, prev, ctx, pic, locked)
@@ -4528,9 +4560,45 @@ class Jobs:
                 more["units"] = {str(u["id"]): {**res["units"][str(u["id"])], "tr": whole.get(u["id"], "")} for u in bad}
                 sent = {whose[n] for n in sent}
             bad = [u for u in bad if u["id"] in sent]
+            n_asked = len(bad)
+
+            def fuller(u):   # (a line asked again for its last sentence: an answer with nothing wrong and more sentences)
+                e = more["units"].get(str(u["id"])) or {}
+                got = checks.sentences(translate.tr_of(e), dst)
+                if len(got) <= len(checks.sentences(line[u["id"]], dst)) or lost(u, e):
+                    return False
+                # (it stands on another line already, whose own piece does not say it: `took_end` counts sentences and does not see it
+                # behind a comma, two lines on, or where the next line lost its own end too. Better in the wrong balloon than twice)
+                def bare(t):
+                    return "".join(ch for ch in t.casefold() if ch.isalnum())
+                own, new = bare(checks.sentences(u["src"], src)[-1]), bare(got[-1])
+                for x in ask:
+                    y = more["units"].get(str(x["id"])) if took.get(x["id"]) is u else None
+                    if x is not u and new and new in bare(translate.tr_of(y) if y else line[x["id"]]) and own not in bare(x["src"]):
+                        return False
+                # (its last sentence left in the source's language is no answer)
+                return "echo" not in checks.line_faults(checks.sentences(u["src"], src)[-1], got[-1], src, dst)
+            for u in [u for u in ask if u["id"] in took]:   # (the sentence goes home: both lines change, or neither, asked or not)
+                a, e = took[u["id"]], more["units"].get(str(u["id"])) or {}
+                if not (fuller(a) and translate.tr_of(e) and not lost(u, e)
+                        and not checks.took_end(a["src"], u["src"], translate.tr_of(e), src, dst)):
+                    bad = [x for x in bad if x["id"] not in (u["id"], a["id"])]
             fixed = 0
+
+            def foreign(u, e):
+                return bool({"source_script", "foreign_script"} & set(hard(u, e)))
+
+            def clean(u, e, said):
+                """An answer for a line with letters its language does not use, when all that is wrong with it is an agreed
+                name in a spelling of its own: that spelling is put right (names.respelled)."""
+                f = lost(u, e)
+                if f and all(x.startswith("name:") for x in f):
+                    e["tr"] = names_mod.respelled(translate.tr_of(e), f, said, names, dst)
+                return bool(translate.tr_of(e)) and not lost(u, e)
             for u in bad:
                 k = str(u["id"])
+                if more["units"].get(k) and foreign(u, res["units"][k]):
+                    clean(u, more["units"][k], more["names"])
                 new_tr = translate.tr_of(more["units"].get(k))
                 if not new_tr:
                     continue
@@ -4542,6 +4610,8 @@ class Jobs:
                 if u["id"] in seams and now == was:   # (both look short at a seam: the one with more sentences)
                     better = (len(checks.sentences(new_tr, dst))
                               > len(checks.sentences(translate.tr_of(res["units"][k]), dst)))
+                if u["id"] in ends or u["id"] in took:
+                    better = u["id"] in took or fuller(u)
                 if u["id"] in shifted and not better:
                     _i = next(i for i, x in enumerate(ask) if x["id"] == u["id"])
                     better = _i not in checks.shift_faults(
@@ -4551,8 +4621,41 @@ class Jobs:
                     res["units"][k]["tr"] = new_tr
                     fixed += 1
                     unsure -= {u["id"]} & proven
+            # letters of another language still in a line that is lettered: once more, sentence by sentence, and only an
+            # answer with nothing wrong is taken (else the line stays and is marked, mark_script)
+            left = [u for u in bad if not redo and not res["units"][str(u["id"])]["keep"] and u.get("kind") != "sfx"
+                    and u["id"] not in shifted and foreign(u, res["units"][str(u["id"])])]
+            still = [u for u in left if list(whose.values()).count(u["id"]) < 2]   # (not asked so already)
+            last, said = {}, {}
+            if still:
+                here = {u["id"] for u in still}
+                now = "\n".join(f"{u['src']} -> {translate.tr_of(res['units'][str(u['id'])])}" for u in units if u["id"] not in here)
+                try:
+                    last, said = self._ask_sentences(jid, page, still, src, dst, opts, glossary, prev,
+                                                     "\n".join(x for x in (same_page, now) if x), pic, locked, earlier)
+                except (Stopped, OtherLanguage):
+                    raise
+                except Exception as e:   # noqa: BLE001 - one question more, never a lost page
+                    self.log(f"[transapp] page {page}: the last question did not run ({e}); the lines stay")
+                for u in still:
+                    e = {**res["units"][str(u["id"])], "tr": last.get(u["id"], "")}
+                    if clean(u, e, said):
+                        res["units"][str(u["id"])]["tr"] = e["tr"]
+                        fixed += 1
+            # no clean answer: one with clearly fewer such letters is the better line to leave to a person, when nothing else
+            # is wrong with it (as whole, its names as agreed). It is marked like the first one (mark_script)
+            for u in left:
+                k = str(u["id"])
+                for t, own_names in ((translate.tr_of(more["units"].get(k)), more["names"]), (last.get(u["id"], ""), said)):
+                    if not t or not foreign(u, res["units"][k]):
+                        continue
+                    t = names_mod.respelled(t, lost(u, {**res["units"][k], "tr": t}), own_names, names, dst)
+                    if (set(lost(u, {**res["units"][k], "tr": t})) <= {"source_script", "foreign_script"}
+                            and checks.fewer_foreign(t, translate.tr_of(res["units"][k]), dst)):
+                        res["units"][k]["tr"] = t
+                        fixed += 1
             res["names"].update({a: b for a, b in (more.get("names") or {}).items() if a not in res["names"]})
-            self.log(f"[transapp] page {page}: {len(bad)} line(s) asked again, {fixed} better")
+            self.log(f"[transapp] page {page}: {n_asked} line(s) asked again, {fixed} better")
             # the page as it now stands: no stale mark on a line the retry put right, and a clock the retry answered in
             # words gets its mark now
             mark_shift()

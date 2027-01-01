@@ -7,6 +7,7 @@ python tests/test_worker_letter.py"""
 import importlib.util
 import os
 import random
+import re
 import sys
 import time
 
@@ -179,6 +180,17 @@ check([t.lstrip(letter_h.GLUE) for t in tk] == ["DING-", "DONG", "went", "the", 
       and [t.startswith(letter_h.GLUE) for t in tk] == [False, True, False, False, False, True, False, False, False],
       "en: a hyphenated word gives a break after the hyphen; a stutter and U-2 stay whole ('a' held to the next word; "
       "'the well-known' is longer than HOLD_MAX)")
+# marks written with a space before them (French): never at a line's start, « never at a line's end, however long the word and also where nothing else is held
+for said, whole in (("Extraordinairement ! Tu viens ?", ["Extraordinairement !", "Tu", "viens ?"]), ("Il dit : « Oui ; demain » ?!", ["Il", "dit :", "« Oui ;", "demain » ?!"]),
+                    ("OUI !💢", ["OUI !", "💢"]), ("Rien ... encore", ["Rien", "...", "encore"]), ("! ! !", ["!", "!", "!"])):
+    for hold in (True, False):
+        tk = [t.lstrip(letter_h.GLUE) for t in letter_h.tokens_of(said, "fr", hold=hold)[0]]
+        check(tk == whole, f"fr: a mark stays with its word ({tk})")
+tk = letter_h.tokens_of("Quel gouvernement !", "fr", "box")[0]
+check(tk == ["Quel", "gouver", letter_h.SOFT + "nement !"], f"fr: a long word with its mark can still be broken in a narrow box ({tk})")
+for w in range(60, 400, 20):
+    ff = letter_h.fit("Quel beau bateau ! Tu viens ? Alors : « En avant ! »", np.ones((300, w), bool), "en_comic", "fr", 30)
+    check(ff is None or not any(x[0] in "!?:;»" or x[-1] == "«" for x in ff["lines"]), f"fr, {w} px wide: no line begins with a mark ({ff and ff['lines']})")
 narrow = np.ones((200, 100), bool)
 fh = letter_h.fit("DING-DONG", narrow, "en_comic", "en", 26, phases=((False, 26),))
 fw = letter_h.fit("DINGADONG", narrow, "en_comic", "en", 26, phases=((False, 26),))
@@ -516,6 +528,36 @@ ok, stray, tot = letters_inside(job, page, {k: "fit" for k in fit_t})
 check(ok and tot > 500 and all(v["mode"] != "over" for v in fit_t.values()),
       f"ja in small balloons: inside, never `over` ({[(v['mode'], v['size']) for v in fit_t.values()]}, {stray} px outside)")
 
+# a word of one letter goes with the next one, in every language written in Latin or Cyrillic letters, where that costs nothing: the same
+# letter size, no more lines, no further past the edge
+for _t, _l, _w in (("Ở đây có bánh mì ngon", "vi", "Ở đây"), ("Pan y queso", "es", "y queso"), ("Pão e queijo", "pt", "e queijo"), ("Pane e olio", "it", "e olio"),
+                   ("Du pain à midi", "fr", "à midi"), ("Chleb z serem", "pl", "z serem"), ("Хлеб в печи", "ru", "в печи"), ("Хліб у печі", "uk", "у печі")):
+    for _s in (_t, _t.upper()):
+        tk = letter_h.tokens_of(_s, _l, hold="ones")[0]
+        check(_w in tk or _w.upper() in tk, f"{_l}: a word of one letter is held to the next ({tk})")
+check(letter_h.tokens_of("왜 나 좀 봐", "ko", hold="ones")[0] == ["왜", "나", "좀", "봐"], "a Korean word of one syllable is none")
+check(letter_h.tokens_of("Đi à?", "vi", hold="ones")[0] == ["Đi", "à?"], "nothing is held behind a mark")
+for _s, _want in (("Tu vas où ? À la boulangerie !", ["Tu", "vas", "où ?", "À la", "boulangerie !"]), ("On y va ? « À table ! »", ["On", "y va ?", "« À table ! »"]),
+                  ("Il en a ! Il y en a !", ["Il", "en", "a !", "Il", "y en", "a !"])):
+    tk = letter_h.tokens_of(_s, "fr", hold="ones")[0]
+    check(tk == _want, f"fr: a word of one letter beside marks written apart: each stays with its own word ({tk})")
+_yy, _xx = np.mgrid[:96, :160]
+_o = ((_yy - 47.5) / 48) ** 2 + ((_xx - 79.5) / 80) ** 2 <= 1
+_f = letter_h.fit("Ở ĐÂY CÓ RẤT NHIỀU BÁNH MÌ!", _o, langs.default_font("vi", shipped_only=True), "vi", 19, 9, phases=((False, 19), (True, 19)))
+check(_f and _f["lines"][0] != "Ở" and _f["size"] == 19, f"an oval's narrow top: no word of one letter alone in it, and no smaller letters ({_f and _f['lines']}, {_f and _f['size']})")
+_was, _one = letter_h.tokens_of, re.compile(r"(?:^|\s)[^\W\d_]$")
+_n = [0, 0, 0]
+for _t, _l in (("Vou à loja e compro pão, queijo e um bolo.", "pt"), ("Compra pan y queso, y ven a casa.", "es"), ("Я пойду в лавку и куплю хлеб с сыром.", "ru"), ("Pójdę z tobą i kupię chleb w sklepie.", "pl")):
+    for _w in range(90, 260, 10):
+        _a, _r = [], np.ones((150, _w), bool)
+        for _hold in (True, "ones"):   # (as it was before: "ones" read like True)
+            letter_h.tokens_of = lambda t, l, h=False, hold=True, _k=_hold: _was(t, l, h, _k if hold == "ones" else hold)
+            _a.append(letter_h.fit(_t, _r, langs.default_font(_l, shipped_only=True), _l, 24, 9))
+        letter_h.tokens_of = _was
+        _n[0] += _a[0] != _a[1]
+        _n[1] += _a[0]["size"] != _a[1]["size"] or len(_a[1]["lines"]) > len(_a[0]["lines"])
+        _n[2] += sum(bool(_one.search(x)) for x in _a[1]["lines"][:-1]) > sum(bool(_one.search(x)) for x in _a[0]["lines"][:-1])
+check(_n[0] > 5 and _n[1:] == [0, 0], f"held in 68 rooms: {_n[0]} settings change, none gets smaller letters or more lines, none leaves more such words at a line's end ({_n})")
 # Korean: a name keeps its title (카터 씨), a negation its verb (안 돼)
 tk, _j = letter_h.tokens_of("그래요, 민수 씨! 아,안 돼!", "ko")
 check("민수 씨!" in tk and "아,안 돼!" in tk, f"ko: 민수 씨 and 안 돼 stay together ({tk})")

@@ -830,7 +830,7 @@ def text_layer_data(jobs, jid, page, fit=None):
         if r.get("mode") != "user":
             # the letterer fits inside the whole balloon, while `area` is the tighter rectangle its letters ended up in:
             # the breaks come from the room the fit ran against, and that rectangle's width says whether they are its own
-            for free in _rooms(jobs, jid, page, u, u.get("bbox") or (x0, y0, x1, y1), size, held):
+            for free in _rooms(jobs, jid, page, u, u.get("bbox") or (x0, y0, x1, y1), size, held, r.get("ends")):
                 got, ok = _letter_lines(text, size, r.get("lines") or 1, dst, fk, (w, h), free)
                 if ok and not broke:
                     lines, broke = got, True
@@ -864,13 +864,14 @@ def text_layer_data(jobs, jid, page, fit=None):
     return out
 
 
-def _rooms(jobs, jid, page, u, box, size, held):
+def _rooms(jobs, jid, page, u, box, size, held, ends=None):
     """The rooms the letterer may have fitted this piece in, the likeliest first (bool crops; [None] = nothing to read, the
     caller's plain rectangle).
 
     `typeset` fits a balloon's line in the balloon's WHOLE paper less an inner margin and a margin around the ink still
     drawn in it, then in the same with thinner margins (mode "loose"). The source text's own box, which is far smaller in
-    most balloons, comes last: the paper in it without the other pieces' text (two pieces in one balloon)."""
+    most balloons, comes last: the paper in it without the other pieces' text (two pieces in one balloon).
+    `ends` = where the letterer ended a balloon that is open on one side (worker/open_side.py)."""
     def picture(folder, name):
         if name not in held:
             try:
@@ -887,6 +888,10 @@ def _rooms(jobs, jid, page, u, box, size, held):
         if blab is None:
             return [None]
         paper = np.asarray(blab) == (int(u.get("bubble")) + 1)
+        if ends:
+            from .worker import open_side
+            cut = paper & open_side.inside(ends, (0, 0, paper.shape[1], paper.shape[0]))
+            paper = cut if cut.any() else paper
         ys, xs = np.flatnonzero(paper.any(axis=1)), np.flatnonzero(paper.any(axis=0))
         if len(ys):
             import cv2

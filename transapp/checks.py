@@ -719,6 +719,37 @@ def dropped(src, tr, src_lang, dst_lang, *, bubble=True, sfx=False):
     return (r * se - te) >= 0.5 * r * min(langs.text_em(x, src_lang) for x in subs)
 
 
+_END_KINDS = {"!": "!", "！": "!", "‼": "!", "?": "?", "？": "?", "⁉": "!?", "。": ".", "｡": ".", ".": ".", "．": "."}
+
+
+def _end_kind(text):
+    """What a sentence ends with, as a set of ! ? and . ("?!" is both ! and ?; closing quotes left out). A pause or no mark: empty."""
+    t = _pause_folded(text).rstrip(_SENT_CLOSE + " ")
+    return set("".join(_END_KINDS[ch] for ch in t[len(t.rstrip("".join(_END_KINDS))):]))
+
+
+def end_lost(src, tr, src_lang, dst_lang):
+    """True when the piece's last sentence is missing by its mark: the line has fewer sentences than the piece and closes with
+    the mark of an earlier one ("Is the bakery closed today? Too bad!" -> "¿Está cerrada hoy la panadería?"). For a last sentence
+    of a word or two, which `dropped` cannot see: the line is hardly shorter without it. A translator who draws two sentences
+    into one closes it as the piece closes, so a mark in common says nothing, and neither does a line without one. Only a reason
+    to ask once more, no fault of the line."""
+    ss, ts = sentences(_pause_folded(src), src_lang), sentences(_pause_folded(tr), dst_lang)
+    if not 0 < len(ts) < len(ss):
+        return False
+    end = _end_kind(ts[-1])
+    return bool(end) and bool(_end_kind(ss[-1])) and not end & _end_kind(ss[-1]) and any(end & _end_kind(x) for x in ss[:-1])
+
+
+def took_end(src, after, line, src_lang, dst_lang):
+    """True when the last sentence of the piece `src` seems to stand at the head of the next piece's line ("Too bad! Let's come
+    back tomorrow." for "Let's come back tomorrow."): `line` has more sentences than its own piece (`after`), and its first one
+    closes as `src` does."""
+    ss, ts = sentences(_pause_folded(src), src_lang), sentences(_pause_folded(line), dst_lang)
+    return (bool(ss) and len(ts) > max(1, len(sentences(_pause_folded(after), src_lang)))
+            and bool(_end_kind(ts[0]) & _end_kind(ss[-1])))
+
+
 def counts(text):
     """How many letters of each script a text holds: {"hangul", "kana", "han", "latin", "cyrillic", "digit"}."""
     c = {"hangul": 0, "kana": 0, "han": 0, "latin": 0, "cyrillic": 0, "digit": 0}
@@ -1077,6 +1108,20 @@ def foreign_script(tr, dst_lang, src="", src_lang="", held=(), sfx=False):
     if "cyrillic" in allowed and c["cyrillic"] and not sfx and _small_latin(tr, src or "", src_lang, held):
         return "latin"
     return ""
+
+
+def fewer_foreign(tr, was, dst_lang):
+    """Two lines for one piece, both with letters their language does not use: is `tr` clearly the better one? At most half
+    as many of those letters, and no less of the line itself: as many letters of its own language and as many sentences
+    or more (the words left standing are translated, not left out). In doubt: no."""
+    fine = set(_SCRIPT_OK.get(dst_lang, _SCRIPT_OK_DEFAULT)) - ({"han"} if dst_lang == "ko" else set())
+
+    def held(t):
+        names = [s for s in (_script_name(ch) for ch in _FACE.sub("", t or "")) if s]
+        own = sum(s in fine for s in names)
+        return len(names) - own, own
+    (left, own), (left_was, own_was) = held(tr), held(was)
+    return left * 2 <= left_was and left_was > 0 and own >= own_was and len(sentences(tr, dst_lang)) >= len(sentences(was, dst_lang))
 
 
 def line_faults(src, tr, src_lang, dst_lang, honorifics="drop", glossary=None, locked=(), bubble=True, sfx=False):
@@ -1798,6 +1843,8 @@ SEEN_RUN, SEEN_BLOCK = 4, 2   # nothing_lost: so many letters left out in one go
 SEEN_SAME = 0.85              # … in a copy that has this share of its letters from the finder's text
 SEEN_FEW, SEEN_ONE = 2, 20    # … or so many, where the two readings are one text otherwise (one letter in SEEN_ONE may differ)
 GUESS_SHARED, GUESS_MOST = 0.6, 20   # two_guesses
+JUMBLED_LEAST, JUMBLED_SHARED = 6, 0.6   # jumbled: a copy of so many letters or more, this share of them the finder's …
+JUMBLED_BACK, JUMBLED_STRETCH = 2, 7     # … with so many steps back in the finder's text, and fewer letters than this between two of them
 SEEN_APART = 0.5              # in_the_wrong_piece: two texts with less than this share of their letters in common are two texts
 SEEN_THERE = 0.9              # only_its_own: the share of a neighbour's words that its own text must still say, if it is not what the finder saw
 _RUBY = re.compile("[\u3040-\u309f\u30fc]+")
@@ -2178,6 +2225,59 @@ def two_guesses(src, finder):
     if not a or not b or max(len(a), len(b)) > GUESS_MOST or min(len(a), len(b)) == 1 and (a in b or b in a):
         return False
     return 2 * _shared(a, b) < GUESS_SHARED * (len(a) + len(b))
+
+
+def unconfirmed(copy, finder, src):
+    """Do a piece's words stand in one reading only? For tiny lettering, where a reader makes up words that nobody wrote. `copy`: what the
+    translator model copied there ("" = nothing it could read), `finder`: what the finder saw, `src`: the text the piece has now. True when
+    the copy is empty, when the two are different texts (less than half of the shorter one's letters are in both: a finder that saw
+    less than the copy says nothing), or when more than half of the piece's text is not in the copy."""
+    a, b, now = _read_letters(copy), _read_letters(finder), _read_letters(src)
+    if not a or not b:
+        return bool(b)
+    if min(len(a), len(b)) == 1 and (a in b or b in a):
+        return False
+    if max(len(a), len(b), len(now)) > READ_MOST:   # (too long to compare)
+        return 2 * len(a) < len(now)
+    return 2 * _shared(a, b) < min(len(a), len(b)) or 2 * _shared(a, now) < len(now)
+
+
+def jumbled(copy, finder):
+    """Does the copy have the finder's letters in a muddle? The translator model sometimes loses its way between the columns of a balloon and
+    takes a few letters here and a few there; the finder reads column by column. The copy is laid out with the longest runs of the finder's
+    letters: True when it steps back in the finder's text again and again, after a few letters each time. A step from the end of a line of
+    the finder's to the start of an earlier one is none (there the finder took the columns in another order, and the copy may be right).
+    Only for scripts written without spaces between words."""
+    lines = [t for t in (_read_letters(x) for x in str(finder or "").split()) if t]
+    a, b = "".join(lines), _read_letters(copy)
+    if len(b) < JUMBLED_LEAST or max(len(a), len(b)) > READ_MOST or a == b or 2 * len(_SPELT.findall(b)) > len(b):
+        return False
+    left = list(a)
+    for c in b:
+        if c in left:
+            left.remove(c)
+    if len(a) - len(left) < JUMBLED_SHARED * max(len(a), len(b)):
+        return False
+    begins, n = {}, 0   # {where a line ends: where it begins}
+    for t in lines:
+        begins[n + len(t)] = n
+        n += len(t)
+    free, i, last, runs = [True] * len(a), 0, 0, []
+    while i < len(b):
+        size, at = 0, -1
+        for j in range(len(a)):
+            m = 0
+            while i + m < len(b) and j + m < len(a) and free[j + m] and a[j + m] == b[i + m]:
+                m += 1
+            if m > size or m and m == size and at < last <= j:   # (of two equal ones the one that goes on)
+                size, at = m, j
+        if size:
+            free[at:at + size] = [False] * size
+            last = at + size
+            runs.append((at, last))
+        i += size or 1
+    back = sum(at < end and not (at in begins.values() and at < begins.get(end, 0)) for (_s, end), (at, _e) in zip(runs, runs[1:]))
+    return back >= JUMBLED_BACK and len(b) < JUMBLED_STRETCH * (back + 1)
 
 
 def doubtful_reading(src, finder):

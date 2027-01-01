@@ -49,6 +49,8 @@ i18nPack("zh-hans", {
     "form.from": "从",
     "form.into": "到",
     "form.drop": "把页面图片或 .zip、.cbz、.rar、.cbr、.7z、.cb7、.epub、.pdf、.tif、.tiff、.psd、.psb 文件拖到这里（点击或按 Enter 选择）",
+    "form.dropTouch": "选择图片或漫画文件",
+    "form.dropMore": "添加更多漫画页",
     "form.perProject": "每个项目最多 {n} 页。",
     "form.clear": "清除",
     "form.linksLabel": "…或项目链接 <small class=\"hint\">（每行一个）</small>",

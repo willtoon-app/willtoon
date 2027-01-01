@@ -76,6 +76,16 @@
 .nc-screen select, .nc-screen input[type="text"], .nc-screen textarea { border-color: var(--nc-field); }
 .nc-screen .dropzone { border-color: var(--nc-field); padding: 32px 20px; font-size: 15px; min-height: 120px; }
 .nc-screen .dropzone:hover, .nc-screen .dropzone.drag { border-color: var(--accent); }
+/* its two lines: the files chosen, or, on a touch screen, what to choose; the small print under it */
+.nc-screen .dropzone.nc-two { flex-direction: column; flex-wrap: nowrap; gap: 6px; }
+.nc-two-big { max-width: 100%; font-size: 18px; font-weight: 600; line-height: 1.35; color: var(--ink); overflow: hidden;
+  display: -webkit-box; -webkit-box-orient: vertical; -webkit-line-clamp: 3; }
+.nc-two small { max-width: 100%; font-size: 13px; line-height: 1.45; color: var(--ink2); }
+.nc-files #mg-files { font-size: 15px; color: var(--ink); }
+.nc-files .mg-files { max-height: 240px; }   /* (as many lines of it as of the smaller one elsewhere: style.css) */
+#mg-files:focus { outline: none; }   /* (the focus comes here with the page: mgToFiles) */
+/* the notes beside the files: said as calmly as the line above them */
+.nc-files .mg-note { padding: 0; background: none; border-radius: 0; color: var(--ink2); font-size: 14px; line-height: 1.4; text-align: center; }
 /* one quiet line under the drop field; empty it keeps its height, so nothing moves when the number comes */
 .nc-limit { margin: 0; min-height: 1.4em; font-size: 14px; line-height: 1.4; color: var(--ink2); text-align: center; }
 .nc-screen input[type="checkbox"] { width: 18px; height: 18px; }

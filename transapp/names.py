@@ -12,6 +12,7 @@ Always: each `set` entry is in `glossary` with its `tr`; no `off` entry is in `g
 changes a `set` entry and never brings back an `off` one (merge_model). A project without `names` has no such layer and
 works as before. This module only changes the dicts: jobs.py reads and writes job.json (under its lock).
 """
+import re
 import time
 import unicodedata
 
@@ -229,6 +230,36 @@ def apply(job, changes, who="user", running=False, now=None):
         gl.pop(src, None)
     job["glossary"], job["names"] = gl, n
     return job
+
+
+def _same_joint(a, b, dst):
+    """Can the reading `b` stand where `a` stood, the words around it unchanged? Korean: the particle behind a word goes by
+    its last syllable (none, ㄹ or another consonant under it); a language with spaces: a word before it can go by its
+    first letter (a / an, d')."""
+    if dst == "ko":
+        def under(t):
+            n = ord(t[-1]) - 0xAC00
+            return (n % 28 if n % 28 in (0, 8) else 1) if 0 <= n < 11172 else None
+        return under(a) is not None and under(a) == under(b)
+    return dst in ("ja", "zh-hans", "zh-hant") or a[:1].casefold() == b[:1].casefold()
+
+
+def respelled(text, faults, said, glossary, dst):
+    """A line whose only fault is a name in another spelling than the agreed one, with the agreed spelling put in. The
+    answer itself tells which words are the name: `said`, its "names" {source: reading}. faults = the line's hard faults.
+    -> the line; unchanged when a name is not surely found (not listed, not in the line, a part of a longer word)."""
+    out = text or ""
+    for f in faults or []:
+        a = f[5:] if f.startswith("name:") else ""
+        was, now = str((said or {}).get(a) or "").strip(), str((glossary or {}).get(a) or "").strip()
+        if len(was) < 2 or not now or not _same_joint(was, now, dst):
+            continue
+        # a name is a word of its own: no letter goes on beside it (kana beside kana, a letter beside a letter)
+        part = "ァ-ヺー・" if dst == "ja" else "" if dst in ("ko", "zh-hans", "zh-hant") else r"\w"
+        before = "(?<![%s])" % part if part and re.match("[%s]" % part, was) else ""
+        behind = "(?![%s])" % part if part and re.search("[%s]$" % part, was) else ""
+        out = re.sub(before + re.escape(was) + behind, lambda _m: now, out)
+    return out
 
 
 def merge_model(glossary, new, names=None):

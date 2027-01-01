@@ -208,7 +208,41 @@ function mgRenderFiles() {
   // every file's whole name (the list wraps; a long list scrolls in its own box, style.css .mg-files)
   $("#mg-files").textContent = n ? t(n > 1 ? "files.many" : "files.one", { n, names: MG.files.map((f) => f.name).join(", ") }) : "";
   $("#mg-clear-files").hidden = !n;
+  mgFieldSay();
   mgNameRoom($("#mg-title"), $("#mg-new-room"));   // (the form is emptied through here after a start)
+}
+// The field's own words: the files in the form, their first names, and that more can be added. With none, where one taps and
+// has nothing to drop: what to choose, the kinds of files in small print; everywhere else the whole sentence
+const NC_TOUCH = matchMedia("(pointer: coarse)"), NC_NAMES = 3;   // (the pointer alone: some phones say that they can hover)
+function mgFieldSay() {
+  const dz = $("#mg-drop"), n = MG.files.length, pf = typeof pfOn === "function" && pfOn(), two = n > 0 || NC_TOUCH.matches;
+  dz.classList.toggle("nc-two", two);
+  if (!two) { dz.dataset.i18n = pf ? "pf.drop" : "form.drop"; dz.textContent = t(dz.dataset.i18n); return; }
+  delete dz.dataset.i18n;   // (a language pass would write one sentence over the two lines; tSay words them again)
+  const big = document.createElement("span"), small = document.createElement("small");
+  big.className = "nc-two-big";
+  if (n) {
+    const names = MG.files.slice(0, NC_NAMES).map((f) => f.name).join(", ") + (n > NC_NAMES ? ", …" : "");
+    tSay(big, tLater(t, n > 1 ? "files.many" : "files.one", { n, names })); tSay(small, tLater(t, "form.dropMore"));
+  } else {
+    // (the picker's own list, so the two never differ: index.html #mg-file)
+    const kinds = $("#mg-file").accept.split(",").filter((x) => x[0] === "." && x !== ".tif" && x !== ".willtoon").map((x) => x.slice(1).toUpperCase());
+    tSay(big, tLater(t, "form.dropTouch")); small.textContent = ["JPG, PNG, WEBP, GIF, BMP, AVIF", ...kinds, ...(pf ? [".willtoon"] : [])].join(", ");
+  }
+  dz.replaceChildren(big, small);
+}
+NC_TOUCH.addEventListener?.("change", mgFieldSay);
+document.addEventListener("DOMContentLoaded", mgFieldSay);
+// Files came in: the line with their names comes into sight, the languages under it (only when they are not there already),
+// and the focus with it: a screen reader says the names, and Tab goes on to Clear, From, Into
+function mgToFiles() {
+  const el = $("#mg-files");
+  if (!el.getClientRects().length) return;   // (the form is not open)
+  let from = el.parentElement;
+  const px = (k) => parseFloat(getComputedStyle(document.documentElement)[k]) || 0;
+  if (from.getBoundingClientRect().top < px("scrollPaddingTop") || $("#mg-dst").getBoundingClientRect().bottom > innerHeight - px("scrollPaddingBottom"))
+    from.scrollIntoView({ block: "start", behavior: matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth" });
+  el.focus({ preventScroll: true });
 }
 // the server's limits (GET /api/info limits): checked here first as a courtesy, so nothing is uploaded in vain; the server
 // checks again and is the authority (it also counts the pages inside a zip / PDF)
@@ -226,6 +260,7 @@ function mgAddFiles(list, seen = false) {   // seen: web/projfile.js took the pr
   mgTooBig(big);
   const more = ok.filter((f) => !big.includes(f));
   MG.files.push(...more); mgRenderFiles();
+  if (more.length) mgToFiles();
 }
 const mgMaxOf = (f) => (inCloud() ? cloudMaxMB(f.name) : mgLimitMB());
 // files left out for their size: a note each; more than three at once are one note, the first two and how many more (in turns
@@ -353,7 +388,9 @@ const mgNowEnded = (j) => (j.state === "done" && j.finished ? j.finished : j.upd
 // While anything runs or waits the box sticks to the bottom of the window: folded it shows the running project
 // (on a phone one line: name · stage · bar) and the waiting ones (not on a phone); the recently ended ones only unfolded.
 function mgNowRender() {
-  const box = $("#mg-now"); if (!box || !MG.info) return;
+  const box = $("#mg-now"); if (!box) return;
+  box.hidden = !MG.jobs.length;   // (no project yet: nothing to say)
+  if (!MG.info) return;
   const { run, wait, fin } = mgNowLists();
   const busy = !!run || wait.length > 0, folded = busy && !MGN.open;
   box.classList.toggle("busy", busy); box.classList.toggle("folded", folded);

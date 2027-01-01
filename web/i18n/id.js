@@ -49,6 +49,8 @@ i18nPack("id", {
     "form.from": "Dari",
     "form.into": "Ke",
     "form.drop": "Letakkan gambar halaman / .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif, .tiff, .psd, atau .psb di sini (klik atau Enter untuk memilih)",
+    "form.dropTouch": "Pilih gambar atau berkas komik",
+    "form.dropMore": "Tambah halaman lagi",
     "form.perProject": "Hingga {n} halaman per proyek.",
     "form.clear": "Kosongkan",
     "form.linksLabel": "…atau tautan ke proyek <small class=\"hint\">(satu per baris)</small>",

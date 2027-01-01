@@ -25,6 +25,8 @@ unchanged):
      blocks, one line takes them all (cut_groups, detect._merge_columns).
   g  a find with no more words than the reader's one caption under it ends where that caption ends: the finder's box can run
      on into the next panel, and the drawing there was erased as the caption's ground (too_long, run_on).
+  h  a find that has read only one of several lines of a sign or a headline takes the reader's words for all of them: its box lies on the
+     other lines too (at a slant even an exact one does), so they were erased with it and stood nowhere (read_in_part).
   net  no text is erased that no line covers: a piece's box grows over the letters it took over from a dropped app block
      (the finder's box is often one column of a caption wide, its text the whole caption: all columns were erased, and
      the second reading, which looks at the box, read the one column) (grown).
@@ -158,6 +160,51 @@ def balloon_at(bx, bubbles, blab=None):
         if own[other] >= 0.5 * on.size and not bubbles[other].get("drawn"):
             return other
     return bub
+
+
+BY_INK = 0.1     # behind: in a sound's box the balloon shows less ink beside its own words than this share of one letter's square …
+BY_ROOM = 0.25   # … and with less than this share of its box beside the balloon the sound stays as it is drawn
+
+
+def said_once(text):
+    """The letters of a sound word written once or several times over, once (CLAP CLAP, clapclap: clap)."""
+    return re.sub(r"^(.+?)\1+$", r"\1", letters_of(text))
+
+
+def behind(lay, finds, home, im_np, blab):
+    """Drawn sounds that run on behind a balloon: the finder boxes such a row in equal steps, and a box that lies over the balloon or its text
+    counted as said in it (the claps stood at the end of its sentence). Where the same sound stands off the balloons too, and the balloon has
+    words of its own and shows no other ink in that box, the sound is none of it. `home`: the balloon merge_page would give each find.
+    -> {place in `finds`: the part of the box beside the balloon, None when next to nothing of the sound looks out}"""
+    from . import detect
+    from .. import langs
+    out, row = {}, {said_once(f.get("text")) for f, b in zip(finds, home) if b is None and f.get("kind") == "sfx"} - {""}
+    for n, (f, bi) in enumerate(zip(finds, home)):
+        said = [g for g, b in zip(finds, home) if b == bi and g.get("kind") != "sfx" and letters_of(g.get("text"))]
+        if f.get("kind") != "sfx" or bi is None or blab is None or not said or said_once(f.get("text")) not in row:
+            continue
+        on, box = np.asarray(blab) == bi + 1, f["box"]
+        ys, xs = np.nonzero(on)
+        if not len(xs) or on[max(0, int(box[1])):int(box[3]) + 1, max(0, int(box[0])):int(box[2]) + 1].mean() >= ON_ITS:
+            continue
+        x0, y0, x1, y1 = (int(v) for v in (xs.min(), ys.min(), xs.max(), ys.max()))
+        ink = detect._ink_in(im_np, np.pad(on[y0:y1 + 1, x0:x1 + 1], 1).astype(np.uint8), [x0, y0, x1, y1], (x0 - 1, y0 - 1))
+        if ink is None:
+            continue   # (its words cannot be seen: nothing is known)
+        (x, y), least = ink, float("inf")
+        own = (x >= box[0]) & (x <= box[2]) & (y >= box[1]) & (y <= box[3])
+        for g in said:
+            b = g["box"]
+            em = min(b[2] - b[0], b[3] - b[1], (area(b) / (max(1.0, langs.text_em(g["text"], lay["src"])) * 1.25)) ** 0.5)
+            least = min(least, em)
+            own &= ~((x >= b[0] - em / 4) & (x <= b[2] + em / 4) & (y >= b[1] - em / 4) & (y <= b[3] + em / 4))
+        if own.sum() >= BY_INK * least * least:
+            continue
+        a, b, c, d = box
+        sides = [[a, b, min(c, x0), d], [max(a, x1 + 1), b, c, d], [a, b, c, min(d, y0)], [a, max(b, y1 + 1), c, d]]
+        best = max(sides, key=area)
+        out[n] = best if area(best) >= BY_ROOM * area(box) else None
+    return out
 
 
 ROWS_APART = 1.0    # part_finds: a gap this many times as high as a row of letters is wider than between two lines of one text
@@ -334,7 +381,7 @@ def whose_words(text, inner, outer, spaced):
         for c in letters_of(text[a:b]):
             lets.append(c)
             at.append(k)
-    t, at, inn, out = "".join(lets), np.asarray(at), np.zeros(len(lets)), np.full(len(lets), 0.25)
+    t, at, inn, out, its = "".join(lets), np.asarray(at), np.zeros(len(lets)), np.full(len(lets), 0.25), np.zeros(len(lets), int)
     if inner:
         for op, a, b, c, d in difflib.SequenceMatcher(None, t, inner, autojunk=False).get_opcodes():
             if op == "equal" and (b - a > 1 or len(inner) < 4):
@@ -347,6 +394,7 @@ def whose_words(text, inner, outer, spaced):
     if outer:
         for m in runs(t, outer * 3):   # (a sound is often written twice)
             out[m.a:m.a + m.size] = 1.0 if m.b < len(outer) else 0.9
+            its[m.a:m.a + m.size] = np.arange(m.b, m.b + m.size) % len(outer)   # (which letter of the sound)
     n, theirs = len(ends), out >= 0.9
     a, b = (np.r_[0.0, np.cumsum(np.bincount(at, v, minlength=n))] for v in (inn, out))
     line = [k in (0, n) or "\n" in text[ends[k - 1] - 1:ends[k - 1]] for k in range(n + 1)]
@@ -362,9 +410,11 @@ def whose_words(text, inner, outer, spaced):
         a, b = at[(at < i) & theirs], at[(at >= j) & theirs]
         known, sound = len(a) + len(b) >= S_KNOWN * len(outer), set(outer.translate(kana))
         x, y = int(a.max()) + 1 if len(a) else 0, int(b.min()) if len(b) else n   # (… and not when they are the sound going on: twice, longer than it was read)
-        if not line[i] and lets((at >= x) & (at < i)) - sound - lets(at < x) and (known or not len(a) and 2 * (at < i).sum() <= len(outer)):
+        last, first = (its[(at < i) & theirs][-1:] + 1) % len(outer), its[(at >= j) & theirs][:1]   # (… or read otherwise at that end: a slip)
+        starts = [k == n or t[int(np.argmax(at == k))].translate(kana) not in "ンッーァィゥェォャュョヮ" for k in (x, y)]   # (… nor before a letter that no word begins with)
+        if not line[i] and starts[0] and not last.any() and lets((at >= x) & (at < i)) - sound - lets(at < x) and (known or not len(a) and 2 * (at < i).sum() <= len(outer)):
             i = x
-        if not line[j] and lets((at >= j) & (at < y)) - sound - lets(at >= y) and (known or not len(b) and 2 * (at >= j).sum() <= len(outer)):
+        if not line[j] and starts[1] and not first.any() and lets((at >= j) & (at < y)) - sound - lets(at >= y) and (known or not len(b) and 2 * (at >= j).sum() <= len(outer)):
             j = y
     if i == j and theirs.mean() < S_LIKE or not inner and not theirs[~mine].any():
         return None
@@ -1024,6 +1074,46 @@ def caption_groups(added, blocks, tlab):
     return out
 
 
+def with_own(own, words):
+    """The reader's `words` for rule h, with the find's `own` reading in the place of the letters the two share: the finder reads the better."""
+    at = [(i, c) for i, ch in enumerate(words) for c in letters_of(ch)]
+    few, all_ = letters_of(own), "".join(c for _i, c in at)
+    same = runs(few, all_)
+    if own.strip() in words or held(own, words) < C_FULL or not same:
+        return words
+    a, b = same[0].b - same[0].a, same[-1].b + len(few) - same[-1].a   # (its first and last letters may be read otherwise, too)
+    if not C_FULL * len(few) <= b - a <= (2 - C_FULL) * len(few):
+        return words   # (its words stand apart in the reader's: what is between them stays)
+    i, j = at[max(0, a)][0], at[min(len(at), b) - 1][0] + 1
+    if re.search(r"\s", words.strip()):
+        i, j = len(words) - word_end(words[::-1], len(words) - at[same[0].b][0], len(words) - i), word_end(words, at[same[-1].b + same[-1].size - 1][0] + 1, j)
+        return " ".join(t for t in (words[:i].strip(), own.strip(), words[j:].strip()) if t)
+    return words[:i] + own.strip() + words[j:]
+
+
+def word_end(words, k, j):
+    """Where a piece of `words` ends that is read alike up to k and by count goes up to j: not inside a word (the reader has a letter too many or too few)."""
+    rest = re.match(r"\S*", words[j:]).group()
+    gap = re.search(r"\s\S*$", words[k:j]) if rest and not words[j - 1].isspace() else None
+    return k + gap.start() if gap else j + len(rest) if len(rest) <= 2 and not words[j - 1].isspace() else j
+
+
+def read_in_part(added, blocks):
+    """Rule h -> [(the find, the app block it has read only in part)], for lines of text off balloons (columns: rule c). One find on the block and
+    no other text under it, its words are in the block's reading, and that has clearly more of them (C_FULL, and C_LETTERS at least)."""
+    out = []
+    for b in blocks:
+        if b.get("bubble") is not None or b.get("kind") == "sfx" or b.get("vertical"):
+            continue
+        on = [f for f in added if overlaps(f["bbox"], b["bbox"])]
+        if len(on) != 1 or on[0]["bubble"] is not None or on[0]["kind"] == "sfx" or sum(overlaps(on[0]["bbox"], x["bbox"]) for x in blocks) != 1:
+            continue
+        few, all_ = letters_of(on[0]["src"]), letters_of(b.get("src"))
+        if len(few) < C_FULL * len(all_) and len(all_) - len(few) >= C_LETTERS and held(few, all_) >= C_FULL:
+            out.append((on[0], b))
+    return out
+
+
 def grown(box, ys, xs, short, sfx, others):
     """The net -> the box of a piece over the letters it took over (pixels ys, xs), or `box` itself when it covers them:
     when OPEN of the pixels, or most of a letter, lies outside it. `others` = the other pieces' boxes (a pixel in one of them is
@@ -1105,15 +1195,19 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
     nxt = max([b["id"] for b in blocks] or [0]) + 1
     added, split_of, pieces = [], {}, []
     abal = {}   # rule a: added block id -> the balloon it took (its box fill stays inside that balloon)
-    for f in finds:
+    over = [balloon_at(f["box"], lay["bubbles"], blab) for f in finds]
+    home = [balloon_of_replaced(f["box"], blocks, lay["bubbles"]) if b is None else b for f, b in zip(finds, over)]   # (rule a)
+    beside = behind(lay, finds, home, im_np, blab)
+    for n, (f, bub) in enumerate(zip(finds, home)):
         bx = f["box"]
         if not (f.get("text") or "").strip():
             continue
-        bub = balloon_at(bx, lay["bubbles"], blab)
-        if bub is None:
-            bub = balloon_of_replaced(bx, blocks, lay["bubbles"])
-            if bub is not None:
-                abal[nxt] = bub
+        if n in beside:
+            bx, bub = beside[n], None
+            if bx is None:
+                continue
+        elif over[n] is None and bub is not None:
+            abal[nxt] = bub
         kind = "sfx" if (f.get("kind") == "sfx" and bub is None) else "text"
         added.append({"id": nxt, "kind": kind, "bbox": [round(v, 1) for v in bx],
                       "score": round(f.get("score", 1.0), 3), "bubble": bub,
@@ -1167,6 +1261,9 @@ def merge_page(lay, finds, im_np, blab, tlab_in, opts, tag="finder"):
         added[:] = [a for a in added if a["id"] not in gone]
         pieces[:] = [(bx, j["id"] if pid in gone else pid) for bx, pid in pieces]
         taken.update({b["id"]: j["id"] for b in bs})
+    for f, b in read_in_part(added, blocks):   # rule h
+        f["bbox"], f["src"] = around([f["bbox"], b["bbox"]]), with_own(f["src"], b["src"]).strip()
+        taken[b["id"]] = f["id"]
     cuts = []
     for fs, b in (cut_groups(added, blocks, src) if tall else ()):   # rule f
         cuts.append([f["id"] for f in fs])

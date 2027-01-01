@@ -64,8 +64,14 @@ _APART = re.compile(r"(?<=[^\W\d_]{2}-)(?=[^\W\d_]{2})|" + _SIGN)   # after a hy
 HOLD_MAX = 12   # a held pair ("16 HOURS", "A BIT") at most this many characters
 # a number (16, 38,000, 2:30), a one-letter word or an English article / short preposition, a Korean determiner
 _HOLD = re.compile(r"^(?:[0-9][0-9,.:]*|[AaIi]|[Aa]n|[Tt]he|THE|AN|[Oo]f|OF|[Tt]o|TO|이|그|저|한|두|세|네|몇|새|옛|각|매|단|안|못)$")
+# a word of one letter in any language written in Latin or Cyrillic letters (y, à, ở, z, в): alone in a balloon's narrow top it looks
+# lost, and a letterer does not leave one at a line's end. Held where that costs nothing (hold="ones": `fit`)
+_ONE = re.compile(r"^[A-Za-zÀ-ɏЀ-ӿḀ-ỿ]$")
 # a Korean title or honorific after a name (김 씨, 선생 님) stays with the word before it
 _TAIL = re.compile(r"^(?:씨|님|군|양)[!?.,…~]*$")
+# marks written with a space before them (French: QUOI ? « OUI ! ») stay with the word they close, « with the word behind it
+_CLOSES = re.compile(r"^[^\w«‹¿¡(\[]*[!?:;»›]\W*$")
+_OPENS = re.compile(r"(?:^|\s)[«‹]$")
 
 
 SOFT = "­"   # in front of a token: the rest of a word broken by hyphenate (no hyphen unless the line breaks there)
@@ -169,13 +175,17 @@ def tokens_of(text, lang, hyph=False, hold=True):
     if langs.target(lang).wrap == "cjk":
         return _cjk_chunks(text.strip(), lang), ""
     words = [w for w in re.split(r"\s+", text.strip()) if w]
+    said = re.search(r"\w", text)   # (a text of marks alone, "! ! !", may stand in several lines)
     # words a letterer never leaves at a line's end:
-    # held to the next word, while the pair stays short (hold=False: not held; fit tries that when the held pair is too wide)
+    # held to the next word, while the pair stays short (hold=False: not held; fit tries that when the held pair is too wide;
+    # hold="ones": the words of one letter too)
     held, i = [], 0
     while i < len(words):
         w = words[i]
-        while (hold and i + 1 < len(words) and (_HOLD.match(re.split(r"[\s,.…!?~]+", w)[-1]) or _TAIL.match(words[i + 1]))
-               and len(w) + 1 + len(words[i + 1]) <= HOLD_MAX):
+        while i + 1 < len(words) and (
+                said and (_CLOSES.match(words[i + 1]) or _OPENS.search(w))   # (always: no line begins with "!")
+                or hold and (_HOLD.match(re.split(r"[\s,.…!?~]+", w)[-1]) or _TAIL.match(words[i + 1])
+                             or hold == "ones" and _ONE.match(re.split(r"[\s,.…!?~]+", w)[-1])) and len(w) + 1 + len(words[i + 1]) <= HOLD_MAX):
             w, i = w + " " + words[i + 1], i + 1
         held.append(w)
         i += 1
@@ -188,7 +198,7 @@ def tokens_of(text, lang, hyph=False, hold=True):
         out2 = []
         for t in out:
             g = t[0] if t[:1] in (GLUE, SOFT) else ""
-            h = None if " " in t else between(t[len(g):], lang) if hyph == "box" else hyphenate(t[len(g):])
+            h = None if re.search(r" .*\w", t) else between(t[len(g):], lang) if hyph == "box" else hyphenate(t[len(g):])
             out2 += [g + h[0], SOFT + h[1]] if h else [t]
         out = out2
     return out, " "
@@ -369,6 +379,7 @@ def fit(text, area, font_key, lang, max_size, min_size=9, phases=None, stack=Fal
     loose = tokens_of(text, lang, hyph, hold=False)[0]
     if loose != tokens:
         token_sets.append(loose)
+    ones = tokens_of(text, lang, hyph, hold="ones")[0]
     finer = []   # a short Japanese line: between its words, then inside them too
     if joiner == "" and BREAK not in tokens and importlib.util.find_spec(__package__ + ".cjk_break") is not None:
         cb = importlib.import_module(__package__ + ".cjk_break")
@@ -385,6 +396,11 @@ def fit(text, area, font_key, lang, max_size, min_size=9, phases=None, stack=Fal
                 lh = int(round(size * 1.18))
                 for toks in sets:   # held pairs first; at the same size without them rather than smaller
                     res = _place(toks, joiner, f, size, lh, left, right, cy, H, W, spill, rows)
+                    if res and ones != tokens and sets is token_sets:   # the words of one letter held, when it costs nothing
+                        alt = _place(ones, joiner, f, size, lh, left, right, cy, H, W, spill, rows)
+                        a, b = len(alt["lines"]) if alt else 0, len(res["lines"])
+                        if alt and (a == b or a < b and not rows) and _past(alt, f) <= max(1.0, _past(res, f)):
+                            return alt
                     if res:
                         return res
         return None
@@ -399,6 +415,11 @@ def fit(text, area, font_key, lang, max_size, min_size=9, phases=None, stack=Fal
             res = rf
         whole.append(alt)
     return res
+
+
+def _past(fit, f):
+    """How far (px) the widest line of a setting goes past its free rows (`spill`); 0: every line is inside."""
+    return max(max(0.0, f.getlength(t) - (b - a)) for t, a, b in zip(fit["lines"], fit["lefts"], fit["rights"]))
 
 
 def _least_rows(tokens, joiner, f, left, right, spill):

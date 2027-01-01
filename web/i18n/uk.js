@@ -49,6 +49,8 @@ i18nPack("uk", {
     "form.from": "З",
     "form.into": "На",
     "form.drop": "Перетягніть сюди зображення сторінок / файл .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif, .tiff, .psd або .psb (клацніть або натисніть Enter, щоб вибрати)",
+    "form.dropTouch": "Виберіть зображення або файл із коміксом",
+    "form.dropMore": "Додайте ще сторінок",
     "form.perProject": "До {n} сторінок на проєкт.",
     "form.clear": "Очистити",
     "form.linksLabel": "…або посилання на проєкт <small class=\"hint\">(по одному посиланню в рядку)</small>",

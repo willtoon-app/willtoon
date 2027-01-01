@@ -49,6 +49,8 @@ i18nPack("zh-hant", {
     "form.from": "從",
     "form.into": "到",
     "form.drop": "把頁面圖片或 .zip、.cbz、.rar、.cbr、.7z、.cb7、.epub、.pdf、.tif、.tiff、.psd、.psb 檔案拖到這裡（點選或按 Enter 選擇）",
+    "form.dropTouch": "選擇圖片或漫畫檔案",
+    "form.dropMore": "新增更多漫畫頁",
     "form.perProject": "每個專案最多 {n} 頁。",
     "form.clear": "清除",
     "form.linksLabel": "…或專案連結 <small class=\"hint\">（每行一個）</small>",

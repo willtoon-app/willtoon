@@ -111,6 +111,8 @@ Your pages are read and translated on your own PC. No account needed.
 Check the code that runs this app yourself.
 
 - Willtoon's own code is under the GNU AGPL, version 3 only ([Licence](#licence)).
+- The first reading is done by [manga-ocr](https://huggingface.co/kha-white/manga-ocr-base) for Japanese and by PaddleOCR for the
+  other languages; by default the text finder and the translator model then read the page again.
 - Every model, font and program the installer fetches is listed with its source, size and licence
   ([docs/MODELS.md](docs/MODELS.md), [THIRD_PARTY.md](THIRD_PARTY.md)), and each file is checked against its SHA-256
   ([tools/models.json](tools/models.json)).

@@ -249,7 +249,7 @@ def values(s, d, i, tr):
     u = dict(PIECES[i], src=src)
     both = [(a, b) for a, b in zip(TEXTS[s], TEXTS[d])]
     return {
-        "src": src, "tr": tr, "text": tr, "src_lang": s, "dst_lang": d, "dst": d, "lang": d, "honorifics": "drop",
+        "src": src, "tr": tr, "was": src, "text": tr, "line": tr, "after": TEXTS[s][(i + 1) % len(TEXTS[s])], "src_lang": s, "dst_lang": d, "dst": d, "lang": d, "honorifics": "drop",
         "glossary": {TEXTS[s][3]: TEXTS[d][3]}, "locked": (), "held": (TEXTS[d][3],), "bubble": kind == "bubble", "sfx": kind == "sfx",
         "pairs": both, "pieces": TEXTS[s], "script": langs.target(d).script, "c": checks.counts(tr), "faults": ["dropped"],
         "u": u, "entry": {"src": src, "tr": tr, "keep": kind == "sfx"}, "opts": {"src": s, "dst": d, "sfx": True},
@@ -279,6 +279,8 @@ for name, f in mine:
                  else [(s, "ko" if s != "ko" else "en", i) for s in langs.LANGS for i in range(len(KINDS))]
                  + [("en" if d != "en" else "ko", d, i) for d in langs.LANGS for i in range(len(KINDS))])
     check(not out, f"checks.{name}: every language {said(out)}")
+wrong = [(s, d, i) for s, d in ALL for i in range(len(KINDS)) if checks.fewer_foreign(TEXTS[s][i], TEXTS[d][i], d)]
+check(not wrong, f"checks.fewer_foreign: every direction: the piece's own text is never better than its translation {wrong[:3] or ''}")
 
 # (two texts in one balloon: a copy that holds both stays as it is, one that holds only one of them gets the other back)
 wrong = []

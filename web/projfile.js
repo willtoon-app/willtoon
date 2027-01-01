@@ -35,8 +35,7 @@ function pfOn() {
 /** The places that speak of project files (where pages are added; the hosted page's question after a project and its red
  * warning) do so only where they can be opened. Called once GET /api/info is there (newproject.js mgFillOptions). */
 function pfPlaces() {
-  const on = pfOn(), word = (el, was, now) => { if (el) { el.dataset.i18n = on ? now : was; el.textContent = t(el.dataset.i18n); } };
-  word($("#mg-drop"), "form.drop", "pf.drop");
+  mgFieldSay();   // (web/newproject.js)
 }
 
 // ---------------------------------------------------------------- opening

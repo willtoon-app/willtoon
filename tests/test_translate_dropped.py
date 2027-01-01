@@ -25,10 +25,12 @@ class Model:
     def complete(self, messages, max_tokens=2000, schema=None, name="reply", timeout=900, temperature=0.3):
         r = self.replies[min(self.asked, len(self.replies) - 1)]
         self.asked += 1
+        if isinstance(r, Exception):
+            raise r
         said = messages[1]["content"]
         said = said if isinstance(said, str) else "".join(x.get("text") or "" for x in said)
         self.pieces.append([json.loads(x) for x in said.split(translate.PIECES_HEAD)[1].split("\n") if x.startswith("{")])
-        return json.dumps({"lines": r, "names": []}, ensure_ascii=False)
+        return json.dumps(r if isinstance(r, dict) else {"lines": r, "names": []}, ensure_ascii=False)
 
 
 src_kr = "밤에 비가 왔다. 아침에는 길이 젖어 있었다."
@@ -147,6 +149,97 @@ check(asked == 1 and not res["units"]["1"].get("faults"), "… a whole line that
 asked, res = run([[{"id": 1, "text": "Wait..."}]], [{**h_us[0], "src": "잠깐만… 우산을 전철에 두고 왔는데…"}])
 check(asked == 1 and not res["units"]["1"].get("faults"), "… and a pause that really ends the piece stays a pause")
 
+# ---- a last sentence of a word or two left out: the length says nothing, the closing mark does (checks.end_lost). Asked once more,
+# sentence by sentence, in every direction; the fuller answer is taken, and the line never gets a mark for it
+E_SAID = {"ko": ("오늘 빵집 닫았어?", "아쉽다!", "내일 다시 오자."), "ja": ("今日はパン屋が閉まってるの？", "残念！", "明日また来よう。"),
+          "en": ("Is the bakery closed today?", "Too bad!", "Let's come back tomorrow."),
+          "es": ("¿Está cerrada hoy la panadería?", "¡Qué pena!", "Volvamos mañana."), "pt": ("A padaria está fechada hoje?", "Que pena!", "Vamos voltar amanhã."),
+          "fr": ("La boulangerie est fermée aujourd'hui ?", "Dommage !", "Revenons demain."), "de": ("Ist die Bäckerei heute geschlossen?", "Schade!", "Kommen wir morgen wieder."),
+          "it": ("La panetteria è chiusa oggi?", "Peccato!", "Torniamo domani."), "pl": ("Piekarnia jest dziś zamknięta?", "Szkoda!", "Wróćmy jutro."),
+          "ru": ("Булочная сегодня закрыта?", "Жаль!", "Придём снова завтра."), "id": ("Toko rotinya tutup hari ini?", "Sayang sekali!", "Ayo kembali besok."),
+          "uk": ("Пекарня сьогодні зачинена?", "Шкода!", "Повернімося завтра."), "vi": ("Hôm nay tiệm bánh đóng cửa à?", "Tiếc quá!", "Mai mình quay lại nhé."),
+          "zh-hans": ("今天面包店关门了吗？", "真可惜！", "我们明天再来吧。"), "zh-hant": ("今天麵包店關門了嗎？", "真可惜！", "我們明天再來吧。")}
+
+
+def e_join(lang, *parts):
+    return ("" if lang in ("ja", "zh-hans", "zh-hant") else " ").join(parts)
+
+
+def e_page(a, b, *replies, **more):
+    """Two balloons, the first with a short last sentence; replies = the texts of each answer -> (requests, the two lines, marks)"""
+    (s1, s2, s3), n = E_SAID[a], more.pop("n", 2)
+    us = [{"id": 1, "kind": "text", "bubble": 1, "src": e_join(a, s1, s2), **more}, {"id": 2, "kind": "text", "bubble": 2, "src": s3}][:n]
+    m, r = run([[{"id": i, "text": t} for i, t in enumerate(x, 1)] for x in replies], us, {**opts, "src": a, "dst": b})
+    return m, [r["units"][str(u["id"])]["tr"] for u in us], [r["units"][str(u["id"])].get("faults") for u in us]
+
+
+wrong, moved, tried, seen_new = [], [], 0, 0
+for a in langs.SRC_LANGS:
+    for b in langs.LANGS:
+        if a == b:
+            continue
+        tried += 1
+        t1, t2, t3 = E_SAID[b]
+        n0, want, _f = e_page(a, b, [e_join(b, t1, t2), t3])
+        n, got, marks = e_page(a, b, [t1, t3], [t1, t2])
+        if (n0, n) != (1, 2) or got != want or any(marks):
+            wrong.append((a, b, n0, n, got, marks))
+        # the sentence at the head of the next line: both lines are asked again, and it stands once on the page
+        if not checks.dropped(e_join(a, *E_SAID[a][:2]), t1, a, b):
+            seen_new += 1
+            n, got, marks = e_page(a, b, [t1, e_join(b, t2, t3)], [t1, t2, t3])
+            if n != 2 or got != want or any(marks):
+                moved.append((a, b, n, got, marks))
+check(tried == 210 and not wrong, f"every direction: a short last sentence left out costs one more question and is there again; a whole line costs none ({tried}; wrong: {wrong[:2]})")
+check(seen_new > 100 and not moved, f"... at the head of the next line it goes home ({seen_new} directions; wrong: {moved[:2]})")
+e_en, e_es = E_SAID["en"], E_SAID["es"]
+n, got, marks = e_page("en", "es", [e_es[0], e_es[2]], [e_es[0], ""])
+check(n == 2 and got == [e_es[0], e_es[2]] and marks == [None, None], f"no answer for the sentence: the first line stays, no third question, no mark ({n}, {got}, {marks})")
+n, got, marks = e_page("en", "es", [e_es[0], e_es[2]], [e_es[0], e_en[1]])
+check(n == 2 and got == [e_es[0], e_es[2]] and marks == [None, None], f"... one left in the source's language is no answer either ({n}, {got}, {marks})")
+n, got, marks = e_page("en", "es", [e_es[0], e_join("es", *e_es[1:])], [*e_es[:2], e_join("es", *e_es[1:])])
+check(n == 2 and got == [e_es[0], e_join("es", *e_es[1:])] and marks == [None, None], f"the next line keeps the sentence: nothing is written twice, both stay ({n}, {got}, {marks})")
+for asked_, left in (("the first line", slice(0, 2)), ("the next line", slice(2, None))):   # (a question too long for one request: a part is left out)
+    model = Model([[{"id": i, "text": x} for i, x in enumerate(t, 1)] for t in ([e_es[0], e_join("es", *e_es[1:])], e_es if left.stop is None else e_es[:2])])
+    model.replies[1] = [x for x in model.replies[1] if left.stop or x["id"] == 3]
+    _j = Jobs(cfg, model, None, start=False, recover=False, log=logs.append)
+    _j._fit_parts = lambda jid, page, items, *x, _fit=_j._fit_parts, _s=left: _fit(jid, page, items[_s], *x)
+    _r = _j._translate_page("x", "001", [{"id": 1, "kind": "text", "bubble": 1, "src": e_join("en", *e_en[:2])}, {"id": 2, "kind": "text", "bubble": 2, "src": e_en[2]}],
+                            {}, "", {**opts, "src": "en", "dst": "es"})
+    got = [_r["units"][k]["tr"] for k in "12"]
+    check(model.asked == 2 and got == [e_es[0], e_join("es", *e_es[1:])], f"only {asked_} of the two could be asked: neither changes ({model.asked}, {got})")
+# the sentence stands on another line in a way the number of sentences does not tell: it is never written a second time
+for name_, more_, first_, new_ in (
+        ("behind a comma", [e_en[2]], ["Qué pena, volvamos mañana."], [e_es[0], e_es[1]]),
+        ("the next line lost its own end", [e_en[2] + " Do you like cake?"], [e_join("es", *e_es[1:])], [e_es[0], e_es[1]]),
+        ("two lines on", ["I do.", e_en[2]], ["A mí sí.", e_join("es", *e_es[1:])], [e_es[0], e_es[1]])):
+    us = [{"id": i, "kind": "text", "bubble": i, "src": x} for i, x in enumerate([e_join("en", *e_en[:2]), *more_], 1)]
+    n, res = run([[{"id": i, "text": x} for i, x in enumerate(t, 1)] for t in ([e_es[0], *first_], new_)], us, {**opts, "src": "en", "dst": "es"})
+    got = [res["units"][str(u["id"])]["tr"] for u in us]
+    check(n == 2 and got == [e_es[0], *first_], f"{name_}: it stays there, once ({n}, {got})")
+us = [{"id": 1, "kind": "text", "bubble": 1, "src": e_join("en", *e_en[:2])}, {"id": 2, "kind": "text", "bubble": 2, "src": e_en[1]}]
+n, res = run([[{"id": i, "text": x} for i, x in enumerate(t, 1)] for t in ([e_es[0], e_es[1]], e_es[:2])], us, {**opts, "src": "en", "dst": "es"})
+got = [res["units"][k]["tr"] for k in "12"]
+check(n == 2 and got == [e_join("es", *e_es[:2]), e_es[1]], f"the other piece says it too: both have it ({n}, {got})")
+n, got, marks = e_page("en", "es", [e_es[0]], e_es[:2], n=1)
+check(n == 2 and got == [e_join("es", *e_es[:2])], f"a line asked alone: the same ({n}, {got})")
+model = Model([[{"id": 1, "text": e_es[0]}], [{"id": i, "text": x} for i, x in enumerate(e_es[:2], 1)]])
+_r = Jobs(cfg, model, None, start=False, recover=False, log=logs.append)._translate_page(
+    "x", "001", [{"id": 1, "kind": "text", "bubble": 1, "src": e_join("en", *e_en[:2])}], {}, "", {**opts, "src": "en", "dst": "es"}, same_page=f"{e_en[2]} -> {e_es[2]}")
+check(model.asked == 2 and _r["units"]["1"]["tr"] == e_join("es", *e_es[:2]), f"a line redone by hand: the same ({model.asked}, {_r['units']['1']})")
+check(e_page("en", "es", [e_es[0], e_es[2]], e_es[:2], wish={"now": e_join("es", *e_es[:2]), "note": "shorter, please"})[0] == 1,
+      "a line with a reader's comment: what comes back was asked for, no second question")
+check(e_page("en", "es", [e_es[0], e_es[2]], e_es[:2], kind="sfx")[0] == 1, "a sound effect: no second question")
+# what is no loss: the piece's own end, two sentences drawn into one, a line without a mark, a pause
+for s_, t_, lost_ in (("Is the bakery closed today? Too bad!", "¿Está cerrada hoy la panadería?", True), ("Is the bakery closed today? Too bad!", "¡Qué pena que hoy cierre la panadería!", False),
+                      ("Is the bakery closed today? Too bad!", "¿Está cerrada hoy la panadería?!", False), ("Is the bakery closed today?! Too bad!", "¿Está cerrada hoy la panadería?!", False),
+                      ("Is the bakery closed today? Too bad!", "¿Está cerrada hoy la panadería", False), ("Is the bakery closed today? Too bad!", "¿Está cerrada hoy la panadería...", False),
+                      ("Is the bakery closed today? Too bad!", "¿Está cerrada hoy la panadería? ¡Qué pena!", False), ("Is the bakery closed today?", "¿Está cerrada hoy la panadería?", False),
+                      ("Is the bakery closed today? Too bad...", "¿Está cerrada hoy la panadería?", False), ("The bakery is closed. Too bad!", "Hoy cierra la panadería.", True),
+                      ("“Is the bakery closed today? Too bad!”", "«¿Está cerrada hoy la panadería?»", True), ("The bakery is closed. Too bad!", "¿Cierra hoy la panadería?", False)):
+    check(checks.end_lost(s_, t_, "en", "es") is lost_, f"end_lost: {s_!r} -> {t_!r}: {lost_}")
+check(not checks.took_end("", "Come in.", "Hey! Come in.", "en", "es") and not checks.took_end("Oh? Too bad!", "", "Hey!", "en", "es"), "took_end: nothing to compare is no answer")
+
 # ---- two short lines in one question, answered with the pieces' numbers in another order: each sentence goes home
 us = [{"id": 1, "kind": "text", "bubble": 0, "src": src_kr}, {"id": 2, "kind": "text", "bubble": 1, "src": "문이 천천히 열렸다. 안에는 아무도 없었다."}]
 a1, a2, b1, b2 = "It rained at night.", "In the morning the road was wet.", "The door opened slowly.", "There was nobody inside."
@@ -209,6 +302,95 @@ for f_dst, f_bad, f_good, f_two in (("ja", "ฝนが降ってきたね。", "�
           f"... still there: no third question, the line is marked ({asked}, {res['units']})")
     asked, res = run([f_page], [{**f_us[0], "keep": True}, f_us[1]], f_o)
     check(not res["units"]["1"].get("faults"), f"... a line kept as drawn is not marked ({res['units']['1']})")
+
+# ---- ... of a line of several sentences: when a word is still left after that question, a last one, sentence by sentence
+g_o = {**opts, "dst": "ja"}
+g_src = "빵이 다 구워졌어요. 따뜻할 때 드세요. 내일은 쉽니다."
+g_us = [{"id": 1, "kind": "text", "bubble": 0, "src": g_src}, {"id": 2, "kind": "text", "bubble": 1, "src": "빨리 가요."}]
+g_two = {"id": 2, "text": "早く行こう。"}
+g_bad = "パンが焼けました。따뜻할 때 드세요. 내일은 쉽니다."
+g_word = "パンが焼けました。따뜻할うちにどうぞ。明日は休みです。"
+g_apart = [{"id": 1, "text": "パンが焼けました。"}, {"id": 2, "text": "温かいうちにどうぞ。"}, {"id": 3, "text": "明日は休みです。"}]
+g_page = [{"id": 1, "text": g_bad}, g_two]
+asked, res = run([g_page, [{"id": 1, "text": g_word}], g_apart], g_us, g_o)
+check(asked == 3 and [p["text"] for p in model.pieces[2]] == ["빵이 다 구워졌어요.", "따뜻할 때 드세요.", "내일은 쉽니다."]
+      and res["units"]["1"]["tr"] == "パンが焼けました。温かいうちにどうぞ。明日は休みです。" and not any(v.get("faults") for v in res["units"].values()),
+      f"a word still left: asked a last time by sentences, the clean line is taken, no mark ({asked}, {res['units']})")
+for g_last, g_what in (([g_apart[0], {"id": 2, "text": "따뜻할うちにどうぞ。"}, g_apart[2]], "a word left there too"), (g_apart[:2], "a sentence without an answer")):
+    asked, res = run([g_page, [{"id": 1, "text": g_word}], g_last], g_us, g_o)
+    check(asked == 3 and res["units"]["1"]["tr"] == g_word and res["units"]["1"].get("faults") == ["foreign_script"] and not res["units"]["2"].get("faults"),
+          f"... {g_what}: the answer with clearly fewer foreign letters, marked, no further question ({asked}, {res['units']})")
+asked, res = run([g_page, [{"id": 1, "text": g_word}], RuntimeError("no answer")], g_us, g_o)
+check(asked == 3 and res["units"]["1"]["tr"] == g_word and res["units"]["1"].get("faults") == ["foreign_script"] and res["units"]["2"]["tr"] == g_two["text"],
+      f"... the last question fails: the page is kept, the line marked ({asked}, {res['units']})")
+try:
+    run([g_page, [{"id": 1, "text": g_word}], jobs_mod.Stopped()], g_us, g_o)
+    check(False, "... a Stop there ends the page")
+except jobs_mod.Stopped:
+    check(True, "... a Stop there ends the page")
+# (another line of the page lost a sentence: the first question has that one in sentences, this one whole)
+g_long = "밤에 비가 많이 왔다. 아침에는 길이 젖어 있었다. 우리는 천천히 걸어서 학교에 갔다."
+g_wet = ["夜に雨がたくさん降った。", "朝には道が濡れていた。", "私たちはゆっくり歩いて学校へ行った。"]
+asked, res = run([[{"id": 1, "text": g_bad}, {"id": 2, "text": g_wet[0]}],
+                  [{"id": 1, "text": g_word}] + [{"id": n + 2, "text": s} for n, s in enumerate(g_wet)], g_apart],
+                 [g_us[0], {**g_us[1], "src": g_long}], g_o)
+check(asked == 3 and [len(p) for p in model.pieces] == [2, 4, 3] and res["units"]["1"]["tr"] == "".join(x["text"] for x in g_apart)
+      and res["units"]["2"]["tr"] == "".join(g_wet) and not any(v.get("faults") for v in res["units"].values()),
+      f"... beside a line that lost a sentence: both are put right ({asked}, {[len(p) for p in model.pieces]}, {res['units']})")
+asked, res = run([g_page, [{"id": 1, "text": "".join(x["text"] for x in g_apart)}]], g_us, g_o)
+check(asked == 2 and not res["units"]["1"].get("faults"), f"... clean at the first question: no last one ({asked})")
+asked, res = run([[{"id": 1, "text": "".join(x["text"] for x in g_apart)}, g_two]], g_us, g_o)
+check(asked == 1, f"... a page without such letters: no question at all ({asked})")
+asked, res = run([g_page, [{"id": 1, "text": g_word}], g_apart], [{**g_us[0], "kind": "sfx"}, g_us[1]], g_o)
+check(asked == 2, f"... a sound effect: no last question ({asked})")
+asked, res = run([g_page, [{"id": 1, "text": g_word}], g_apart], [{**g_us[0], "keep": True}, g_us[1]], g_o)
+check(asked <= 2 and res["units"]["1"]["keep"] and not res["units"]["1"].get("faults"), f"... a line kept as drawn: no last question, no mark ({asked}, {res['units']['1']})")
+
+# ---- ... and no clean answer at all: the first line stays unless another one is clearly better and as whole
+g_none = [{"id": 1, "text": ""}, {"id": 2, "text": ""}, {"id": 3, "text": ""}]
+for g_new, g_what in (("パンが焼けました。따뜻할うちにどうぞ。", "a sentence less"), ("パンが焼けました。따뜻할 때どうぞ。내일은 休みです。", "not clearly fewer"),
+                      ("焼けた。따뜻할うち。休み。", "fewer letters of its own language than the first")):
+    asked, res = run([g_page, [{"id": 1, "text": g_new}], g_none], g_us, g_o)
+    check(res["units"]["1"]["tr"] == g_bad and res["units"]["1"].get("faults") == ["foreign_script"], f"... {g_what}: the first line stays, marked ({res['units']['1']})")
+g_least = [g_apart[0], {"id": 2, "text": "温かい때にどうぞ。"}, g_apart[2]]
+asked, res = run([g_page, [{"id": 1, "text": g_word}], g_least], g_us, g_o)
+check(res["units"]["1"]["tr"] == "パンが焼けました。温かい때にどうぞ。明日は休みです。" and res["units"]["1"].get("faults") == ["foreign_script"],
+      f"... the last answer has the fewest: that one, marked ({res['units']['1']})")
+asked, res = run([[{"id": 1, "text": "비가 많이 오네요。"}, g_two], [{"id": 1, "text": "雨がたくさん오ね。"}]], [f_us[0], g_us[1]], g_o)
+check(asked == 2 and res["units"]["1"]["tr"] == "雨がたくさん오ね。" and res["units"]["1"].get("faults") == ["foreign_script"],
+      f"... a line of one sentence too, without a question more ({asked}, {res['units']['1']})")
+asked, res = run([g_page, [{"id": 1, "text": g_word}], g_none], [{**g_us[0], "kind": "sfx"}, g_us[1]], g_o)
+check(res["units"]["1"]["tr"] == g_bad, f"... a sound effect stays as it is ({res['units']['1']})")
+m_us = [{"id": 1, "kind": "text", "bubble": 0, "src": "달빛제과 빵이 다 구워졌어요. 따뜻할 때 드세요. 내일은 쉽니다."}, g_us[1]]
+m_first = {"lines": [{"id": 1, "text": "タルビッ製菓の" + g_bad}, g_two], "names": [{"src": "달빛제과", "tr": "タルビッ製菓"}]}
+for m_names, m_want in (([{"src": "달빛제과", "tr": "タルピ製菓"}], "タルビッ製菓の" + g_word), ([], "タルビッ製菓の" + g_bad)):
+    asked, res = run([m_first, {"lines": [{"id": 1, "text": "タルピ製菓の" + g_word}], "names": m_names}, g_none], m_us, g_o)
+    check(res["units"]["1"]["tr"] == m_want and res["units"]["1"].get("faults") == ["foreign_script"],
+          f"... with a name spelled otherwise: only with the agreed spelling in it ({res['units']['1']})")
+check(not checks.fewer_foreign("雨です。", "雨です。", "ja") and checks.fewer_foreign("비가 와요.", "비가 雨です.", "ko")
+      and not checks.fewer_foreign("Идёт rain.", "Идёт rain дождь.", "ru"), "fewer_foreign: nothing foreign, or none it can count: no")
+
+# ---- ... and a clean answer that spells an agreed name its own way: taken, with the agreed spelling
+n_src = "달빛제과 빵이 다 구워졌어요. 내일은 쉽니다."
+n_us = [{"id": 1, "kind": "text", "bubble": 0, "src": n_src}, g_us[1]]
+n_first = {"lines": [{"id": 1, "text": "タルビッ製菓のパンが焼けました。내일은 休みです。"}, g_two], "names": [{"src": "달빛제과", "tr": "タルビッ製菓"}]}
+n_line = [{"id": 1, "text": "タルピ製菓のパンが焼けました。明日は休みです。"}]
+asked, res = run([n_first, {"lines": n_line, "names": [{"src": "달빛제과", "tr": "タルピ製菓"}]}], n_us, g_o)
+check(asked == 2 and res["units"]["1"]["tr"] == "タルビッ製菓のパンが焼けました。明日は休みです。" and not res["units"]["1"].get("faults")
+      and res["names"].get("달빛제과") == "タルビッ製菓", f"a clean answer with the name spelled otherwise: taken, the agreed spelling in it ({asked}, {res})")
+asked, res = run([n_first, {"lines": n_line, "names": []}], n_us, g_o)
+check(res["units"]["1"]["tr"] == n_first["lines"][0]["text"] and res["units"]["1"].get("faults") == ["foreign_script"],
+      f"... the answer does not say which words are the name: the line stays, marked ({asked}, {res['units']['1']})")
+from transapp.names import respelled  # noqa: E402
+for r_text, r_was, r_now, r_dst, r_want in (
+        ("タルピ製菓です。", "タルピ製菓", "タルビッ製菓", "ja", "タルビッ製菓です。"),
+        ("アンナとアン。", "アン", "アンヌ", "ja", "アンナとアンヌ。"),                    # not inside a longer word
+        ("미나가 왔다.", "미나", "민아", "ko", "민아가 왔다."), ("미나가 왔다.", "미나", "민안", "ko", "미나가 왔다."),   # the particle would be wrong
+        ("I met an Orlan and Orlando.", "Orlan", "Orlen", "en", "I met an Orlen and Orlando."),
+        ("I met an Orlan.", "Orlan", "Torlan", "en", "I met an Orlan.")):
+    r_got = respelled(r_text, ["name:X"], {"X": r_was}, {"X": r_now}, r_dst)
+    check(r_got == r_want, f"respelled, {r_dst}: {r_want!r} ({r_got!r})")
+check(respelled("タルピ", ["source_script"], {"X": "タルピ"}, {"X": "タルビ"}, "ja") == "タルピ", "respelled: nothing without a name fault")
 
 # ---- the mark reaches the lettered page's report (add_trans_faults copies the trans file's marks) and is cleared again
 from transapp import jobs as _j  # noqa: E402

@@ -49,6 +49,8 @@ i18nPack("ru", {
     "form.from": "С языка",
     "form.into": "На язык",
     "form.drop": "Перетащите сюда картинки страниц или файл .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif, .tiff, .psd или .psb (кликните или нажмите Enter, чтобы выбрать)",
+    "form.dropTouch": "Выберите картинки или файл с комиксом",
+    "form.dropMore": "Добавьте ещё страниц",
     "form.perProject": "До {n} страниц на проект.",
     "form.clear": "Очистить",
     "form.linksLabel": "…или ссылка на проект <small class=\"hint\">(по одной в строке)</small>",

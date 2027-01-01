@@ -583,8 +583,8 @@ check(got == ["别担心，修伞交给我！", "雨伞…"] and marks == [True,
 
 
 def faint(copy, seen="Fern", **kw):
-    page = {"finder": "fast", "w": 100, "h": 100, "blocks": [{"id": 1, "bbox": [60, 90, 90, 98], "found": True, "src": seen}],
-            "units": [{"id": 1, "kind": "text", "bubble": None, "blocks": [1], "bbox": [60, 90, 90, 98], "src": seen, "faint": True, **kw}]}
+    page = {"finder": "fast", "w": 400, "h": 200, "blocks": [{"id": 1, "bbox": [60, 90, 300, 150], "found": True, "src": seen}],
+            "units": [{"id": 1, "kind": "text", "bubble": None, "blocks": [1], "bbox": [60, 90, 300, 150], "src": seen, "faint": True, **kw}]}
     translate.apply_piece_reading(page, {1: copy}, "en")
     return page["units"][0]
 
@@ -601,6 +601,87 @@ for copy, seen, why in (("え？", "え", "one letter, read alike twice"), ("え
     u = faint(copy, seen)
     check("keep_why" not in u and not u.get("low"), f"not kept for being faint: {why} ({u})")
 check(faint("Queen of Diamonds", keep_why="logo")["keep_why"] == "logo", "a reason the reader gave stays")
+# ---- tiny lettering (a message on a drawn phone, a sign far off): a reader makes up a likely text there, so it needs both readings
+def small(copies, seen, px=8, src="en", **kw):
+    """Lines of the finder's one above the other, each in a box for letters of `px` pixels -> the units after the second reading (None in `copies`: no answer for that line)."""
+    page, y = {"finder": "fast", "w": 900, "h": 900, "blocks": [], "units": []}, 10
+    for i, t in enumerate(seen, 1):
+        side = (px * px * len(checks._read_letters(t)) / 4) ** 0.5
+        box = [20, y, 20 + 4 * side, y + side]
+        y += side + 200
+        page["blocks"].append({"id": i, "bbox": box, "found": True, "src": t})
+        page["units"].append({"id": i, "kind": "text", "bubble": None, "blocks": [i], "bbox": box, "src": t, **kw})
+    translate.apply_piece_reading(page, {i: c for i, c in enumerate(copies, 1) if c is not None}, src)
+    return page["units"]
+
+
+READY, FLOUR = "Your bread is ready. Come and get it before six.", "We ran out of flour this morning, the shop stays shut."
+for copy, seen, px, kw, kept, why in (
+        ("", READY, 8, {}, True, "nothing readable for the second reader"), ("", READY, 18, {}, True, "… letters a little larger"), ("", READY, 24, {}, False, "… but not letters of the usual size: it misses real lines now and then"),
+        (FLOUR, READY, 8, {}, True, "two different texts"), (FLOUR, READY, 8, {"bubble": 0}, True, "… on a phone taken for a balloon"), (FLOUR, READY, 18, {}, False, "… not where the letters can be read"),
+        (READY, READY, 8, {}, False, "both readings the same"), (READY.upper(), READY, 8, {}, False, "… in capitals"), ("Your bread is reody. Come and get if before six.", READY, 8, {}, False, "nearly the same"),
+        ("The Morning Loaf: a new oven for the old mill by the river", "The Morning Loaf", 8, {}, False, "the finder saw less"),
+        ("Bread", "Your bread is ready. Come and get it before six. The cake is for Nell, the rolls are for Tom.", 8, {}, True, "one word of many confirmed"),
+        (FLOUR, READY, 8, {"kind": "sfx"}, False, "a sound (its own rules)"), (FLOUR, READY, 8, {"hand": True}, False, "a text box a person added"), ("", "...", 8, {}, False, "no words to doubt")):
+    u = small([copy], [seen], px, **kw)[0]
+    check((u.get("keep_why") == "tiny" and u.get("low") is True and translate.keep_default(u, {}) is True) is kept and (kept or "keep_why" not in u), f"tiny lettering: {why} -> {'as drawn' if kept else 'lettered'} ({u})")
+u = small([""], [READY])[0]
+check(u["src"] == READY and translate.keep_default({**u, "keep": False}, {}) is False, "… its words stay in the list, and a person can switch it to translate")
+check(small([FLOUR], [READY], keep_why="partial")[0]["keep_why"] == "partial", "… a reason the reader gave stays")
+for copy, seen, src in (("", "빵이 다 구워졌어요. 여섯 시까지 오세요.", "ko"), ("밀가루가 떨어져서 오늘은 쉽니다.", "빵이 다 구워졌어요. 여섯 시까지 오세요.", "ko"), ("", "パンが焼けました。六時までにどうぞ。", "ja"), ("今天没有面粉了", "面包已经烤好请来取", "zh-hans")):
+    check(small([copy], [seen], src=src)[0].get("keep_why") == "tiny" and "keep_why" not in small([seen], [seen], src=src)[0], f"… {src}: {copy or 'nothing'} for {seen}")
+# (a page that comes in small, 690 px wide say: its speech is as small as that, and the second reader misses a line now and then)
+def beside(px, others, copy="", copies=None):
+    page, y = {"finder": "fast", "w": 690, "h": 2000, "blocks": [], "units": []}, 10
+    for i, (t, p) in enumerate([(READY, px), *others], 1):
+        side = (p * p * len(checks._read_letters(t)) / 4) ** 0.5
+        page["blocks"].append({"id": i, "bbox": [20, y, 20 + 4 * side, y + side], "found": True, "src": t})
+        page["units"].append({"id": i, "kind": "text", "bubble": i, "blocks": [i], "bbox": [20, y, 20 + 4 * side, y + side], "src": t})
+        y += side + 100
+    translate.apply_piece_reading(page, {i: c for i, c in enumerate([copy, *(copies or [t for t, _p in others])], 1) if c is not None}, "en")
+    return [u.get("keep_why") or ("check" if u.get("put_back") else None) for u in page["units"]]
+
+
+for px, others, copy, want, why in ((12, [(FLOUR, 13), (FLOUR, 12)], "", "check", "speech among speech of its size, missed by the second reader"), (12, [(FLOUR, 13), (FLOUR, 12)], FLOUR[:20], "check", "… read as another text"),
+                                    (12, [(FLOUR, 13), (FLOUR, 12)], None, "check", "… no answer for it"), (12, [(FLOUR, 13), (FLOUR, 12)], READY, None, "… both readings the same"),
+                                    (8, [(FLOUR, 13), (FLOUR, 14)], "", "tiny", "a phone's lines on that page"), (12, [(FLOUR, 30), (FLOUR, 28)], "", "tiny", "small beside large speech"), (12, [(FLOUR, 13)], "", "tiny", "one other text says nothing about the page")):
+    got = beside(px, others, copy)
+    check(got[0] == want and not any(got[1:]), f"{px} px beside {[p for _t, p in others]}: {why} -> {want} ({got})")
+# (the lines of a phone that was taken for a balloon are no speech: made-up ones say nothing about the page's size)
+for others, copies, want, why in (([(FLOUR, 8), ("Six rolls and a loaf, paid.", 9)], ["", ""], ["tiny"] * 3, "nothing else on the page"),
+                                  ([(FLOUR, 8), ("Six rolls and a loaf, paid.", 9)], ["Good night, Tom, sleep well.", "It rains in the old mill."], ["tiny"] * 3, "… read as other texts"),
+                                  ([(FLOUR, 8), ("Six rolls and a loaf, paid.", 9), (FLOUR, 30)], ["", "", FLOUR], ["tiny"] * 3 + [None], "one real balloon beside them")):
+    got = beside(8, others, "", copies)
+    check(got == want, f"a phone's lines, each in a balloon of its own, {why}: as drawn ({got})")
+# (what puts words back goes on there: a lost sentence, exchanged copies; the words read once are marked)
+u = small(["Your bread is ready."], ["Your bread is ready. Come and get it."])[0]
+check(u["src"] == "Your bread is ready. Come and get it." and u.get("put_back") is True and "keep_why" not in u, f"a sentence the copy lost is back in tiny lettering, marked, and lettered ({u})")
+us = small([FLOUR, READY], [READY, FLOUR])
+check([u["src"] for u in us] == [READY, FLOUR] and not any("keep_why" in u for u in us), f"two exchanged copies go back to their places: both confirmed ({us})")
+us = small([READY, READY], [READY, FLOUR])
+check([u["src"] for u in us] == [READY, FLOUR] and [u.get("keep_why") for u in us] == [None, "tiny"], f"a copy that is the other line's text confirms nothing here ({us})")
+# (no answer at all, a request that failed: the line is lettered, but not as if it were sure)
+u, big = small([None], [READY])[0], small([None], [READY], 24)[0]
+got = {"units": {"1": {"tr": "x"}}}
+jobs.mark_readings([u], got, {})
+check(u.get("put_back") is True and "keep_why" not in u and got["units"]["1"].get("faults") == ["reading"] and "put_back" not in big, f"no second reading: tiny lettering is marked \"Check\" ({u}, {got})")
+page = {"finder": "fast", "w": 90, "h": 90, "blocks": [{"id": 1, "found": True, "src": "Bread"}, {"id": 2, "bbox": [5, 5, 5, 9], "found": True, "src": "Rolls"}],
+        "units": [{"id": 1, "kind": "text", "blocks": [1], "src": "Bread"}, {"id": 2, "kind": "text", "blocks": [2, 7], "src": "Rolls"}]}
+translate.apply_piece_reading(page, {1: "", 2: "Cake"}, "en")
+check(not any("keep_why" in u for u in page["units"]), "a block without a box or with an empty one: no size to tell, no failure")
+# a copy that lost its way between the columns: the finder's text stays, marked "Check" (Japanese and Chinese; where words stand apart the copy is taken as it is)
+def columns(seen, copy, src):
+    page = {"finder": "fast", "w": 900, "h": 900, "blocks": [{"id": 1, "bbox": [0, 0, 200, 300], "found": True, "src": seen}], "units": [{"id": 1, "kind": "text", "bubble": 1, "blocks": [1], "bbox": [0, 0, 200, 300], "src": seen}]}
+    translate.apply_piece_reading(page, {1: copy}, src)
+    u, got = page["units"][0], {"units": {"1": {"tr": "x"}}}
+    jobs.mark_readings([u], got, {})
+    return u["src"], got["units"]["1"].get("faults")
+for seen, copy, src, want, why in (("パンが焼けたよ\n六時までに\n取りに来てね", "パンが六時焼けまでたよ取りにて来ね", "ja", ("パンが焼けたよ六時までに取りに来てね", ["reading"]), "jumbled"),
+                                   ("今天的麵包都賣完了\n請明天早上再來", "今天的麵賣包都完了請明天早來再", "zh-hant", ("今天的麵包都賣完了請明天早上再來", ["reading"]), "jumbled, Chinese"),
+                                   ("取りに来てね\n六時までに\nパンが焼けたよ", "パンが焼けたよ六時までに取りに来てね", "ja", "パンが焼けたよ六時までに取りに来てね", "the finder's columns from the wrong side"),
+                                   ("パンが焼けたよ\n六時まてに\n取リに来てね", "パンが焼けたよ六時までに取りに来てね！", "ja", "パンが焼けたよ六時までに取りに来てね！", "a repair")):
+    got = columns(seen, copy, src)
+    check(got == want if isinstance(want, tuple) else got[0] == want, f"columns, {why}: {got}")
 # the label of a close-up in the request is no text of the piece
 for copy, seen, want in (("Piece 1: Hello there", "Hello there", "Hello there"), ("piece 1：\nHello there", "Hello there", "Hello there"), ("Piece 1:", "Hello there", "Hello there"),
                          ("Piece 2: Hello there", "Hello there", "Piece 2: Hello there"), ("Piece 1: the corner", "Piece I: the corner", "Piece 1: the corner"), ("One piece 1: no", "One piece 1: no", "One piece 1: no")):

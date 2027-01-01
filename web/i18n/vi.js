@@ -49,6 +49,8 @@ i18nPack("vi", {
     "form.from": "Từ",
     "form.into": "Sang",
     "form.drop": "Thả ảnh các trang / một tệp .zip, .cbz, .rar, .cbr, .7z, .cb7, .epub, .pdf, .tif, .tiff, .psd hoặc .psb vào đây (nhấp hoặc nhấn Enter để chọn)",
+    "form.dropTouch": "Chọn ảnh hoặc tệp truyện tranh",
+    "form.dropMore": "Thêm trang nữa",
     "form.perProject": "Tối đa {n} trang mỗi dự án.",
     "form.clear": "Xóa hết",
     "form.linksLabel": "…hoặc một liên kết đến dự án <small class=\"hint\">(mỗi dòng một liên kết)</small>",

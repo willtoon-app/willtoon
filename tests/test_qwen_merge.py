@@ -78,6 +78,45 @@ g = {tuple(u["blocks"]): u.get("ground") for u in new["units"]}
 check(g == {(1,): "art", (2,): None, (3,): "plain"},
       f"🖼 the new piece is marked (white ground: plain), the carried one keeps its mark, the balloon has none ({g})")
 
+# ---- drawn sounds in a row behind a balloon: a box that reaches far over the balloon is no word of it
+def clapped(sound, others=([460, 360, 560, 440],), mark=None, kind="sfx", said=True):
+    """A balloon of two rows on a drawing, the finder's boxes: its words, a sound, the same sound (once more in each) farther off. mark: more ink on the balloon."""
+    im, tl, bl = np.full((H, W, 3), (160, 150, 120), np.uint8), np.zeros((H, W), np.int32), np.zeros((H, W), np.uint8)
+    im[300:441, 200:401], bl[300:441, 200:401] = 255, 1
+    for y in (330, 370):
+        for x in range(225, 375, 30):
+            im[y:y + 22, x:x + 22], tl[y:y + 22, x:x + 22] = 20, 1
+    if mark:
+        im[mark[1]:mark[3], mark[0]:mark[2]] = 20
+    words = [222, 327, 378, 395]
+    lay = {"page": "001", "w": W, "h": H, "src": "ko", "ocr": "", "panels": [[0, 0, W, H]], "bubbles": [{"bbox": [200, 300, 400, 440]}],
+           "blocks": [blk(1, words, bubble=0, src="가나다라마바사아자차")], "units": [{"blocks": [1], "bubble": 0, "kind": "text", "bbox": [200, 300, 400, 440], "id": 1, "src": "가나다라마바사아자차", "vertical": False}]}
+    fs = ([{"box": words, "text": "가나다라마\n바사아자차", "kind": "bubble", "score": 1.0}] if said else []) + [{"box": list(sound), "text": "뿅 뿅", "kind": kind, "score": 1.0}] + [{"box": list(b), "text": "뿅 뿅뿅", "kind": "sfx", "score": 1.0} for b in others]
+    new, tm, _n = M.merge_page(lay, fs, im, bl, tl, dict(OPTS, src="ko", rtl=False))
+    letters = {int(v) for v in np.unique(tm[tl > 0])}
+    return [u["src"] for u in new["units"] if u["bubble"] == 0], [(b["kind"], b["bbox"]) for b in new["blocks"] if b["src"] == "뿅 뿅"], letters == {b["id"] for b in new["blocks"] if b["src"].startswith("가")}
+
+
+SAYS = ["가나다라마\n바사아자차"]
+NEAR, HID = [170, 360, 270, 440], [185, 360, 265, 430]   # 0.7 and 0.8 of them over the balloon; 0.3 and 0.2 beside it
+got = clapped(NEAR)
+check(M.balloon_at(NEAR, [{"bbox": [200, 300, 400, 440]}]) == 0 and got == (SAYS, [("sfx", [170, 360, 200, 440])], True),
+      f"a sound's box mostly over a balloon that has its own words and nothing else there: a sound beside it, the sentence without it ({got})")
+got = clapped(NEAR, others=())
+check(len(got[0]) == 1 and "뿅" in got[0][0], f"... none of a row, the page has this sound nowhere else: left as it was ({got})")
+check([M.said_once(t) for t in ("뿅 뿅뿅", "Clap CLAP!", "clapclap", "ha", "", "Bang boom")] == ["뿅", "clap", "clap", "ha", "", "bangboom"], "a sound word written several times over, once")
+WIDE = [150, 350, 330, 470]
+got = clapped(WIDE)
+check(M.balloon_at(WIDE, [{"bbox": [200, 300, 400, 440]}]) is None and got == (SAYS, [("sfx", [150, 350, 200, 470])], True), f"... that only covers the text the reader had found there, too ({got})")
+got = clapped(HID)
+check(got == (SAYS, [], True), f"... of which next to nothing looks out: it stays as it is drawn ({got})")
+got = clapped([330, 408, 420, 436], mark=(340, 412, 372, 434))
+check(len(got[0]) == 1 and "뿅" in got[0][0], f"a sound written in the balloon under the words stays in it ({got})")
+got = clapped(NEAR, said=False)
+check(len(got[0]) == 1 and "뿅" in got[0][0], f"a balloon without other words keeps it ({got})")
+got = clapped(NEAR, kind="bubble")
+check(len(got[0]) == 1 and "뿅" in got[0][0], f"what the finder calls no sound is left as it was ({got})")
+
 # a kept sound's box over half a sign: the sign's letters are the sign's, whichever the finder names first; a small sound in a text's large box stays the sound's
 for name, sound, words in (("a sound's large box over half a sign", [120, 560, 330, 760], [250, 640, 460, 672]), ("a small sound in a text's large box", [250, 640, 300, 672], [120, 560, 330, 760])):
     fs = [{"box": sound, "text": "ドン", "kind": "sfx", "score": 0.9}, {"box": words, "text": "学校", "kind": "text", "score": 0.9}]
@@ -654,7 +693,8 @@ HARE, HAO = "あしたはきっと晴れるね", "明天一定是晴天吧。"  
 for t, inn, out, want in (("ドン" + HARE, HARE[1:], "ドン", (HARE, "ドン", "")), ("ドン" + HARE, HARE[:-1], "ドン", (HARE, "ドン", "")), (HARE + "ドン", HARE[:-1], "ドン", (HARE, "", "ドン")),
                           (HARE, HARE[1:], "ポコリン", (HARE, "", "")), (HAO + "哗啦哗啦", HAO[:-2], "哗啦哗啦", (HAO, "", "哗啦哗啦")), (HAO, HAO[1:-1], "哗啦", (HAO, "", "")),
                           ("ザーッ" + HARE, HARE, "サキ", (HARE, "ザーッ", "")), ("ザーッ\n" + HARE, HARE, "サキキキキキ", (HARE, "ザーッ", "")),   # (a misread sound: beside it, as before)
-                          ("ゴトンゴトン" + HARE, HARE, "ゴトンゴ", (HARE, "ゴトンゴトン", "")), (HARE + "ゴトンゴトン", HARE, "ンゴトン", (HARE, "", "ゴトンゴトン")), ("ゴトーん" + HARE, HARE, "ゴトーン", (HARE, "ゴトーん", "")), ("ガタンガタン" + HARE, HARE, "ガン", (HARE, "ガタンガタン", ""))):   # (the sound goes on, or ends in the other kana)
+                          ("ゴトンゴトン" + HARE, HARE, "ゴトンゴ", (HARE, "ゴトンゴトン", "")), (HARE + "ゴトンゴトン", HARE, "ンゴトン", (HARE, "", "ゴトンゴトン")), ("ゴトーん" + HARE, HARE, "ゴトーン", (HARE, "ゴトーん", "")), ("ガタンガタン" + HARE, HARE, "ガン", (HARE, "ガタンガタン", "")),   # (the sound goes on, or ends in the other kana)
+                          ("ドスン" + HARE, HARE, "ドス", (HARE, "ドスン", "")), ("ゴロゴロゴロゴロピカ" + HARE, HARE, "ゴロゴロゴロゴロヒナ", (HARE, "ゴロゴロゴロゴロピカ", ""))):   # (the reader missed the sound's own end, or misread it)
     check(M.whose_words(t, inn, out, False) == want, f"whose words, no blanks, the reader read {inn!r} and {out!r}: {t!r}: {M.whose_words(t, inn, out, False)}")
 check(M.whose_words("쿵 내일은 꼭 맑을 거야", "내일은꼭맑을거야", "쿠구궁", True) == ("내일은 꼭 맑을 거야", "쿵", ""), "... with blanks a short word that nobody read is a word of its own: the sound's")
 cut_off = (((xx - 270) / 180) ** 2 + ((yy - 190) / 90) ** 2 <= 1) & (yy >= 170)
@@ -1078,6 +1118,49 @@ for y in range(434, 760, 9):   # (as many black lines as the caption has ink)
 got, new, tm, bare = lines_of([((165, 100, 278, 760), SAID, "caption")], pg)
 b = new["blocks"][0]["bbox"]
 check(395 <= b[3] <= 430 and not (tm[430:] > 0).any(), f"rule g: black lines in the drawing under a caption on plain paper are not its letters ({b})")
+
+# ---- rule h: a sign at a slant, three lines the reader read, the finder only the first of them (made-up words): its upright box lies on the others too
+LINES = ["Our Valley News", "HARBOUR FAIR OPENS AGAIN", "SUNDAY"]
+SIGN = " ".join(LINES)
+EN = dict(OPTS, src="en", rtl=False)
+
+
+def sign(words=SIGN, box=(100, 200, 340, 330), kind="text", more=()):
+    """A slanted sign: three bands of letters rising to the right; the text mask has all three."""
+    im, tl = np.full((H, W, 3), 255, np.uint8), np.zeros((H, W), np.int32)
+    for k, (y, h) in enumerate(((250, 24), (285, 14), (308, 14))):
+        for x in range(110, 330, 14):
+            y0 = y - (x - 110) // 4
+            tl[y0:y0 + h, x:x + 9] = 1
+    im[tl > 0] = 0
+    lay = {"page": "001", "w": W, "h": H, "src": "en", "ocr": "paddle-en", "panels": [[0, 0, W, H]], "bubbles": [],
+           "blocks": [blk(1, box, kind=kind, src=words)] + [blk(i, b, src=t) for i, (b, t) in enumerate(more, 2)], "units": []}
+    return lay, im, tl
+
+
+TITLE = (105, 195, 335, 278)
+new, tm, bare = merged([(TITLE, LINES[0], "sign")], sign(), EN)
+check([b["src"] for b in new["blocks"]] == [SIGN] and new["blocks"][0]["bbox"] == [100, 200 - 5, 340, 330] and bare == [0],
+      f"rule h: the find read one line of three: its piece has the words of all, on all of their place ({[(b['src'], b['bbox']) for b in new['blocks']]})")
+check([u["src"] for u in new["units"]] == [SIGN], "… one line of the page")
+new, tm, bare = merged([(TITLE, LINES[0], "sign")], sign("0ur Va1ley Newss HARBOUR FAIR OPENS AGAIN SUNDAY"), EN)
+check([b["src"] for b in new["blocks"]] == [SIGN], f"rule h: the reader has the finder's line with three faults: that line stays as the finder read it ({[b['src'] for b in new['blocks']]})")
+for own, words, want in (("Our Valley News", SIGN, SIGN), ("HARBOUR FAIR OPENS AGAIN", "Our Valley News HARB0UR FAlR 0PENS AGAIN SUNDAY", SIGN), ("SUNDAY", "Our Valley News HARBOUR FAIR OPENS AGAIN 5UNDAYY", SIGN),
+                         ("駅前の花屋さん", "駅前の化屋さん朝八時から営業", "駅前の花屋さん朝八時から営業"), ("OPEN SUNDAY", "OPEN from nine to five SUNDAY", "OPEN from nine to five SUNDAY"),
+                         ("RING", "SPRING FAIR RING", "SPRING FAIR RING"), ("Fresh bread", SIGN, SIGN), ("OUR FAIR", "0UR FAIR\nOPENS AGAIN", "OUR FAIR OPENS AGAIN")):
+    check(M.with_own(own, words) == want, f"rule h: its own reading in the reader's ({M.with_own(own, words)!r})")
+for what, finds, page_of in (
+        ("the find has read it all, some letters otherwise", [(TITLE, "Our Valley Newt HARB0UR FAIR OPEN AGAIN SUNDAY", "sign")], sign()),
+        ("other words than the reader's", [(TITLE, "Fresh bread", "sign")], sign()),
+        ("only a short word more in the reader's", [(TITLE, LINES[0], "sign")], sign(LINES[0] + " NOW")),
+        ("a sound", [(TITLE, LINES[0], "sfx")], sign())):
+    new, tm, bare = merged(finds, page_of, EN)
+    check([b["src"] for b in new["blocks"]] == [finds[0][1]], f"rule h: {what}: the finder's words stay ({[b['src'] for b in new['blocks']]})")
+new, tm, bare = merged([(TITLE, LINES[0], "sign"), ((105, 270, 335, 330), "HARBOUR FAIR", "sign")], sign(), EN)
+check(sorted(b["src"] for b in new["blocks"]) == sorted([LINES[0], "HARBOUR FAIR"]), "rule h: two finds on it: they stay two, as the finder has them")
+new, tm, bare = merged([((100, 195, 560, 330), LINES[0], "sign")], sign(more=(((380, 200, 560, 330), "FISH AND CHIPS"),)), EN)
+check([b["src"] for b in new["blocks"]] == [LINES[0]], "rule h: a find over two of the reader's texts: neither one's words alone")
+
 
 # ---- the finder frames the whole balloon instead of its words (letters_box): the letters' own place is kept beside the box
 from transapp.worker import typeset  # noqa: E402

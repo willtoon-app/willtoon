@@ -997,7 +997,7 @@ function mgWipe() {
   ["#mg-now-count", "#mg-title-view", "#mg-pair", "#mgr-title", "#mgr-pageno", "#mgr-status", "#mg-looks-text", "#mg-left-text", "#mgr-left-text", "#mg-src-times"].forEach((s) => { $(s).textContent = ""; });
   ["#mg-looks", "#mg-left", "#mgr-left", "#mg-src-times"].forEach((s) => { $(s).hidden = true; });
   delete $("#mg-units").dataset.pg;   // (which project's page the lines were of: web/lines.js)
-  $("#mg-now").classList.remove("busy", "folded"); $("#mg-now-fold").hidden = true;
+  $("#mg-now").classList.remove("busy", "folded"); $("#mg-now").hidden = true; $("#mg-now-fold").hidden = true;
   $("#mg-viewer").hidden = true; $("#mg-noview").hidden = false;
   MG.dirty.clear();
 }

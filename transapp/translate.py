@@ -12,6 +12,7 @@ import io
 import json
 import os
 import re
+import statistics
 import unicodedata
 
 from . import art_text, checks, langs, presets
@@ -1901,6 +1902,20 @@ def _in_close_up(u, boxes):
     return False
 
 
+TINY_PX = 15    # apply_piece_reading: letters smaller than this need both readings (stored pages: two different texts there were guesses, all of them) …
+EMPTY_PX = 20   # … and so do letters smaller than this where the copy says that nothing can be read (real speech it missed: from 23 on)
+TINY_SHARE = 0.7   # … if they are smaller than this share of the page's balloon texts, too: on a page that comes in small all speech is small (only texts
+#                    both readings agree on tell that: the made-up lines of a phone that was taken for a balloon do not)
+
+
+def _letter_px(boxes, text):
+    """How large a piece's letters are at most: a letter's share of its boxes, and never more than a box's shorter side."""
+    sides = [(b[2] - b[0], b[3] - b[1]) for b in (piece_box({"bbox": b}) for b in boxes) if not _empty_box(b)]
+    if not sides:
+        return None
+    return min(max(min(s) for s in sides), (sum(w * h for w, h in sides) / max(1, len(checks._read_letters(text)))) ** 0.5)
+
+
 def apply_piece_reading(lay, texts, src, how="translator"):
     """The translator model's copy of the page's pieces: {n: text} (piece_units' numbers). Only units holding a block the
     finder placed (found) take it; the others keep the reader's text. A unit's new source = the reading with its line
@@ -1910,7 +1925,11 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     words the copy took from another piece of the page are taken out again (checks.only_its_own); a copy that is another piece's text
     (two balloons exchanged, a row of them one too far) goes back to its own place, and a piece left without one keeps the finder's text
     (checks.in_the_wrong_piece); a word or a sentence the copy breaks off gets its letters back (checks.cut_short, "put_back" too).
-    An empty answer, none, or the instructions coming back keep the finder's text. A unit left with stray letters only
+    In Japanese and Chinese a copy that has the finder's letters in a muddle keeps the finder's text (checks.jumbled, "put_back" too).
+    An empty answer, none, or the instructions coming back keep the finder's text. Tiny lettering (TINY_PX, EMPTY_PX, TINY_SHARE: the lines on a
+    drawn phone, a sign far off) needs both readings, for a reader makes up a likely text where it cannot read one: what the copy does not say
+    too (checks.unconfirmed), an empty answer among it, starts as "keep original" (keep_why "tiny"); with no answer at all, or where the
+    page's speech is as small, the line is marked "Check" (put_back). A unit left with stray letters only
     starts as "keep original", and so does a text off balloons whose letters hardly show (`faint`, worker/ground.py) and whose
     two readings are two different texts (checks.two_guesses): an artist's tiny signature, nearly white on white, was read as
     two names nobody wrote and lettered; both are guesses, the drawn one stays (keep_why "faint"). Marks the layout "finder_read" = how. -> number of units changed."""
@@ -1919,18 +1938,50 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     found = {_int(b["id"]) for b in blocks if b.get("found")}
     by = {_int(b["id"]): b for b in blocks}
     n, rows, L = 0, {}, checks._read_letters
+
+    def size(u):
+        ids = [_int(x) for x in u.get("blocks")] if isinstance(u.get("blocks"), list) else []
+        return _letter_px([by[i].get("bbox") for i in ids if i in by], u.get("src")) if u.get("kind") == "text" and not u.get("hand") else None
+
+    def small(k, most):   # (letters under `most` px: "tiny", or "speech" where the page's speech is about as small; else None)
+        if sizes[k] is None or sizes[k] >= most:
+            return None
+        if not speech:
+            speech.append({q: v for q, v in sizes.items() if v and us[q].get("bubble") is not None and texts.get(q)
+                           and not checks.unconfirmed(str(texts[q]), texts_of[q][0], str(texts[q]))})
+        rest = [v for q, v in speech[0].items() if q != k]
+        return "tiny" if len(rest) < 2 or sizes[k] < TINY_SHARE * statistics.median(rest) else "speech"
+
+    def as_drawn(u, why):
+        u["low"], u["keep_why"] = True, u.get("keep_why") or why
+
+    def one_reading(u, size_of):   # (small words that the copy does not say too)
+        if size_of == "tiny":
+            as_drawn(u, "tiny")
+        else:
+            u["put_back"] = True
     us = dict(piece_units(lay))
+    sizes, speech = {k: size(u) for k, u in us.items()}, []   # (by the finder's text, before the copies are put in)
     texts_of = {k: (u.get("src") or "",) * 2 for k, u in us.items()}   # {number: (what the finder saw, the text now)}
     for k, u in us.items():
         ids = [i for i in (_int(x) for x in (u.get("blocks") if isinstance(u.get("blocks"), list) else [])) if i is not None]
-        if k not in texts or not found.intersection(ids):
+        if not found.intersection(ids):
+            continue
+        if k not in texts:
+            if small(k, TINY_PX):
+                u["put_back"] = True
             continue
         new = sep.join(_no_label(str(texts[k] or ""), k, u.get("src")).split())
         if not new or not_a_reading(new) or not_a_reading(new, _PIECE_INSTRUCTION):
+            size_of = small(k, EMPTY_PX)
+            if size_of and checks.unconfirmed("", u.get("src"), u.get("src")):
+                one_reading(u, size_of)
             continue
         old = u.get("src") or ""
         parts = [sep.join(str(by[i].get("src") or "").split()) for i in ids if i in by]
         now = checks.nothing_lost(new, sep.join(old.split()), parts, sep)
+        if not sep and checks.jumbled(new, old):   # (scripts written in columns, without spaces between words)
+            now = sep.join(old.split())
         texts_of[k] = (old, now)
         rows[k] = (u, ids, old, new, now, parts)
     where = {k: [by[i].get("bbox") for i in (_int(x) for x in (u.get("blocks") if isinstance(u.get("blocks"), list) else [])) if i in by]
@@ -1948,7 +1999,8 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     letters = {k: (L(a), L(b)) for k, (a, b) in texts_of.items()}
     lost = {k for k, q in moved.items() if q is None}   # (their own words can stand in any copy, a close-up that shows them or not)
     for k, (u, ids, old, _new, _now, _parts) in rows.items():
-        mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), [(*v, q in lost or _in_close_up(u, where[q])) for q, v in letters.items() if q != k], sep)
+        others, tiny = [(*v, q in lost or _in_close_up(u, where[q])) for q, v in letters.items() if q != k], small(k, TINY_PX)
+        mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), others, sep)
         new = checks.cut_short(mine, sep.join(old.split()), [now for q, (_seen, now) in letters.items() if q != k], sep) or old   # (nothing of its own in it: the finder's text)
         u["src_finder"], u["src"] = old, new
         u.pop("put_back", None)
@@ -1960,7 +2012,12 @@ def apply_piece_reading(lay, texts, src, how="translator"):
         if checks.junk_source(new, src):
             u["low"] = True
         if u.get("faint") and u.get("bubble") is None and u.get("kind") == "text" and not u.get("hand") and checks.two_guesses(mine or old, old):
-            u["low"], u["keep_why"] = True, u.get("keep_why") or "faint"
+            as_drawn(u, "faint")
+        if tiny:
+            q = moved.get(k, k)
+            said = "" if q is None else checks.only_its_own(rows[q][3], sep.join(old.split()), others, sep)
+            if checks.unconfirmed(said, old, new):
+                one_reading(u, tiny)
         n += new != old
     lay["finder_read"] = how
     return n
