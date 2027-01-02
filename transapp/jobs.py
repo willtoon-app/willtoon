@@ -33,6 +33,7 @@ import zipfile
 
 from . import (checks, comicinfo, config, download, langs, line_looks, looks, pageformats, pageimport, picture_gate, pdfout, psdout,
                store, strip_cut, strips, translate)
+from . import gpu as gpu_mod
 from . import llm as llm_mod
 from . import art_text, draw, erased, history, letter_write, namecap, saved_pages
 from . import page_lang   # 🈯 do the pages speak the project's language?
@@ -825,12 +826,38 @@ def keep_unerased_art(report_path, layout_path, trans_path):
     return kept
 
 
+# The translator model's load found the graphics card full (llm.CardFull): the seconds to wait before it is tried again.
+# As many tries as there are numbers; then the project fails and says so.
+CARD_FULL_WAITS = (20, 40)
+
+
+def _card_memory(text):
+    """Is this an out-of-memory error of the graphics card (CUDA's / PyTorch's text)?"""
+    return "out of memory" in text.lower() and any(w in text for w in ("CUDA", "cuda", "PyTorch", "torch", "GPU", "device"))
+
+
+def _page_too_big(text):
+    """Is the page itself the cause of this out-of-memory error? Only when PyTorch's numbers say so: what the worker
+    held and what it asked for are together more than the whole card."""
+    def gib(*patterns):
+        for p in patterns:
+            m = re.search(p.replace("SIZE", r"(\d+(?:\.\d+)?) (bytes|[KMG]iB)"), text)
+            if m:
+                return float(m.group(1)) / {"bytes": 2 ** 30, "KiB": 2 ** 20, "MiB": 2 ** 10, "GiB": 1}[m.group(2)]
+        return 0.0
+    asked, card = gib("Tried to allocate SIZE"), gib("total capacity of SIZE", "SIZE total capacity")
+    held = gib("this process has SIZE memory in use", "SIZE reserved in total")
+    if not 0 < held <= card:   # (Windows has no number for one program, PyTorch then writes 2 ** 34 GiB: PyTorch's own two)
+        held = gib("SIZE is allocated by PyTorch") + gib("SIZE is reserved by PyTorch but unallocated")
+    return bool(asked and card) and held + asked > card
+
+
 def _plain_error(e):
     """A project's error as a client may read it: a short plain message for an out-of-memory error of the graphics card
     (the CUDA / PyTorch text is for the server log), and for anything else the text with every absolute path cut down to
     its last part, so no folder of this computer is named in an answer (GET /api/projects/{id}, the MCP bridge)."""
     text = str(e)
-    if "out of memory" in text.lower() and any(w in text for w in ("CUDA", "cuda", "PyTorch", "torch", "GPU", "device")):
+    if _card_memory(text):
         return "a page was too large for the graphics card's memory"
     if not text:
         return "the project failed"
@@ -900,6 +927,7 @@ class Jobs:
         self.erased = erased.Pages() if recover else None
         self.readers = {}              # job id -> the most reading processes while the finder's pass runs beside (_find_ahead)
         self._waits, self._wait_mu = {}, threading.Lock()   # job id -> [requests waiting for the card, the state before]
+        self._full = {}                # job id -> the translator model's loads in a row that found the card full (_full_again)
         self._turns = None             # (slots, a semaphore of that many): the requests' turns with llm.parallel > 1
         self.edit_lock = threading.Lock()
         self.marks = marks_mod.Marks(self.path, self._is_project, self.notify)   # ☑ marked lines (transapp/marks.py)
@@ -2398,6 +2426,7 @@ class Jobs:
         if self.later:   # the run comes first: a check on the card ends at once, this project's are the run's own now
             self.later.drop(jid)
             self.later.halt()
+        self._full.pop(jid, None)   # (a run has its own tries: _full_again)
         try:
             self._set(jid, run_started=time.time(), **({"lines_failed": []} if self.read(jid).get("lines_failed") else {}))
             # (⏳ Now shows how long this run takes)
@@ -3515,7 +3544,7 @@ class Jobs:
             # the worker already cuts paths (finder.no_paths); _plain_error again here, so no worker text names a
             # folder of this computer in the client's answer or the sealed folder
             reason = str(ev.get("reason") or "")
-            self._set(jid, finder_stock_failed=True, finder_stock_reason=_plain_error(reason) if reason else "")
+            self._set(jid, finder_stock_failed=True, finder_stock_reason=_plain_error(self._worker_words(reason)) if reason else "")
         if ev.get("through_error"):   # (worker/inpaint.py, seen_through; with the page's name worker/see_through.py, look: an error's class name)
             self.log(f"[transapp] {jid}: " + (f"page {ev['name']}: " if ev.get("name") else "") + "the look for balloons a drawing shines through "
                      f"ended with {ev['through_error']}; " + ("the page stays as it was found" if ev.get("name") else "the text is erased as in any other balloon"))
@@ -3530,7 +3559,15 @@ class Jobs:
         if ev.get("bare_error"):   # (worker/bare_shape.py, the same)
             self.log(f"[transapp] {jid}: page {ev.get('name')}: the look for balloons without an outline ended with {ev['bare_error']}; "
                      "the page stays as it was found")
-        return str(ev["error"]) if ev.get("error") else None
+        return self._worker_words(str(ev["error"])) if ev.get("error") else None
+
+    def _worker_words(self, text):
+        """A page worker's error text. On a card this app's stages take in turn (gpu.exclusive), out of memory is the
+        page's fault only when the numbers say so (_page_too_big); else another program held some of the card, and the
+        person reads that (llm.CARD_FULL; the worker's own text is in the log). Not exclusive: as it came."""
+        if getattr(self.gate, "exclusive", False) and _card_memory(text) and not _page_too_big(text):
+            return llm_mod.CARD_FULL
+        return text
 
     def _worker_ask(self, jid, cmd, page, req, state):
         """A worker command that is asked one thing about a page (one JSON line on its stdin) and answers one ({cmd: the
@@ -3748,7 +3785,8 @@ class Jobs:
     def _when_card_free(self, jid, fn):
         """fn() -> its result; while it raises llm.Busy(wait=True) the project shows "waiting" and fn is tried again (3 h at
         most). A load that must wait for lettering workers (_load_wait) waits the same way, and is tried again as soon
-        as the last of them has ended."""
+        as the last of them has ended. A load that found the card full (llm.CardFull) is tried again after a little
+        while, twice at most (_full_again)."""
         t0, told, ok = time.time(), False, False
         try:
             while True:
@@ -3760,7 +3798,19 @@ class Jobs:
                         raise llm_mod.Busy(side, wait=True)
                     out = fn()
                     ok = True
+                    self._full.pop(jid, None)
                     return out
+                except llm_mod.CardFull:
+                    wait = self._full_again(jid)
+                    if wait is None:
+                        raise
+                    if not told:
+                        self._wait_shown(jid, "waiting: " + gpu_mod.SIDE_WHY)
+                        told = True
+                    until = time.time() + wait
+                    while time.time() < until:
+                        self._check(jid)   # (a Stop ends the wait)
+                        time.sleep(min(self.poll, 1.0))
                 except llm_mod.Busy as e:
                     if not e.wait or time.time() - t0 > 3 * 3600:
                         raise RuntimeError(str(e)) from None
@@ -3774,6 +3824,19 @@ class Jobs:
         finally:
             if told:
                 self._wait_over(jid, ok)
+
+    def _full_again(self, jid):
+        """The translator model's load found the graphics card full. -> the seconds to wait before the next try, or None:
+        no more tries. The count is one for the whole run, until a load goes well: a project of many pages that goes on
+        without the model's answers does not wait again at each of them."""
+        with self._wait_mu:
+            n = self._full.get(jid, 0)
+            if n < len(CARD_FULL_WAITS):
+                self._full[jid] = n + 1
+                return CARD_FULL_WAITS[n]
+            if self.current != jid:   # (a request outside a run: the next one has its own tries)
+                self._full.pop(jid, None)
+            return None
 
     def _wait_shown(self, jid, note):
         """The project shows "waiting" while a request waits for the card. Several requests may wait at once

@@ -108,6 +108,15 @@ check(P('{"1": "a\nb", "2": "c"}', [1, 2]) == ({1: "a\nb", 2: "c"}, None), "pars
 check(P('{"1": "a", "2": "he said "no", then left", "3": "c"}', [1, 2, 3]) == ({1: "a"}, "no JSON object"),
       "parse: a quote inside a text: the pieces before it, never half a text")
 check(P('{"1": "a", "7": "no", "1": "z", "2": "clap', [1, 2]) == ({1: "a"}, OFF), "parse: broken off: unasked dropped, the first of two counts")
+# a backslash before a letter JSON does not know: a line break that lost its n to the next word. The pieces behind it are not lost
+for a, want, name in ((r"""{"1": "fresh bread\every day", "2": "b\nc", "3": "d"}""", ({1: "fresh bread\nevery day", 2: "b\nc", 3: "d"}, None), "is a line break, the pieces behind it count"),
+                      (r"""{"1": "el pan\una vez", "2": "a \u0041 b"}""", ({1: "el pan\nuna vez", 2: "a A b"}, None), "also a u without a number behind it; a true one stays"),
+                      (r"""{"1": "fresh bread\before noon", "2": "the\first loaf\\before"}""", ({1: "fresh bread\nbefore noon", 2: "the\nfirst loaf\\before"}, None), "b and f before a letter are one as well"),
+                      (r"""{"1": "l\'eau", "2": "so\!"}""", ({1: "l'eau", 2: "so!"}, None), "before a mark it falls away"),
+                      (r"""{"1": "flour\eggs", "2": "clapclap""", ({1: "flour\neggs"}, OFF), "in an answer that breaks off as well"),
+                      (r"""{"1": "C:\\eggs", "2": "a\"b"}""", ({1: r"C:\eggs", 2: 'a"b'}, None), "a written backslash and a quote inside stay what they are")):
+    got = P(a, [1, 2, 3] if "3" in a else [1, 2])
+    check(got == want, f"parse: an unknown escape: {name} ({got})")
 said = {1: 'He said "no", {then} left.', 2: "", 3: "あ\nい", 4: "C:\\x, \"5\": y", 5: "...", 6: "12, 13"}
 whole, wrong = json.dumps({str(k): v for k, v in said.items()}, ensure_ascii=False), []
 for cut in range(len(whole)):
@@ -471,6 +480,23 @@ got, marks, _n = page_of([ROOF, FETCH, D], [ROOF, "the roof?!", D], apart=200)
 check(got == [ROOF, "the roof?!", D] and not any(marks), f"the copy stays: the close-up does not show the text next door ({got}, {marks})")
 got = checks.in_the_wrong_piece({1: (L(ROOF), L("Who sat there?!"), L("Who sat there?!"), [2]), 2: (L(FETCH), L("the roof?!"), L("the roof?!"), [1])})
 check(got == {}, f"the copy stays: next door the words are not said any more, they would leave the page ({got})")
+# … and the words next door in another order than they stand there (a drawn sound, and the balloon beside it)
+BREAD, MIX = "Bring the basket,\nfetch the bread\nbefore the noon bell!", "Fetch the bread bring the basket..."
+for lang, seen, copy, why in (
+        ("en", ["Tap tap tap", BREAD, D], MIX, "two rows exchanged"), ("en", ["Tap tap tap", BREAD, D], "Before the noon bell, fetch the bread! Bring the baskets!", "three rows, and a letter of its own"),
+        ("ja", ["コトコト", "焼きたての\nパンを\n運んでくるよ。\nだから窓ぎわのテーブルを\n早く片づけておいてね！", JA[0]], "パンを焼きたての運んでくるるよ…", "in Japanese"),
+        ("zh-hans", ["咚咚咚", "刚出炉的\n热面包\n拿来给你！\n你快把窗边的桌子\n收拾干净吧！", ZH[0]], "热面包刚出炉的拿来给你！", "in Chinese"), ("ko", ["톡톡톡", "갓 구운 빵을\n바구니에 담아\n가져올게!\n그러니까 창가에 있는\n식탁을 얼른 치워 줘!", KO[0]], "바구니에 담아 갓 구운 빵을 가져올게!", "in Korean")):
+    got, marks, _n = page_of(seen, [copy, " ".join(seen[1].split()) if lang in ("en", "ko") else "".join(seen[1].split()), seen[2]], lang, 55)
+    check(got and got[0] == seen[0] and marks == [True, False, False], f"the words next door in another order: {why}: the finder's text, marked ({got}, {marks})")
+for seen, copies, apart, why in (
+        (["Tap tap tap", BREAD], [MIX, " ".join(BREAD.split())], 200, "the close-up does not show the text next door"),
+        (["Tap tap tap", BREAD], ["Fetch the bread and wake the baker, it is late!", " ".join(BREAD.split())], 55, "words of its own beside a few that stand next door, too"),
+        (["Tap tap tap", BREAD], ["The noon bread!", " ".join(BREAD.split())], 55, "words from here and there"),
+        (["Fetch! Tap tap!", BREAD], [MIX, " ".join(BREAD.split())], 55, "the finder saw some of it here, too")):
+    got, marks, _n = page_of(seen, copies, apart=apart)
+    check(got and got[0] == copies[0], f"the copy stays: {why} ({got}, {marks})")
+got = checks.in_the_wrong_piece({1: (L("Tap tap tap"), L(MIX), L(MIX), [2]), 2: (L(BREAD), L("Ring the bell!"), L("Ring the bell!"), [1])})
+check(got.get(1, 0) == 0, f"the copy stays: next door those words are not said any more, they would leave the page ({got})")
 for text, a, b, want in ((FETCH + D, FETCH, D, True), (D + FETCH, FETCH, D, True), (FETCH, FETCH, D, False), (FETCH + NEXT, FETCH, D, False), (FETCH, FETCH, "", False)):
     check(checks._both(L(text), L(a), L(b)) is want, f"is a text these two, one behind the other ({text!r}, {a!r}, {b!r})")
 # (the pairs of letters of a short sentence are found all over a long text: that text does not say it)
@@ -648,6 +674,100 @@ for copy, seen, reader, src, more, want, why in (
     got = third(copy, seen, reader, src, more)
     check(got[:2] == want, f"a third reading: {why} ({got})")
 check(third("窯の火を見てくる", SEEN, "窯の火を消してくる")[2] == 1 and third("窯の火を見てくる", "窯の火を消してくる", "窯の火を消してくる")[2] == 0, "... the line says what the finder saw: none changed")
+
+
+
+def as_one(copies, seen, reader, src="ko", blocks=None, held=None):   # lines one under the other that the reader took for one text -> [(the line, is it marked "Check")]
+    held = held or [[i] for i in range(1, len(seen) + 1)]
+    page = {"w": 600, "h": 900, "src": src, "bubbles": [], "blocks": [{"id": i, "kind": "text", "bbox": [40, 100 * i, 440, 100 * i + 50], "bubble": None, "found": True, "src": seen[n] if i == ids[0] else ""}
+                                                                      for n, ids in enumerate(held) for i in ids],
+            "units": [{"id": n, "blocks": ids, "bubble": None, "kind": "text", "bbox": [40, 100 * ids[0], 440, 100 * ids[-1] + 50], "src": seen[n - 1]} for n, ids in enumerate(held, 1)],
+            "reader_saw": [{"blocks": blocks or list(range(1, len(seen) + 1)), "src": reader}]}
+    translate.apply_piece_reading(page, dict(enumerate(copies, 1)), src)
+    return [(u["src"], bool(u.get("put_back"))) for u in page["units"]]
+
+
+ROWS, SLIP = ["내일은 일찍", "빵을 굽고", "모레는 쉰다"], ["내일은 일찍", "방을 굽고", "모레는 쉰다"]
+for copies, seen, reader, src, more, want, why in (
+        (SLIP, ROWS, "내일은 일찍 빵을굽고 모레는 쉰다", "ko", {}, ROWS, "it says what the finder says in all of them: the finder's line stays"),
+        (["내일은 일직", "방을 굽고", "모레는 쉰다"], ROWS, "내일은 일찍 빵을 굽고 모레는 쉰다", "ko", {}, ROWS, "... two of them copied wrong"),
+        (SLIP, ROWS, "내일은 일찍 방을 굽고 모레는 쉰다", "ko", {}, SLIP, "it says what the copy says: the copy"),
+        (SLIP, ROWS, "내일은 일찍 빵을 굽고 모래는 쉰다", "ko", {}, SLIP, "it has another of the lines otherwise: the copy, as before"),
+        (SLIP, ROWS, "빵을 굽고 내일은 일찍 모레는 쉰다", "ko", {}, SLIP, "... the lines in another order"),
+        (SLIP, ROWS, "내일은 일찍 빵을 굽고", "ko", {}, SLIP, "... a line less than its blocks"),
+        (SLIP, ROWS, "내일은 일찍 빵을 굽고 모레는 쉰다", "ko", {"blocks": [1, 2, 3, 9]}, SLIP, "... a block that is no line's"),
+        (SLIP, ROWS, "내일은 일찍 빵을 굽고 모레는 쉰다", "ko", {"blocks": [1, 2, 3], "held": [[1], [2], [3, 4]]}, SLIP, "... a part of a line"),
+        (["朝いちばんに", "窯の火を見てくる"], ["朝いちばんに", "窯の火を消してくる"], "朝いちばんに窯の火を消してくる", "ja", {}, ["朝いちばんに", "窯の火を消してくる"], "Japanese"),
+        (["朝いちばんに", "パンをたべる"], ["朝いちばんに", "ハンをたへる"], "朝いちばんにハンをたへる", "ja", {}, ["朝いちばんに", "パンをたべる"], "... only marks on kana differ: the copy"),
+        (["朝いちばんに", "窯の火を見てくる"], ["朝いちばんに", "窯の火を消してくる"], "朝いちばんに窯の火を貸してくる", "ja", {}, ["朝いちばんに", "窯の火を見てくる"], "... a third text over two lines: the copy, no mark of its own"),
+        (["明天一早", "她把面包卖了"], ["明天一早", "她把面包买了"], "明天一早她把面包买了", "zh-hans", {}, ["明天一早", "她把面包买了"], "Chinese, Simplified"),
+        (["Early tomorrow", "bake the head"], ["Early tomorrow", "bake the bread"], "Early tomorrow bake the bread", "en", {}, ["Early tomorrow", "bake the head"], "a spelled script: the copy"),
+        (["夜はパンを", "焼いて朝は休む", "窯を見てくる"], ["夜はパンを", "焼いて朝は休む", "窯を消してくる"], "夜はパンを焼いて朝は休む窯を消してくる", "ja", {}, ["夜はパンを", "焼いて朝は休む", "窯を消してくる"], "the last of three")):
+    got = as_one(copies, seen, reader, src, **more)
+    check(got == [(t, False) for t in want], f"the reader took several lines for one text: {why} ({got})")
+
+for copies, seen, n, why in (   # n: the line whose copy must stay; in the other one the word stands twice, marked "Check", as where nothing else was read
+        (["내일은 일찍 빵을", "굽고 모레는 쉰다", "가게 문을 닫고"], ["내일은 일찍", "빵을 굽고 모레는 쉰다", "가게 문을 닫고"], 0, "the finder put a word to the line below"),
+        (["내일은 일찍", "빵을 굽고 모레는 쉰다", "가게 문을 닫고"], ["내일은 일찍 빵을", "굽고 모레는 쉰다", "가게 문을 닫고"], 1, "... to the line above"),
+        (["내일은 일찍", "빵을 굽고 모래는 쉰다", "가게 문을 닫고"], ["내일은 일찍 빵을", "굽고 모레는 쉰다", "가게 문을 닫고"], 1, "... and a letter is read otherwise")):
+    got = as_one(copies, seen, " ".join(seen))
+    check(got[n] == (copies[n], False) and got[1 - n][1] and got[2] == (seen[2], False), f"one text over several lines does not say where a line ends: {why}, the copy stays ({got})")
+got = as_one(["내일은 일찍 빵을", "굽고 모레는 쉰다", "가게 물을 닫고"], ["내일은 일찍", "빵을 굽고 모레는 쉰다", "가게 문을 닫고"], "내일은 일찍 빵을 굽고 모레는 쉰다 가게 문을 닫고")
+check(got[0] == ("내일은 일찍 빵을", False) and got[2] == ("가게 문을 닫고", False), f"... a third line with a wrong letter takes the finder's text all the same ({got})")
+got = as_one(["내일은 일찍", "내일은 일찍 빵을 굽고", "모레는 쉰다"], ROWS, "내일은 일찍 빵을 굽고 모레는 쉰다")
+check([t for t, _c in got] == ROWS, f"... a copy that says the line above along is no moved end: the finder's text ({got})")
+
+
+# (the finder's letters went back into the copy, and the reader says what the copy says: the copy stays as it came, the mark too. Not where both can have missed a row)
+ROW = "朝いちばんに\n窯の火を消して\nすぐ戻ってくる"
+for copy, seen, reader, src, more, want, why in (
+        ("明天我来买面包", "明天天我来买\n面包", "明天我来买面包", "zh-hans", None, "明天我来买面包", "a character the finder saw twice"),
+        ("明天我来买面包", "明天天我来买\n面包", "明天我来买", "zh-hans", None, "明天天我来买面包", "... the reader has a word less: the finder's letter is back, as before"),
+        ("明天我来买面包", "明天天我来买\n面包", None, "zh-hans", None, "明天天我来买面包", "... no reader's text: as before"),
+        ("トマトを、たべる！", "トッマトを\nたべる", "トマトをたべる", "ja", None, "トマトを、たべる！", "a small kana; the copy with its marks"),
+        ("明天一早她去买面包", "明天一早\n小王和小李的\n她去买面包", "明天一早她去买面包", "zh-hans", None, "明天一早她去买面包", "a row that only the finder has, between two that all have"),
+        ("내일은 일찍 빵을 굽자", "내일은 일찍\n그러면 혹시\n빵을 굽자", "내일은일찍 빵을굽자", "ko", None, "내일은 일찍 빵을 굽자", "... Korean, the copy's spaces"),
+        ("她明天去買麵包", "她明天那麼就是去\n買麵包", "她明天去買麵包", "zh-hant", None, "她明天去買麵包", "... Traditional Chinese"),
+        ("朝いちばんに窯の火を消して", ROW, "朝いちばんに窯の火を消して", "ja", None, "朝いちばんに窯の火を消してすぐ戻ってくる", "the last row is in neither of them: it is back, as before"),
+        ("窯の火を消してすぐ戻ってくる", ROW, "窯の火を消してすぐ戻ってくる", "ja", None, "朝いちばんに窯の火を消してすぐ戻ってくる", "... the first row"),
+        ("窯の火を消して", ROW, "窯の火を消して", "ja", None, "朝いちばんに窯の火を消してすぐ戻ってくる", "... both of them"),
+        ("朝いちばんに窯の火を消して", "朝いちばんに\n窯の火を消して", "朝いちばんに窯の火を消して", "ja", ("すぐ戻ってくる", None), "朝いちばんに窯の火を消してすぐ戻ってくる", "... a block of its own that the reader did not read"),
+        ("朝いちばんに窯の火を消して", "朝いちばんに", [{"blocks": [1, 2], "src": "朝いちばんに窯の火を消して"}], "ja", ("窯の火を消してすぐ戻ってくる", None), "朝いちばんに窯の火を消してすぐ戻ってくる", "... and one the reader's block only touches"),
+        ("窯の火を窯の火を消してくる", SEEN, "窯の火を窯の火を消してくる", "ja", None, "窯の火を窯の火を消してくる", "words the copy says twice, and so does the reader"),
+        ("窯の火を窯の火を消してくる", SEEN, "窯の火を消してくる", "ja", None, "窯の火を消してくる", "... the reader has them once: once"),
+        ("窯の火を窯の火を消してくる", SEEN, "窯の火を消してくろ", "ja", None, "窯の火を消してくる", "... the reader says a third thing: once"),
+        ("パンが六時焼けまでたよ取りにて来ね", "パンが焼けたよ\n六時までに\n取りに来てね", "パンが焼けたよ六時までに取りに来て", "ja", None, "パンが焼けたよ六時までに取りに来てね", "a muddle that the reader does not have: the finder's text, as before"),
+        ("六時パンが焼けまでにたよ取りに来てね", "パンが焼けたよ\n六時までに\n取りに来てね", "六時パンが焼けまでにたよ取りに来てね", "ja", None, "六時パンが焼けまでにたよ取りに来てね", "all of the finder's letters in another order, and the reader has that order too"),
+        ("Bake it now", "Bake it very soon right now", "Bake it now", "en", None, "Bake it very soon right now", "a spelled script: the finder's words are back, as before")):
+    got = third(copy, seen, reader, src, more)
+    check(got[:2] == (want, True), f"the finder's letters went back, the reader agrees with the copy: {why} ({got})")
+
+got = third("Пекарня відкриється з травня.", "Пекарня відкриється\n3 травня.", None, "uk")
+check(got[:2] == ("Пекарня відкриється 3 травня.", True), f"a day's number taken for a letter goes back, the line is marked ({got})")
+got = third("Пекарня відкриється 3 травня.", "Пекарня відкриється\n3 травня.", None, "uk")
+check(got[:2] == ("Пекарня відкриється 3 травня.", False), f"... read right: no mark ({got})")
+got = third("Dùng mở cửa lò nướng bánh!", "Đừng mở cửa\nlò nướng bánh!", None, "vi")
+check(got[:2] == ("Dùng mở cửa lò nướng bánh!", True), f"a not that the copy has lost: the copy stays, the line is marked ({got})")
+got = third("Đừng mở cửa lò nướng bánh!", "Dùng mở cửa\nlò nướng bánh!", None, "vi")
+check(got[:2] == ("Đừng mở cửa lò nướng bánh!", False), f"... a not that only the copy has: no mark, as before ({got})")
+
+
+def side_by_side(copies, seen, readers, src="ja"):   # lines beside each other in one picture, each with the reader's text -> the lines
+    page = {"w": 900, "h": 400, "src": src, "bubbles": [], "blocks": [{"id": i, "kind": "text", "bbox": [90 * i, 40, 90 * i + 60, 340], "bubble": None, "found": True, "src": t} for i, t in enumerate(seen, 1)],
+            "units": [{"id": i, "blocks": [i], "bubble": None, "kind": "text", "bbox": [90 * i, 40, 90 * i + 60, 340], "src": t} for i, t in enumerate(seen, 1)],
+            "reader_saw": [{"blocks": [i], "src": t} for i, t in enumerate(readers, 1)]}
+    translate.apply_piece_reading(page, dict(enumerate(copies, 1)), src)
+    return [u["src"] for u in page["units"]]
+
+
+TWO = ["朝いちばんに窯の火を消してくる", "六時までにパンを取りに来てね"]
+for copies, readers, why in (([TWO[1], TWO[0]], [TWO[1], TWO[0]], "two copies exchanged"), ([TWO[1], TWO[1]], [TWO[1], TWO[1]], "one line's text in both"),
+                             ([TWO[0] + TWO[1], TWO[1]], [TWO[0] + TWO[1], TWO[1]], "the next line's words behind its own"), ([TWO[1] + TWO[0], TWO[1]], [TWO[1] + TWO[0], TWO[1]], "... before them")):
+    got = side_by_side(copies, TWO, readers)
+    check(got == TWO, f"words of another line do not come back in because the reader has them too: {why} ({got})")
+LATE = ["ほんとうに焼けましたか", "トン"]
+got = side_by_side(["トン" + LATE[0], "トン"], LATE, ["トン" + LATE[0], "トン"])
+check(got == LATE, f"... a sound of two letters drawn beside it ({got})")
 
 KEPT, translate.checks.THREE_TEXTS = translate.checks.THREE_TEXTS, ("ko",)
 check(third("窯の火を見てくる", SEEN, "窯の火を消してくろ")[:2] == ("窯の火を見てくる", False) and third("窯の火を見てくる", SEEN, "窯の火を消してくる")[:2] == ("窯の火を消してくる", False)

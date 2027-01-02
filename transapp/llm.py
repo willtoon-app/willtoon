@@ -47,6 +47,16 @@ class Busy(Exception):
         self.wait = wait
 
 
+# what a person reads when the graphics card was full and no page is the cause (web/i18n.js srv.cardFull)
+CARD_FULL = ("the graphics card had too little free memory just now; close other programs that use it and try again, "
+             "nothing is lost")
+
+
+class CardFull(RuntimeError):
+    """The managed model found too little free graphics memory while it LOADED, on a card this app's stages take in turn
+    (gpu.exclusive): another program held some of it, perhaps for a moment only (jobs._full_again: tried again)."""
+
+
 class Llm:
     def __init__(self, cfg, gate=None, notify=None):
         c = cfg.get("llm") or {}
@@ -288,7 +298,11 @@ class Llm:
                 t0 = time.time()
                 while time.time() - t0 < 240:
                     if self.proc.poll() is not None:
-                        raise RuntimeError("the translator model stopped while loading: " + self._log_tail())
+                        why = "the translator model stopped while loading: " + self._log_tail()
+                        if getattr(self.gate, "exclusive", False) and self._card_was_full():
+                            print("[transapp] " + why)   # (llama-server's own line: for the log, not for the person)
+                            raise CardFull(CARD_FULL)
+                        raise RuntimeError(why)
                     try:
                         with urllib.request.urlopen(self.url + "/health", timeout=2) as r:
                             if json.load(r).get("status") == "ok":
@@ -316,6 +330,15 @@ class Llm:
             return (bad or lines or ["(no log)"])[-1][-300:]
         except OSError:
             return "(no log)"
+
+    def _card_was_full(self):
+        """Did the load that just ended get no memory on the graphics card (its log)? ("pinned" = the computer's own memory,
+        which llama-server can do without.)"""
+        try:
+            with open(self.log_path, errors="replace") as f:
+                return any("out of memory" in l.lower() and "pinned" not in l for l in f)
+        except OSError:
+            return False
 
     def _stop_locked(self, release=True):
         p, self.proc = self.proc, None

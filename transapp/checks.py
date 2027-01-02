@@ -8,6 +8,7 @@ language code: the six Latin-script targets share the Latin rules, the Cyrillic 
 targets differ in the character forms alone (the Simplified / Traditional pair table).
 """
 import difflib
+import operator
 import re
 import unicodedata
 
@@ -587,10 +588,19 @@ def _last_mark(text):
     return t[-1:]
 
 
+def _last_word(tail, lang):
+    """Is what stands behind a text's last pause a word of its own, closed by a mark ("… Rosa!")? Not the rest of a word or a phrase with the
+    pause inside it ("s…sorry!", "ごめん…なさい！"): a space stands before it, and in the scripts without spaces it is not hiragana alone."""
+    word = tail.strip("".join(_HALF_ENDS) + _SENT_CLOSE + " ")
+    return (_last_mark(tail) in _HALF_ENDS and len(_read_letters(word[:READ_MOST])) > 1
+            and (tail[:1].isspace() if langs.source(lang).joiner else not _HIRA_ONLY.match(word)))
+
+
 def at_pauses(text, lang):
     """A text cut behind each pause ("Wait… I forgot my umbrella" -> "Wait…", "I forgot my umbrella") that has words before it
-    and, up to the next pause, enough of them to be a loss (`_substantial`) that are not the words before it said again ("Sorry…
-    so sorry": one line may say both). Not inside a Japanese thank-you or greeting ("ありがとう…ございます"): its second half says nothing
+    and, up to the next pause, enough of them to be a loss (`_substantial`; at the very end one word is enough, the name in "And the
+    winner is… Rosa!": `_last_word`) that are not the words before it said again ("Sorry… so sorry": one line may say both). Not inside
+    a Japanese thank-you or greeting ("ありがとう…ございます"): its second half says nothing
     alone. Nothing to cut: the text alone."""
     t = _pause_folded(text)
     out, start, ends = [], 0, []
@@ -600,11 +610,12 @@ def at_pauses(text, lang):
             end += 1
         ends.append(end)
     for end, stop in zip(ends, ends[1:] + [len(t)]):
-        if not _substantial(t[end:stop], lang) or t[end:stop].lstrip().startswith("ござ"):
+        word = not _substantial(t[end:stop], lang)   # (too short to be a loss, but for a last word)
+        if word and not (stop == len(t) and _last_word(t[end:], lang)) or t[end:stop].lstrip().startswith("ござ"):
             continue
         was, new = _read_letters(t[start:end][-READ_MOST:]), _read_letters(t[end:stop][:READ_MOST])
         again = difflib.SequenceMatcher(None, was, new, autojunk=False).find_longest_match(0, len(was), 0, len(new)).size
-        if was and 2 * again < len(new):
+        if was and (again < len(new) if word else 2 * again < len(new)):
             out.append(t[start:end].strip())
             start = end
     return out + [t[start:].strip()]
@@ -614,13 +625,18 @@ def broke_off(src, tr, src_lang, dst_lang):
     """True when a line stops at a pause that stands in the MIDDLE of its piece and leaves out what comes behind it ("Wait…" for
     "Wait… I forgot my umbrella"): it ends in a pause, the piece does not (one that trails off itself may end so), the piece has
     more pauses with words behind them than the line, and the line is shorter than the direction usually writes. (Whole lines with
-    pauses in them measure 0.61 to 1.8 of that length: more than "shorter" the length cannot say.)"""
+    pauses in them measure 0.61 to 1.8 of that length: more than "shorter" the length cannot say. Of one lost word at the end it says nothing:
+    there the marks are the sign, the piece closes with one of its own and the line with the pause.)"""
     a, b = (_pause_folded((t or "").strip()).rstrip(_SENT_CLOSE + " ") for t in (src, tr))
     if not _PAUSE_RUN.search(b[-1:]) or a[-1:] in _HALF_TRAILS or _PAUSE_RUN.search(a.rstrip(_HALF_ENDS)[-1:]):
         return False
     parts = at_pauses(a, src_lang)
-    if len(parts) < 2 or sum(1 for m in _PAUSE_RUN.finditer(b) if b[m.end():].strip()) >= len(parts) - 1:
+    if len(parts) < 2 or sum(1 for m in _PAUSE_RUN.finditer(b) if b[:m.start()].strip() and b[m.end():].strip()) >= len(parts) - 1:
         return False
+    tail = a[[m.end() for m in _PAUSE_RUN.finditer(a)][-1]:]
+    if not _substantial(tail, src_lang) and _last_word(tail, src_lang):   # (not where the line says it further on: "Rosa, bienvenida…")
+        words, apart = ([_read_letters(w) for w in re.findall(r"[^\W_]+", x)] for x in (tail, b))
+        return not all(w in (apart if langs.source(src_lang).joiner else _read_letters(b)) for w in words)
     return langs.text_em(b, dst_lang) < yardstick(src_lang, dst_lang) * langs.text_em(a, src_lang)
 
 
@@ -1074,6 +1090,59 @@ def _small_latin(tr, src, src_lang, held):
                for w in _words_latin(m.group(0)))
 
 
+# Everyday words that only ONE of the Latin-script languages writes: one of them in a line of another language was left in it ("¿Und qué dices?").
+# Kept out: what another of them writes too, in any sense (Italian "sono" is Portuguese "sleep", French "pour" is an English verb), and what
+# people borrow or quote ("gracias", "you", "très", "je ne sais quoi").
+_ONLY = {k: frozenset(v.split()) for k, v in {
+    "en": "your they with this that what when where were would could should because there their them don't didn't can't won't isn't i'm i'll you're it's",
+    "es": "ellas ellos nosotros vosotros usted ustedes pero muy también qué quién cómo dónde cuándo eres tienes estás están estoy aquí ahí allí ahora "
+          "entonces nuestro nuestra quiero puedo puede",
+    "pt": "você vocês não muito também nós isso aquilo então são estão meu minha seu ainda aqui tenho estou quem nossa nosso",
+    "de": "und nicht ich dich mich euch ihr ihm ihn wir ist eine einen einem einer dem für auch aber oder dass kein keine habe haben wird werden kann "
+          "noch schon jetzt doch sind",
+    "fr": "nous vous ils elles avec dans sont était être n'est j'ai qu'il cette toujours alors pourquoi aussi où",
+    "it": "siamo perché questo questa quello quella gli della dello degli delle nella sulla più così già",
+    "pl": "się że czy tylko jeszcze bardzo jestem jesteś będzie może teraz dlaczego gdzie kiedy który która które przez przed",
+    "id": "tidak kamu mereka sudah belum dengan untuk dalam karena kalau adalah itu ini",
+    "vi": "không của được những người đã đang với một bạn chúng mình nếu",
+}.items()}
+# ... and the few that one other language writes in a sense of its own: spoken "dem" and "nous" (wits), French "perched", Italian "pear tree",
+# Polish "their" and "whirl", "you are" in Portugal, Vietnamese "brain" and "old"
+_ONLY_BUT = {"de": {"delle", "nous"}, "en": {"dem", "nous"}, "fr": {"perché"}, "it": {"pero"}, "pl": {"ich", "wir", "mich", "dans"}, "pt": {"estás"},
+             "vi": {"não", "già"}}
+_ONLY_NAMES = frozenset(("minha", "della", "nella", "karena", "ini"))   # with a capital also people: Minha (Korean), Della, Nella, Karena
+_KATAKANA_ONLY = re.compile(r"[^\u3041-\u3096\u3400-\u9fff]*[\u30a1-\u30fa][^\u3041-\u3096\u3400-\u9fff]*")
+_ONLY_WORD = re.compile(r"[A-Za-zÀ-ɏḀ-ỿ]+(?:['-][A-Za-zÀ-ɏḀ-ỿ]+)*")
+
+
+def _other_latin(tr, src, src_lang, dst_lang, held):
+    """True for a line of a Latin-script language with a word in it that only another one writes (_ONLY): a word or a whole sentence of a third
+    language, or a word of the source's. In small letters, or first in its sentence with a word in small letters behind it. Fine: a word between
+    two capitals (a title, two names), an address or a tag, a spelling the glossary holds, a word the piece itself prints (of a third
+    language only: the source's own words are to be translated), a name that is such a word (_ONLY_NAMES), and a phrase that a Japanese
+    piece all in katakana spells out by its sound ("イッヒ・リーベ・ディッヒ": the foreign words are meant)."""
+    if src_lang == "ja" and _KATAKANA_ONLY.fullmatch(src):
+        return False
+    tr = unicodedata.normalize("NFC", tr).replace("’", "'")
+    for _kind, tok in verbatim_tokens(tr):
+        tr = tr.replace(tok, "\n")
+    have = {w for x in held for w in _ONLY_WORD.findall(str(x).casefold().replace("’", "'"))} | _ONLY_BUT.get(dst_lang, set())
+    printed = set(_ONLY_WORD.findall(unicodedata.normalize("NFC", src).casefold().replace("’", "'")))
+    ms = list(_ONLY_WORD.finditer(tr))
+    for i, m in enumerate(ms):
+        w, before, after = m.group(0), ms[i - 1].group(0) if i else "", ms[i + 1].group(0) if i + 1 < len(ms) else ""
+        if w[:1].isupper():
+            opens = re.sub(r"[^\w.!?…:]", "", tr[:m.start()])[-1:]   # (the sign before it, quotes and ¿ ¡ aside)
+            if opens not in ("", ".", "!", "?", "…", ":") or not w[1:].islower() or not after[:1].islower():
+                continue
+        elif not w.islower() or before[:1].isupper() and after[:1].isupper():
+            continue
+        name, w = w[:1].isupper() and w.casefold() in _ONLY_NAMES, w.casefold()
+        if w not in have and any(w in v and (lang == src_lang or w not in printed and not name) for lang, v in _ONLY.items() if lang != dst_lang):
+            return True
+    return False
+
+
 def _words_latin(text):
     return re.findall(r"[A-Za-zÀ-ɏḀ-ỿ]+", text)
 
@@ -1090,7 +1159,8 @@ def foreign_script(tr, dst_lang, src="", src_lang="", held=(), sfx=False):
     A script no target uses (Thai, Arabic, Greek ...) is one too, unless the piece `src` prints letters of it. One such letter
     alone among marks is a face, not a word: (´ω`), ಠ_ಠ; a lone Greek letter may also touch a word (β版). In a Cyrillic line
     a Latin word in small letters counts as well (_small_latin; `held`: the glossary's spellings), but not in a sound
-    effect. -> the script's name, or "" when nothing is out of place."""
+    effect; and in a line of a Latin-script language an everyday word that only another one writes (_other_latin). -> the script's
+    name, or "" when nothing is out of place."""
     tr = _FACE.sub("", tr or "")
     c = counts(tr)
     allowed = _SCRIPT_OK.get(dst_lang, _SCRIPT_OK_DEFAULT)
@@ -1106,6 +1176,8 @@ def foreign_script(tr, dst_lang, src="", src_lang="", held=(), sfx=False):
         if s in _SCRIPT_USED or (s not in printed and (s in near or (s != "greek" and any(near)))):
             return s
     if "cyrillic" in allowed and c["cyrillic"] and not sfx and _small_latin(tr, src or "", src_lang, held):
+        return "latin"
+    if dst_lang in _ONLY and not sfx and _other_latin(tr, src or "", src_lang, dst_lang, held):
         return "latin"
     return ""
 
@@ -1967,6 +2039,20 @@ def _both(text, a, b):
                                      for x, y in ((text[:-k], text[-k:]), (text[k:], text[:k])))
 
 
+def _in_parts(copy, text):
+    """Are a copy's letters another text's, in up to three long stretches, in any order? (One letter in seven may be another. Three letters in a row
+    are long in Japanese, Chinese and Korean; of an alphabet's it takes six: "the noon b" and "read" are found in any long sentence.)"""
+    spare, least = (1 - SEEN_SAME) * len(copy), 3 if min(copy, default="") > "\u2fff" else 6
+    for _ in range(3):
+        m = difflib.SequenceMatcher(None, copy, text, autojunk=False).find_longest_match(0, len(copy), 0, len(text))
+        if m.size < least:
+            return False
+        copy, text = copy[:m.a] + "\0" + copy[m.a + m.size:], text[:m.b] + "\1" + text[m.b + m.size:]
+        if sum(c != "\0" for c in copy) <= spare:
+            return True
+    return False
+
+
 def in_the_wrong_piece(page):
     """The pieces whose copy is ANOTHER piece's text: the translator model sometimes answers a page's pieces in another order (two
     balloons exchanged, or a row of them each with the words of the one before, and the last one's words nowhere). The finder read every
@@ -1979,6 +2065,8 @@ def in_the_wrong_piece(page):
     another copy, or has no letter of the copy (of a copy under SEEN_RUN letters only if the close-up shows the other). A piece in which
     the finder saw marks only ("!!!") gives a long copy back where the other piece lost its text. A copy that begins or ends with this
     piece's own text is `only_its_own`'s matter.
+    The copy can have the words next door in another order, too (the balloon beside a drawn sound, its rows exchanged: `_in_parts`): only a long
+    copy without two letters in a row of the finder's text here, and only if the close-up shows that piece and it still says its words.
     A copy can also be only an END of the text next door: the close-up of a piece shows a corner of it, down to one letter and its mark
     ("...cold!" -> "d!"), and the piece's own sentence is nowhere, or in the copy of a third piece before or behind that one's own. The
     finder's text counts then, if the piece next door still says those words, no other piece has this text by the finder's reading, and
@@ -2002,6 +2090,8 @@ def in_the_wrong_piece(page):
         of = [m for m, p in ps.items() if m != n and (copy == p[0] or long and copy in p[0] or len(copy) >= SEEN_RUN and 2 * len(copy) >= len(p[0]) and says(p[0], copy)
                                                       or len(p[0]) >= 2 * SEEN_RUN and p[0] in copy and not says(p[2], p[0])) and differ(p[0], seen)]
         # (the last one: the finder missed some of its words, and it says something else now)
+        if not of and long and _shared(copy, seen) < SEEN_FEW:   # (the text next door, its parts in another order)
+            of = [m for m in near if m in ps and says(ps[m][2], ps[m][0]) and _in_parts(copy, ps[m][0])]
         if not of or not seen and all(says(ps[m][2], ps[m][0]) for m in of):
             continue
         there = [m for m, p in ps.items() if m != n and _stands_in(p[2], seen)]   # (the pieces that say what the finder saw here)
@@ -2326,6 +2416,115 @@ def finder_was_right(now, finder, reader):
         return "".join(c for c in unicodedata.normalize("NFD", _read_letters(t)) if c not in "\u3099\u309a")
     saw = _read_letters(finder, long=True)
     return bool(saw) and _read_letters(reader, long=True) == saw and bare(now) != bare(finder)
+
+
+def read_as_one(finders, copies, reader):
+    """The app's own reader took several lines for one text (`reader`): does it say exactly what the finder says in these lines one after the
+    other (`finders`)? Then the finder's text is confirmed (finder_was_right) -> the places of these lines, 0 for the first. Letter for letter
+    as there, over all the lines: one that is read otherwise, or another order of the lines, and none of them is. Which letters, but not where
+    a line ends: lines beside each other whose `copies` have the same letters (one in BORDER_SLIPS may differ) and only end elsewhere are left
+    out, for the finder may have put a word to the wrong line."""
+    a, b = ([_read_letters(t, long=True) for t in texts] for texts in (finders, copies))
+    if not any(a) or "".join(a) != _read_letters(reader, long=True):
+        return set()
+    yes = set(range(len(a)))
+    for i in range(len(a)):
+        for j in range(i + 2, min(len(a), i + BORDER_LINES) + 1):
+            x, y = "".join(a[i:j]), "".join(b[i:j])
+            if len(x) == len(y) and sum(map(operator.ne, x, y)) * BORDER_SLIPS <= len(x) \
+                    and all(sum(map(len, a[i:m])) != sum(map(len, b[i:m])) for m in range(i + 1, j)):   # (every end between them is another)
+                yes -= set(range(i, j))
+    return yes
+
+
+BORDER_LINES, BORDER_SLIPS = 4, 5   # read_as_one: so many lines are looked at together; one letter in so many may differ
+
+
+# The months as they stand behind a day's number, and the letters a 3, a 0, a 6 and a 1 are taken for
+_MONTHS = {"uk": frozenset("січня лютого березня квітня травня червня липня серпня вересня жовтня листопада грудня".split()),
+           "ru": frozenset("января февраля марта апреля мая июня июля августа сентября октября ноября декабря".split())}
+_AS_DIGIT = str.maketrans("зЗэЭоОoOбіІlI", "3333000061111")
+
+
+def day_back(text, finder, src_lang):
+    """`text` with a day's number put back where it holds the letters that look like it: "3 травня", copied as "з травня". In Ukrainian that is good
+    language ("since May"), so the slip shows nowhere. Only right before a month, and only the number the finder read before the same month."""
+    months = _MONTHS.get(src_lang, ())
+    days = {m[2].casefold(): m[1] for m in re.finditer(r"(?<!\w)(\d{1,2})\s+([^\W\d_]+)", finder or "") if m[2].casefold() in months}
+
+    def put(m):
+        day = days.get(m[2].casefold())
+        return day if day and m[1].translate(_AS_DIGIT) == day else m[1]
+    return re.sub(r"(?<!\w)(\w{1,2})(?=\s+([^\W\d_]+))", put, text) if days else text
+
+
+# the words that say "not", by language: whole words, or (Japanese, Korean, Chinese) their signs in the letters without spaces
+_NOT = {k: frozenset(v.split()) for k, v in {
+    "en": "not no never cannot nothing nobody none nor nowhere without noone nothin dont doesnt didnt wont cant isnt arent wasnt werent couldnt shouldnt wouldnt havent "
+          "hasnt hadnt aint mustnt neednt shant",
+    "de": "nicht nichts nie niemals kein keine keinen keinem keiner keines niemand niemanden niemandem nein ohne weder",
+    "es": "no nunca jamás jamas nada nadie ningún ningun ninguna ninguno sin tampoco ni",
+    "fr": "ne n pas jamais rien aucun aucune sans non ni",
+    "id": "tidak tak bukan jangan belum tanpa nggak ngga gak ga enggak tiada",
+    "it": "non no mai niente nulla nessun nessuno nessuna senza né",
+    "pl": "nie nigdy nic nikt bez żaden żadna żadne ani",
+    "pt": "não nao nunca jamais nada ninguém ninguem nenhum nenhuma sem nem",
+    "ru": "не нет нету никогда ничего никто нельзя без ни",
+    "uk": "не ні немає нема ніколи нічого ніхто без",
+    "vi": "không đừng chưa chẳng chả chớ"}.items()}
+_NOT_SIGNS = {"ja": re.compile("ない|なく|なかつ|なきや|なけれ|ませ[んぬ]|ずに|じやね|[不无]"), "zh": re.compile("[不没沒别別無无勿]"),
+              "ko": re.compile("못|않|없|아[니닌닐님닙냐뇨]|지(?:는|도)?말|지마")}   # (_read_letters writes 無 as 无)
+_NOT_APART = re.compile(r"(?<![가-힣])안(?=\s|[돼되해하])")   # (Korean's short "not" counts as a word of its own only: hello, glasses and inside begin with it)
+
+
+def _not_bare(word, src_lang):
+    """A word without its accents (Vietnamese keeps them: they are the word there) and without what is drawn out: "Nooo", "Nâo"."""
+    if src_lang != "vi":
+        word = "".join(c for c in unicodedata.normalize("NFD", word) if not unicodedata.combining(c))
+    return re.sub(r"(.)\1+", r"\1", word)
+
+
+_NOT_BARE = {k: frozenset(_not_bare(w, k) for w in v if k != "fr" or w not in ("ne", "n")) for k, v in _NOT.items()}
+
+
+def _nots(text, src_lang, loose=False):
+    """How many words of `text` say "not", a number to compare two readings by. `loose`: the same words also where they are only written otherwise: a word broken at the row's end is one word
+    ("no-" + "che" is a night), drawn out ("Nooo!", "なーい"), an accent or the apostrophe wrong, a Korean "안" with its space or without, a French
+    "ne" only where nothing else says it ("on ouvre pas")."""
+    signs = _NOT_SIGNS.get((src_lang or "")[:2])
+    if signs:
+        letters = _read_letters(text, long=not loose)
+        letters = re.sub("なあ+い", "ない", letters) if loose else letters
+        return len(signs.findall(letters)) + (0 if src_lang != "ko" else letters.count("안") if loose else len(_NOT_APART.findall(text)))
+    text = re.sub(r"\bno?\s?[.°]\s?(?=\d)", "", unicodedata.normalize("NFC", text).lower())   # ("No. 5", "n° 5")
+    if not loose:
+        return sum(w in _NOT.get(src_lang, ()) for w in re.findall(r"[^\W\d_]+", re.sub(r"(?<=n)\s?['’‘`´]\s?(?=t\b)", "", text)))
+    words = re.findall(r"[^\W\d_]+", re.sub(r"(?<=n)[\s'’‘`´ʼ＇′]{1,3}(?=t\b)", "", re.sub(r"(?<=\w)[-‐]\s*\n\s*(?=\w)", "", text)))
+    found = sum(_not_bare(w, src_lang) in _NOT_BARE.get(src_lang, ()) for w in words)
+    return 2 * found if found else int(src_lang == "fr" and not {"ne", "n"}.isdisjoint(words))   # (a "ne" left alone is less than its "pas")
+
+
+def lost_not(text, finder, src_lang):
+    """True when the finder read one "not" more than `text` holds: one letter copied wrong ("đừng", do not, as "dùng", use) turns a sentence into its
+    opposite, and it stays good language. Which reading is right cannot be told from here, so the line only gets the mark. The other way round,
+    a "not" the finder did not have, says nothing: there it was the finder that had misread the word. Counted strictly and loosely (_nots), and lost
+    only if it is lost both ways: two readings that only write the same words otherwise get no mark."""
+    return bool(text and finder) and all(_nots(text, src_lang, way) < _nots(finder, src_lang, way) for way in (False, True))
+
+
+def copy_was_right(now, copy, finder, reader):
+    """The other way round: letters of the finder's went back into the copy, or its whole text did (`now`), and the app's own reader says exactly
+    what the copy says (finder_was_right with the two exchanged: letter for letter). Then two of three agree against the finder, and the copy
+    stays. But words can be missing in both: the app's reader often has only some of a balloon's rows, mostly without the first or the last
+    ones, and a copy breaks off there too. So only where all that the finder has more stands between letters the copy has, with nothing else
+    at its place; or where the copy has every letter of the finder's, in another order."""
+    if not finder_was_right(now, copy, reader):
+        return False
+    a, b = _read_letters(copy), _read_letters(finder)
+    if max(len(a), len(b)) > READ_MOST:
+        return False
+    return sorted(a) == sorted(b) or all(
+        j1 - j0 <= i1 - i0 or i0 == i1 and 0 < i0 < len(a) for _t, i0, i1, j0, j1 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes())
 
 
 THIRD_MARK = False   # True: a line gets the mark "Check" because the finder's text went back (finder_was_right). Two of three agree there, and that text was the right one on every line looked at: no mark of its own

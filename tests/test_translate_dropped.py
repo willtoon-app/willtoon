@@ -148,6 +148,16 @@ asked, res = run([[{"id": 1, "text": "Wait... I left my umbrella on the train...
 check(asked == 1 and not res["units"]["1"].get("faults"), "… a whole line that trails off costs nothing")
 asked, res = run([[{"id": 1, "text": "Wait..."}]], [{**h_us[0], "src": "잠깐만… 우산을 전철에 두고 왔는데…"}])
 check(asked == 1 and not res["units"]["1"].get("faults"), "… and a pause that really ends the piece stays a pause")
+# (one word behind the last pause, a name: asked as a piece of its own, and the line has it again; unanswered, the line keeps the mark)
+n_us = [{"id": 1, "kind": "text", "bubble": 0, "src": "... roti terbaik hari ini dibuat oleh... Rosa !"}]
+n_cut, n_opts = "... bánh mì ngon nhất hôm nay do...", {**opts, "src": "id", "dst": "vi"}
+asked, res = run([[{"id": 1, "text": n_cut}], [{"id": 1, "text": n_cut}, {"id": 2, "text": "Rosa!"}]], n_us, n_opts)
+check(asked == 2 and [p["text"] for p in model.pieces[1]] == ["… roti terbaik hari ini dibuat oleh…", "Rosa !"], f"a name behind the last pause left out: asked as a piece of its own ({model.pieces[-1]})")
+check(res["units"]["1"]["tr"] == n_cut + " Rosa!" and not res["units"]["1"].get("faults"), f"… the line has the name again, no mark ({res['units']['1']})")
+asked, res = run([[{"id": 1, "text": n_cut}]], n_us, n_opts)
+check(asked == 2 and res["units"]["1"]["tr"] == n_cut and res["units"]["1"].get("faults") == ["dropped"], f"… left out again: the line stays and carries the mark ({asked}, {res['units']['1']})")
+asked, res = run([[{"id": 1, "text": n_cut + " Rosa!"}]], n_us, n_opts)
+check(asked == 1 and not res["units"]["1"].get("faults"), f"… a line with its name costs nothing ({asked})")
 
 # ---- a last sentence of a word or two left out: the length says nothing, the closing mark does (checks.end_lost). Asked once more,
 # sentence by sentence, in every direction; the fuller answer is taken, and the line never gets a mark for it
@@ -292,7 +302,8 @@ check(asked == 2 and [p["text"] for p in model.pieces[1]] == [src_kr] and res["u
 # ---- letters of a script the language never uses: asked once more, a clean answer is taken, else the line is marked
 f_us = [{"id": 1, "kind": "text", "bubble": 0, "src": "비가 오네요."}, {"id": 2, "kind": "text", "bubble": 1, "src": "빨리 가요."}]
 for f_dst, f_bad, f_good, f_two in (("ja", "ฝนが降ってきたね。", "雨が降ってきたね。", "早く行こう。"), ("ru", "Кажется, rain пошёл.", "Кажется, дождь пошёл.", "Идём скорее."),
-                                    ("en", "The 비 is coming.", "The rain is coming.", "Let's hurry.")):
+                                    ("en", "The 비 is coming.", "The rain is coming.", "Let's hurry."),
+                                    ("fr", "Il pleut, pero nosotros salimos.", "Il pleut, mais nous sortons.", "Allons-y vite.")):
     f_o, f_page = {**opts, "dst": f_dst}, [{"id": 1, "text": f_bad}, {"id": 2, "text": f_two}]
     asked, res = run([f_page, [{"id": 1, "text": f_good}]], f_us, f_o)
     check(asked == 2 and [p["text"] for p in model.pieces[1]] == ["비가 오네요."] and res["units"]["1"]["tr"] == f_good

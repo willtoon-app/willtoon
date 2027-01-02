@@ -25,6 +25,7 @@ sys.path.insert(0, os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(
 from tests import fake_card  # noqa: E402
 from tests.fake_llm import Check, make_cfg, page_png, tmp_root, wait_for, free_port, REPO  # noqa: E402
 from transapp import gpu  # noqa: E402
+from transapp import jobs as jobs_mod  # noqa: E402
 from transapp import llm as llm_mod  # noqa: E402
 from transapp.gpu import Gate  # noqa: E402
 from transapp.jobs import Jobs  # noqa: E402
@@ -259,17 +260,19 @@ def finish(jobs, model_):
 
 
 # 2a. as it was: the race on the small card, as measured (first page empty -> the load fails)
+waits, jobs_mod.CARD_FULL_WAITS = jobs_mod.CARD_FULL_WAITS, ()   # (nor was the load tried again: tests/test_card_full.py)
 jobs, model_, card = setup("old", OldGate, jobs_cls=OldJobs)
 jid, job = run_project(jobs)
 work, load = spans(card)
 with open(model_.log_path, encoding="utf-8") as f:
     server_log = f.read()
 # (the project's error is the plain wording a client reads, jobs._plain_error; the CUDA line is in the server's log)
-check(job["state"] == "failed" and job.get("error") == "a page was too large for the graphics card's memory"
+check(job["state"] == "failed" and job.get("error") == llm_mod.CARD_FULL
       and "cudaMalloc failed: out of memory" in server_log,
       f"before the fix: the project fails at the first load, as on the 12 GB card ({job['state']}: {job.get('error')})")
 check(overlaps(work, load), "before the fix: a lettering worker was on the card during the load")
 finish(jobs, model_)
+jobs_mod.CARD_FULL_WAITS = waits
 
 # 2b. with the turns: the same project is done; no lettering worker was ever on the card during a load
 jobs, model_, card = setup("fixed")

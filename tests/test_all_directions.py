@@ -255,6 +255,7 @@ def values(s, d, i, tr):
         "u": u, "entry": {"src": src, "tr": tr, "keep": kind == "sfx"}, "opts": {"src": s, "dst": d, "sfx": True},
         "finder": src, "now": src[:len(src) // 2], "reader": src, "big": src, "small": src[:4], "where": None, "inner": [0, 0, 9, 9], "outer": [0, 0, 99, 99], "vertical": False,
         "rows": [], "key": "h", "but": None, "copy": src[:len(src) // 2], "parts": [src[:len(src) // 2], src[len(src) // 2:]],
+        "finders": [src[:len(src) // 2], src[len(src) // 2:]], "copies": [src[:len(src) // 3], src[len(src) // 3:]],
         "sep": langs.source(s).joiner, "others": [(checks._read_letters(x), checks._read_letters(x), n % 2 == 0) for n, x in enumerate(TEXTS[s]) if n != i],
         "page": {n: (checks._read_letters(x), *[checks._read_letters(TEXTS[s][n - 1] if n == i else x)] * 2, []) for n, x in enumerate(TEXTS[s])},
     }

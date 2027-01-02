@@ -142,6 +142,40 @@ f = checks.line_faults("クン", "쾅 КРАК", "ja", "ko")
 check("foreign_script" in f and "foreign_script" in checks.hard(f), "it is a hard fault (the line is asked again)")
 # what must NOT fire
 check(checks.foreign_script("Это ведь просто!", "ru") == "", "Cyrillic in a Russian line: allowed")
+# ... the languages in Latin letters among each other: an everyday word that only another one writes
+for line, lg, src, of, held, want, why in (
+        ("Compra pan con nosotros. Et reviens vite !", "fr", "Compra pão conosco. E volta logo!", "pt", (), "latin", "a Spanish sentence in a French line"),
+        ("¿Und qué horno usamos?", "es", "Welchen Ofen nehmen wir?", "de", (), "latin", "a word of the source's at the start of a Spanish line"),
+        ("Il pane è pronto, aber è caldo.", "it", "Das Brot ist fertig, aber heiß.", "de", (), "latin", "... in the middle, printed in the piece"),
+        ("Das Brot ist fertig, però es quema, muy schnell!", "de", "빵이 다 됐어!", "ko", (), "latin", "a Spanish word in a German line"),
+        ("O pão está pronto e cheira mais forte.", "pt", "빵이 다 됐어!", "ko", (), "", "Portuguese words that Spanish and French write too"),
+        ("El pan está listo. ¿Quién lo prueba?", "es", "빵이 다 됐어!", "ko", (), "", "... Spanish"),
+        ("Hast du je so gutes Brot gegessen?", "de", "빵이 다 됐어!", "ko", (), "", "... German"),
+        ("Już je kupiłem, ich chleb jest dobry.", "pl", "빵이 다 됐어!", "ko", (), "", "... Polish"),
+        ("Dem rolls are hot, dem rolls are good!", "en", "빵이 다 됐어!", "ko", (), "", "... spoken English"),
+        ("The bread has a certain je ne sais quoi.", "en", "빵이 다 됐어!", "ko", (), "", "... a borrowed phrase"),
+        ("Le chat est perché sur le four.", "fr", "빵이 다 됐어!", "ko", (), "", "... French, as Italian"),
+        ("Dietro il forno c'è un pero.", "it", "빵이 다 됐어!", "ko", (), "", "... Italian, as Spanish"),
+        ("W piecu szaleje wir ognia.", "pl", "빵이 다 됐어!", "ko", (), "", "... Polish, as German"),
+        ("Tu estás com fome?", "pt", "빵이 다 됐어!", "ko", (), "", "... Portuguese, as Spanish"),
+        ("Ông già nướng bánh mệt cả não rồi.", "vi", "빵이 다 됐어!", "ko", (), "", "... Vietnamese, as Italian and Portuguese"),
+        ("We baked at the Café Salz und Brot.", "en", "빵이 다 됐어!", "ko", (), "", "a word between two capitals: a name"),
+        ("J'ai lu When Bread Was Warm.", "fr", "빵이 다 됐어!", "ko", (), "", "... a title"),
+        ("Elle a crié « pero » et elle est partie.", "fr", "She yelled “pero” and left.", "en", (), "", "a word of a third language that the piece prints"),
+        ("Le pain de Muy est bon, dit muy.", "fr", "빵이 다 됐어!", "ko", ("Muy",), "", "a name the project holds"),
+        ("Écris à und@brot.example !", "fr", "빵이 다 됐어!", "ko", (), "", "an address"),
+        ("Und?", "fr", "빵이 다 됐어!", "ko", (), "", "one word with a capital: a name for all we know"),
+        ("Minha, where is the flour?", "en", "민하야, 밀가루 어디 있어?", "ko", (), "", "a Korean name that is a Portuguese word"),
+        ("Minha amiga trouxe el pan.", "es", "Minha amiga trouxe o pão.", "pt", (), "latin", "... from Portuguese: the word itself"),
+        ("Della baked the bread.", "en", "빵은 델라가 구웠어.", "ko", (), "", "... an English one, as Italian"),
+        ("Ich liebe dich!", "en", "イッヒ・リーベ・ディッヒ！", "ja", (), "", "a phrase that the piece spells in katakana"),
+        ("Ich liebe dich, sagt er, and the bread is hot.", "en", "パンが焼けた！", "ja", (), "latin", "... no such piece"),
+        ("Delle im Blech, na toll.", "de", "빵이 다 됐어!", "ko", (), "", "... German, as Italian"),
+        ("Na stole stoi pięć mich z ciastem.", "pl", "빵이 다 됐어!", "ko", (), "", "... Polish, as German")):
+    check(checks.foreign_script(line, lg, src, of, held) == want, f"{lg}: {why} ({checks.foreign_script(line, lg, src, of, held)!r})")
+check(checks.foreign_script("¿Und qué?", "es", "Und was?", "de", sfx=True) == "", "... not in a sound effect")
+f = checks.line_faults("Compra pão conosco. E volta logo!", "Compra pan con nosotros. Et reviens vite !", "pt", "fr")
+check("foreign_script" in checks.hard(f), f"a sentence of a third language is a hard fault ({f})")
 check(checks.foreign_script("Це ж просто!", "uk") == "", "Cyrillic in a Ukrainian line: allowed")
 check(checks.foreign_script("CRASH", "ko") == "", "Latin in a Korean line: allowed (a sound effect, a name)")
 check(checks.foreign_script("漢字", "ja") == "", "Han in a Japanese line: allowed (kanji)")

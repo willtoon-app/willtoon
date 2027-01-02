@@ -814,6 +814,22 @@ for _s, _t, _why in (
         ("…", "...", "nothing but a pause"), ("", "...", "no text"), ("待って…傘を電車に忘れてきた", "", "no line")):
     check(not B(_s, _t, "ja", "en"), f"broke off: none, {_why}")
 check(not checks.dropped("쿵… 우당탕탕쿵쾅", "THUD...", "ko", "en", sfx=True), "broke off: a sound effect has no sentence to break off")
+# (one word behind the last pause, a name mostly, closed by its own mark; the pause a line begins with is no pause inside it)
+for _sl, _dl, _s, _cut, _all in (
+        ("id", "vi", "... roti terbaik hari ini dibuat oleh... Rosa !", "... bánh mì ngon nhất hôm nay do...", "... bánh mì ngon nhất hôm nay do... Rosa làm!"),
+        ("en", "es", "... and the best bread today was baked by... Rosa!", "... y el mejor pan de hoy lo ha hecho...", "... y el mejor pan de hoy lo ha hecho... ¡Rosa!"),
+        ("ja", "en", "今日いちばんのパンを焼いたのは……ローザ！", "Today's best bread was by...", "Today's best bread was by... Rosa!"),
+        ("ko", "en", "오늘 제일 맛있는 빵을 구운 사람은... 로사!", "Today's best bread was by...", "Today's best bread was by... Rosa!"),
+        ("en", "es", "And the best bread was baked by... Al!", "Y el mejor pan, recién salido del horno...", "Y el mejor pan lo ha hecho... ¡Al!"),
+        ("zh-hans", "en", "今天最好吃的面包是……罗莎！", "The best bread is by...", "The best bread is by... Rosa!")):
+    check(B(_s, _cut, _sl, _dl) and "dropped" in checks.line_faults(_s, _cut, _sl, _dl), f"broke off: {_sl}->{_dl} the name behind the last pause is missing ({_cut!r})")
+    check(not B(_s, _all, _sl, _dl), f"broke off: {_sl}->{_dl} ... with the name it is none")
+for _sl, _s, _t, _why in (
+        ("ja", "ほんとうにごめん…なさい！", "So sorry...", "a phrase with the pause inside, Japanese"), ("ko", "정말 정말 미안...해요!", "So sorry...", "... Korean"), ("en", "I am so very s...sorry!", "Lo siento...", "a stutter"),
+        ("en", "Please welcome our baker... Rosa!", "Rosa, nuestra panadera, bienvenida...", "the name stands further on in the line"),
+        ("en", "And the best bread was baked by... Rosa", "Y el mejor pan...", "one word without a mark: as before"), ("en", "Come here... !!", "Ven...", "marks alone"), ("en", "Come, wait... wait!", "Espera...", "the word before it said again")):
+    check(not B(_s, _t, _sl, "en" if _sl != "en" else "es"), f"broke off: none, {_why}")
+check(checks.at_pauses("... and the best bread was baked by... Rosa!", "en") == ["… and the best bread was baked by…", "Rosa!"], "cut behind its pauses: one word at the end is a piece of its own")
 for _s, _want in (("A… I left my umbrella", ["A…", "I left my umbrella"]), ("Wait...! I left my umbrella. Come... with me now", ["Wait…!", "I left my umbrella. Come…", "with me now"]),
                   ("待って…うそ…傘を電車に忘れてきた", ["待って…うそ…", "傘を電車に忘れてきた"]), ("ごめんね…本当にごめんね", ["ごめんね…本当にごめんね"]),
                   ("「待って…」傘を電車に忘れてきた", ["「待って…」", "傘を電車に忘れてきた"]), ("… I left my umbrella", ["… I left my umbrella"]), ("Wait… no", ["Wait… no"]), ("", [""])):
@@ -1198,6 +1214,47 @@ for _c, _f, _want, _why in (
         ("一一號窯", "一二號窯", "一二號窯", "a number"), ("11時に焼ける", "12時に焼ける", "11時に焼ける", "figures"), ("", "麵包", "", "no copy"), ("麵包", "", "麵包", "the finder gave no text"), ("麵麵" * 300, "麵包" * 300, "麵麵" * 300, "too long to compare")):
     check(checks.said_again(_c, _f) == _want, f"said_again: {_why} -> {checks.said_again(_c, _f)!r}"[:200])
 
+# ---- a day's number the copy took for the letter that looks like it goes back; nothing else does
+for text, finder, src, want, why in (
+        ("Пекарня відкриється з травня. Приходьте!", "Пекарня відкриється\n3 травня. Приходьте!", "uk", "Пекарня відкриється 3 травня. Приходьте!", "a 3"),
+        ("Печь новая с ЗО мая.", "Печь новая с 30\nмая.", "ru", "Печь новая с 30 мая.", "a 30, Russian, over two rows"),
+        ("Печемо з З травня.", "Печемо з 3 травня.", "uk", "Печемо з 3 травня.", "the word before it stays"),
+        ("Печемо з травня.", "Печемо з травня.", "uk", "Печемо з травня.", "the finder read the word, too"),
+        ("Печемо з 5 травня.", "Печемо з 3 травня.", "uk", "Печемо з 5 травня.", "another number: the copy"),
+        ("Ходімо з нами!", "Ходімо 3 нами!", "uk", "Ходімо з нами!", "no month behind it: the copy"),
+        ("Печемо з червня.", "Печемо 3 травня.", "uk", "Печемо з червня.", "another month"),
+        ("Ich komme I Mai", "Ich komme 1 Mai", "de", "Ich komme I Mai", "other languages: as before"),
+        ("", "3 травня", "uk", "", "an empty copy"), ("з травня", None, "uk", "з травня", "no finder's text")):
+    check(checks.day_back(text, finder, src) == want, f"a day's number: {why} ({checks.day_back(text, finder, src)!r})")
+
+# ---- a "not" the finder read and the text has lost: the line gets the mark, whoever is right. Made-up lines.
+for text, finder, src, want, why in (
+        ("Dùng mở lò bánh!", "Đừng mở\nlò bánh!", "vi", True, "Vietnamese, one letter: do not became use"),
+        ("DÙNG MỞ LÒ BÁNH!", "ĐỪNG MỞ LÒ BÁNH!", "vi", True, "... in capitals"),
+        ("Đừng mở lò bánh!", "Dùng mở lò bánh!", "vi", False, "... the other way round: the finder misread the word"),
+        ("窯の火を消して！", "窯の火を\n消さないで！", "ja", True, "Japanese"), ("まだ焼けてません。", "まだ焼けて\nません。", "ja", False, "... in both"),
+        ("早く行かなきやパンがなくなる", "早く行かなきゃ\nパンがなくなる", "ja", False, "... a small kana written large"),
+        ("오븐을 열지 마세요", "오븐을 열지\n마세요", "ko", False, "Korean, in both"), ("오븐을 열어 보세요", "오븐을 열지\n마세요", "ko", True, "Korean"),
+        ("빵이 다 팔렸어", "빵이 안\n팔렸어", "ko", True, "... the short one, a word of its own"), ("인녕하세요, 빵 주세요", "안녕하세요, 빵 주세요", "ko", False, "... hello only begins like it"),
+        ("这个面包能吃", "这个面包\n不能吃", "zh-hans", True, "Simplified Chinese"), ("麵包還有了", "麵包還沒有了", "zh-hant", True, "Traditional Chinese"), ("麵包没有了", "麵包沒有了", "zh-hant", False, "... its other form"),
+        ("Do open the oven!", "Do not open\nthe oven!", "en", True, "English"), ("You can not bake. I don 't know.", "You cannot bake. I don't know.", "en", False, "... written apart"),
+        ("I want to bake.", "I won't bake.", "en", True, "... n't"), ("Nobody bakes here.", "No one bakes here.", "en", False, "... another word for it"),
+        ("Der Ofen ist heiß.", "Der Ofen ist nicht heiß.", "de", True, "German"), ("On ouvre le four.", "On n’ouvre pas le four.", "fr", True, "French"), ("Nao abra o forno.", "Não abra o forno.", "pt", False, "Portuguese without the accent"),
+        ("Печь горячая.", "Печь не горячая.", "ru", True, "Russian"), ("Піч гаряча.", "Піч не гаряча.", "uk", True, "Ukrainian"), ("Piec jest gorący.", "Piec nie jest gorący.", "pl", True, "Polish"),
+        ("Abre el horno.", "Nunca abre el horno.", "es", True, "Spanish"), ("Apro il forno.", "Non apro il forno.", "it", True, "Italian"), ("Buka oven itu!", "Jangan buka oven itu!", "id", True, "Indonesian"), ("Do open it", "", "en", False, "no finder's text"),
+        # (the same words, only written otherwise: no mark)
+        ("왜 안와?", "왜 안 와?", "ko", False, "a space more or less"), ("방 안에서 기다려", "방 안\n에서 기다려", "ko", False, "... inside, its row ends there"),
+        ("방 안에서는 먹어", "방 안에서는 안 먹어", "ko", True, "... inside stays, the not is lost"), ("아닐 거야", "아니 거야", "ko", False, "... its other form"),
+        ("Esta noche hay pan.", "Esta no-\nche hay pan.", "es", False, "a word broken at the row's end"), ("Смотри на небо!", "Смотри на не-\nбо!", "ru", False, "... in Russian"),
+        ("We can bake.", "We can-\nnot bake.", "en", True, "... a broken word that says not"), ("NOOOO!", "NO OOO!", "en", False, "drawn out"),
+        ("Nooo! Do open it!", "No! Don't open it!", "en", True, "... and another not lost"), ("焼けなーい！", "焼けない！", "ja", False, "... in Japanese"),
+        ("パンが無い", "パンがない", "ja", False, "in kana and in a sign"), ("無理だ", "理だ", "ja", False, "a not that only the text has"), ("理だよ", "無理だよ", "ja", True, "the sign for it lost"),
+        ("There's nothin' here.", "There's nothing here.", "en", False, "spoken"), ("I DON T bake", "I DONT bake", "en", False, "the apostrophe lost"),
+        ("On ouvre pas.", "On n'ouvre pas.", "fr", False, "French without its ne"), ("Il mange plus.", "Il ne mange plus.", "fr", True, "... the ne was all there was"),
+        ("Je ne mange bas.", "Je ne mange pas.", "fr", True, "... its other half lost"), ("Le no 5 est cuit.", "Le n° 5 est cuit.", "fr", False, "a number"), ("", "Do not open it", "en", False, "no text"), ("a", "no", None, False, "no language")):
+    check(checks.lost_not(text, finder, src) is want, f"a lost not: {why} ({text!r} for {finder!r})")
+check(set(checks._NOT) | {"ja", "ko", "zh-hans", "zh-hant"} == set(_lg.SRC_LANGS), "every language a project can be read in has its words for not")
+
 # ---- finder_was_right: the app's own reader says exactly what the finder says, the copy something else. Made-up lines.
 for _now, _f, _r, _want, _why in (
         ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を消してくる", True, "two of three agree"), ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を消してくろ", False, "the reader has one letter otherwise"),
@@ -1208,6 +1265,25 @@ for _now, _f, _r, _want, _why in (
         ("チョット待つテ", "チョット\n持って", "チヨツト持つて", True, "small kana are the usual ones"), ("내일 빵을 구울게", "내일 빵을\n나눌게", "내일빵을 나눌게", True, "Korean, spaces aside"),
         ("내일 방을 구울게", "내일 빵을\n구울게", "내일 빵을 구울게", True, "… one letter"), ("她把爐子賣了", "她把爐子\n買了", "她把炉子买了", True, "Traditional and Simplified are one")):
     check(checks.finder_was_right(_now, _f, _r) is _want, f"finder_was_right: {_why} -> {_want}")
+# ---- copy_was_right: the finder's letters went back into the copy, and the app's own reader says what the copy says. Made-up lines.
+for _now, _c, _f, _r, _want, _why in (
+        ("明天天买面包", "明天买面包", "明天天买面包", "明天买面包", True, "a character more, between the others"),
+        ("明天天买面包", "明天，买面包！", "明天天买\n面包", "明天买面包。", True, "... marks and breaks do not count"),
+        ("明天天买面包", "明天买面包", "明天天买面包", "明天天买面包", False, "the reader says what the finder says"),
+        ("明天天买面包", "明天买面包", "明天天买面包", "明天卖面包", False, "the reader says a third thing"),
+        ("明天天买面包", "明天买面包", "明天天买面包", "", False, "the reader has nothing"), ("明天天买面包", "明天买面包", "明天天买面包", None, False, "... none"),
+        ("明天买面包", "明天买面包", "明天卖面包", "明天买面包", False, "nothing went back: the line says what the copy says"),
+        ("パンをたべる", "ハンをたへる", "パンをたべる", "ハンをたへる", False, "only marks on kana differ"),
+        ("明天买面包吧", "明天买面包", "明天买面包吧", "明天买面包", False, "a character more at the end: both can have missed it"),
+        ("她明天买面包", "明天买面包", "她明天买面包", "明天买面包", False, "... at the beginning"),
+        ("她明天天买面包", "明天买面包", "她明天天买面包", "明天买面包", False, "... there and between"),
+        ("明天早上就买面包", "明天买面包", "明天早上就卖面包", "明天买面包", False, "words more with another one read otherwise beside them"),
+        ("明天天卖面包", "明天买面包", "明天天卖面包", "明天买面包", False, "... a character beside it"),
+        ("明天天买面包吗", "明天买面包啊", "明天天买面包吗", "明天买面包啊", True, "a letter read otherwise elsewhere, as many for as many"),
+        ("明天买面包", "明天明天买面包", "明天买面包", "明天明天买面包", True, "the copy has more than the finder, and the reader has it too"),
+        ("买面包明天", "明天买面包", "买面包明天", "明天买面包", True, "the same letters in another order"),
+        ("一" * 400 + "二" + "三" * 400, "一" * 400 + "三" * 400, "一" * 400 + "二" + "三" * 400, "一" * 400 + "三" * 400, False, "too long to compare")):
+    check(checks.copy_was_right(_now, _c, _f, _r) is _want, f"copy_was_right: {_why} -> {_want}")
 # ---- three_texts: three readings, three texts. Made-up lines.
 for _now, _f, _r, _want, _why in (
         ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を貸してくる", True, "each says something else"), ("窯の火を見てくる", "窯の火を\n消してくる", "窯の火を消してくる", False, "the reader says what the finder says"),

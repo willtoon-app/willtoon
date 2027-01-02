@@ -269,6 +269,42 @@ out, white, n = erase(pic, maps, [(b1, 0), (b2, 1)], fill=6)
 say("two joined balloons, the masks fill them up to the drawn outline: the model gets none of their white", white == 0, white)
 say("... both all white afterwards", white_lost(out, both) == 0, white_lost(out, both))
 
+# ---- two joined balloons, thin writing (mostly soft edge), and the cut between them runs along the top of a letter of the lower one
+up, low = oval(270, 330, 180, 90), oval(330, 480, 190, 85)
+both = up | low
+side = np.zeros((H, W), bool)
+side[500:600, 420:560] = True
+side &= ~both
+for soft in (0.5, 0.9, 1.3):
+    pic = ground()
+    pic[side] = PALE
+    pic[both] = 255
+    pic, b1 = words(pic, 250, 315, ["THE BAKER", "WAKES AT TWO"], soft)
+    pic, b2 = words(pic, 330, 480, ["NO BREAD", "BEFORE SUNRISE"], soft)
+    ink = (pic.astype(int).sum(axis=2) < 380) & both
+    row = b2[1] + int(np.nonzero(ink[b2[1]:b2[3], b2[0]:b2[2]].any(axis=1))[0][0])
+    first = np.mgrid[:H, :W][0] <= row
+    out, white, _n = erase(pic, [both & first, both & ~first | side], [(b1, 0), (b2, 1)])
+    stays = int((ink & (np.abs(out.astype(int) - pic).sum(axis=2) < 30)).sum())
+    say(f"thin writing that touches the cut between two joined balloons (edge {soft}): no letter of it stays", stays == 0, stays)
+
+# ---- thin writing in a balloon that runs out into the white gap, a dark streak of the drawing under the corner of its box: the drawing stays
+alone = oval(300, 400, 150, 70)
+side = np.zeros((H, W), bool)
+side[330:400, 420:480] = True
+side &= ~alone
+for soft in (0.9, 1.3):
+    pic = np.zeros((H, W, 3), np.uint8) + np.array((158, 112, 58), np.uint8)
+    pic[side] = PALE
+    pic[GAP[0]:GAP[1]] = 255
+    pic[alone] = 255
+    pic, _box = words(pic, 300, 400, ["THE BAKER", "WAKES AT TWO"], soft)
+    box = [177, 351, 422, 446]
+    pic[354:364, 180:185] = (46, 24, 20)
+    out, _w, _n = erase(pic, [alone | side], [(box, 0)])
+    lost = int((np.abs(out.astype(int) - pic).sum(axis=2) > 24)[~ip.dilate(alone | side, 2)].sum())
+    say(f"thin writing beside a dark streak of the drawing (edge {soft}): the drawing stays", lost == 0, lost)
+
 # ---- a coloured paper, the same way
 pic = ground()
 pic[wedge] = PALE

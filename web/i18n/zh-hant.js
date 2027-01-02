@@ -628,6 +628,7 @@ i18nPack("zh-hant", {
     "srv.page": "第 {page} 頁：{msg}",
     "srv.letterAgain": "重新嵌字：{msg}",
     "srv.memoryFull": "有一個頁面太大，顯示卡的記憶體放不下",
+    "srv.cardFull": "剛才顯示卡的剩餘記憶體不夠；請關閉其他使用顯示卡的程式後再試，什麼都沒遺失",
     "srv.failed": "專案處理失敗",
     "srv.textTooLong": "文字太長，分成四份翻譯模型也放不下（每份約 {tokens} 個 token，模型的 {ctx} 中可用 {limit}）：請加大模型的上下文（config.toml 裡的 llm.ctx），或把頁面切成兩頁，然後繼續本專案",
     "srv.needPicture": "這些頁面要由翻譯模型來辨識，需要把每個文字區塊的圖片傳給它，但本專案不允許頁面圖片：請安裝此語言的辨識器（python tools/install.py），或開啟「{name}」",

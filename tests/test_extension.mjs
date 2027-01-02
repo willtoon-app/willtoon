@@ -2,7 +2,9 @@
 // The browser extension as it lies in its folder (no browser needed): it asks for no more than it needs, every text is there in every
 // language and fits the stores, nothing in it comes from elsewhere. How it works in a real browser: tests/ui_extension.js.
 // Usage: node tests/test_extension.mjs
+import { execFileSync } from "node:child_process";
 import fs from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import vm from "node:vm";
 import { fileURLToPath } from "node:url";
@@ -41,6 +43,21 @@ for (const l of LANGS) {
   check(/\$MENU\$/.test(v.how) && t.how.placeholders?.menu?.content === "$1" && /\$SITE\$/.test(v.askText) && t.askText.placeholders?.site?.content === "$1" && /\$SITE\$/.test(v.noText) && t.noText.placeholders?.site?.content === "$1", l + ": the places for the menu's words and the site's address");
   check(!Object.values(v).some((x) => !x.trim() || /[—–<>]|\.\.\.|\bAPI\b|encrypt|permission/i.test(x)), l + ": plain words"); if (l !== "en") check(Object.keys(v).every((k) => v[k] !== en[k].message), l + ": nothing left in English");
 }
+
+// ---- the same for Chrome and Edge: the zips their stores get
+{ const to = fs.mkdtempSync(path.join(process.env.TMPDIR || os.tmpdir(), "wx-")), pack = (store) => { execFileSync("python3", [path.join(EXT, "..", "tools", "make_extension.py"), "--out", to, "--for", store], { stdio: "ignore" }); const zip = path.join(to, fs.readdirSync(to).find((f) => f.endsWith(`-${store}.zip`))), dir = path.join(to, store); execFileSync("python3", ["-m", "zipfile", "-e", zip, dir]); return dir; };
+  const list = (d) => fs.readdirSync(d, { recursive: true }).map(String).filter((f) => fs.statSync(path.join(d, f)).isFile()), at = (d, f) => fs.readFileSync(path.join(d, f));
+  const fox = pack("firefox"), c = pack("chrome"), M = JSON.parse(at(c, "manifest.json"));
+  check(same(list(fox), files) && files.every((f) => at(fox, f).equals(at(EXT, f))), "for Firefox: the folder as it is");
+  check(same(M.permissions, ["contextMenus", "activeTab", "scripting", "storage"]) && M.background.service_worker === "background.js" && !M.background.scripts && !M.browser_specific_settings && Number(M.minimum_chrome_version) >= 116, "for Chrome: its own names of the same rights");
+  const rest = ({ permissions, background, browser_specific_settings, minimum_chrome_version, ...x }) => JSON.stringify(x); check(rest(M) === rest(m), "... and nothing else differs in the manifest: no website asked for at installing, the same one page of ours");
+  check(files.filter((f) => !/^(manifest\.json|_locales\/)/.test(f)).every((f) => at(c, f).equals(at(EXT, f))), "... the very same scripts and pages");
+  check(same(fs.readdirSync(path.join(c, "_locales")), [...LANGS.filter((l) => l !== "pt"), "pt_BR", "pt_PT"]), "... every language, under the names Chrome has for them"); const quote = (x) => /[“„«「]\s?([^“”„«»「」]+?)\s?[”“»」]/.exec(x)[1];
+  for (const l of fs.readdirSync(path.join(c, "_locales"))) { const a = JSON.parse(at(c, `_locales/${l}/messages.json`)), b = text(l.replace(/^pt_.*/, "pt")), qa = quote(a.askText.message), qb = quote(b.askText.message);
+    check(qa !== qb && a.askText.message.replace(qa, qb) === b.askText.message && Object.keys(b).every((k) => k === "askText" || a[k].message === b[k].message), `${l}: only the words of the browser's own question differ (${qa})`); }
+  const e = pack("edge"), words = (d, l) => quote(JSON.parse(at(d, `_locales/${l}/messages.json`)).askText.message), other = fs.readdirSync(path.join(e, "_locales")).filter((l) => words(e, l) !== words(c, l));
+  check(same(list(e), list(c)) && list(c).every((f) => String(at(e, f)) === String(at(c, f)) || (/^_locales\//.test(f) && String(at(c, f)).replace(words(c, f.split(path.sep)[1]), () => words(e, f.split(path.sep)[1])) === String(at(e, f)))) && other.length === 11, `for Edge: the one for Chrome, only Edge's own words of the question where they differ (${other})`);
+  fs.rmSync(to, { recursive: true, force: true }); }
 
 // ---- what is a picture, and what only says so
 const box = vm.createContext({ Uint8Array, atob, Blob, String, URL }); vm.runInContext(read("picture.js"), box); const P = vm.runInContext("wtPicture", box), b = (...x) => new Uint8Array(x.flatMap((y) => (typeof y === "string" ? [...y].map((c) => c.charCodeAt(0)) : y)));

@@ -17,7 +17,8 @@ test can read who was on the card when.
       The stand-in page worker (tests/fake_worker). For typeset it holds FAKE_CARD_SIDE_MB from its start to its end,
       the first FAKE_CARD_SIDE_S seconds before lettering (the leftover check's manga-ocr + layout model,
       worker/typeset.check_left). FAKE_CARD_EMPTY=first: detect finds nothing on the project's first page (an empty page:
-      it is lettered before the translator model's first load).
+      it is lettered before the translator model's first load). FAKE_CARD_SAYS = "<cmd>|<text>": that command fails
+      with this error text.
 """
 import json
 import os
@@ -132,6 +133,10 @@ def _empty_first(d, pages):
 def worker():
     cmd, d, pages = sys.argv[1], sys.argv[2], sys.argv[3:]
     card = os.environ.get("FAKE_CARD") or ""
+    fails, _, text = (os.environ.get("FAKE_CARD_SAYS") or "").partition("|")
+    if fails == cmd:
+        print(json.dumps({"error": text}), flush=True)
+        sys.exit(1)
     me = None
     if card and cmd == "typeset":
         me = f"typeset.{os.getpid()}"

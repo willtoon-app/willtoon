@@ -33,7 +33,8 @@ import time
 
 from . import art_plan, config, draw
 from . import who as who_mod
-from .llm import Busy
+from .gpu import SIDE_WHY
+from .llm import Busy, CardFull
 
 REST = ("done", who_mod.AWAITING)      # the states in which a project's second round works
 OUT = (".png", "_fit.json", "_facts.json", "_left.json")   # what a lettering writes: out/<page>…
@@ -109,9 +110,12 @@ class _View:
 
     def chat(self, jid, messages, max_tokens=2000, schema=None, name="comic_page", temperature=0.3):
         later, jobs, t0 = self._later, self._jobs, time.time()
-        turn = jobs._chat_turn()
+        turn, full = jobs._chat_turn(), 0   # full: no new try before this moment (the card was full at the last load)
         while True:
             later._called_off()
+            if time.time() < full:
+                time.sleep(min(jobs.poll, 1.0))
+                continue
             side = jobs._load_wait()
             why = side or ""
             if not side:
@@ -121,11 +125,18 @@ class _View:
                     with later._asking():
                         out = jobs.llm.complete(messages, max_tokens=max_tokens, schema=schema, name=name, temperature=temperature)
                     later._waits("")
+                    jobs._full.pop(jid, None)
                     return out
                 except Busy as e:
                     if not e.wait:
                         raise RuntimeError(str(e)) from None
                     why = str(e)
+                except CardFull:
+                    later._called_off()
+                    wait = jobs._full_again(jid)
+                    if wait is None:
+                        raise
+                    full, why = time.time() + wait, SIDE_WHY
                 except Exception:
                     later._called_off()
                     if not later._was_cut():   # (a stage took the card while it was asked: asked again)

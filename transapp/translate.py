@@ -1822,6 +1822,15 @@ def piece_room(units):
     return min(PIECE_TOKENS, 200 + 16 * len(units) + 2 * sum(len(str(u.get("src") or "")) for u in units))
 
 
+_ESCAPE = re.compile(r'\\(u[0-9a-fA-F]{4}|["\\/nrt]|[bf](?![^\W\d_]))|\\(?=([^\W\d_])?)')   # (\b and \f: control characters, no comic has them)
+
+
+def _known_escapes(t):
+    """The answer with no backslash JSON does not know: one unknown made the whole object unreadable, and all pieces behind it kept the finder's
+    text. Before a letter it is a line break that lost its n to the word behind it ("bread\\every day" for "bread\\nevery day"), else it means nothing (\\')."""
+    return _ESCAPE.sub(lambda m: m[0] if m[1] else "\\n" if m[2] else "", t)
+
+
 _NEXT_KEY = re.compile(r'\s*,?\s*(?=")')
 _COLON = re.compile(r"\s*:\s*")
 _VALUE_ENDS = re.compile(r'\s*(?:}|,\s*"[^"\d]{0,12}\d{1,4}"\s*:)')
@@ -1850,7 +1859,7 @@ def parse_pieces(answer, numbers):
     (a reasoning model's <think> part and a code fence removed); keys may be "3", 3 or "Piece 3"; why names what is
     missing (no object, none of the numbers, missing pieces). An object that does not parse, or has no end (BROKE_OFF), still
     gives the pieces that stand whole in it."""
-    t = _strip_answer(answer)
+    t = _known_escapes(_strip_answer(answer))
     obj = None
     for s in [i for i, ch in enumerate(t) if ch == "{"]:
         depth, ins, esc = 0, False, False
@@ -1957,8 +1966,11 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     In Japanese and Chinese a copy that has the finder's letters in a muddle keeps the finder's text (checks.jumbled, "put_back" too), and
     what a copy says a second time by a slip goes out again (checks.said_again, "put_back" too).
     Last, in Japanese, Korean and Chinese: where the text is still not the finder's, and the app's own reader had read exactly the finder's letters
-    there (the layout's "reader_saw"), the finder's text stays (checks.finder_was_right; "put_back" too while checks.THIRD_MARK); where that reader says a third thing,
-    the text stays as it is and, in the languages of checks.THREE_TEXTS, only gets the mark (checks.three_texts, "put_back").
+    there (the layout's "reader_saw"; of several lines together where it took them for one text, checks.read_as_one), the finder's text stays (checks.finder_was_right;
+    "put_back" too while checks.THIRD_MARK); where that reader had read exactly the copy's letters and the finder's went back into it, the copy
+    stays as it came (checks.copy_was_right; "put_back" as before); where it says a third thing, the text stays as it is and, in the languages of
+    checks.THREE_TEXTS, only gets the mark (checks.three_texts, "put_back"). A day's number the copy took for the letter that looks like it
+    goes back (checks.day_back, "put_back"); a text that says "not" less often than the finder's only gets the mark (checks.lost_not, "put_back").
     An empty answer, none, or the instructions coming back keep the finder's text. Tiny lettering (TINY_PX, EMPTY_PX, TINY_SHARE: the lines on a
     drawn phone, a sign far off) needs both readings, for a reader makes up a likely text where it cannot read one: what the copy does not say
     too (checks.unconfirmed), an empty answer among it, starts as "keep original" (keep_why "tiny"); with no answer at all, or where the
@@ -2000,6 +2012,10 @@ def apply_piece_reading(lay, texts, src, how="translator"):
 
     def once(u, copy, seen):   # (a sound is said as often as it is drawn)
         return copy if sep or u.get("kind") == "sfx" else checks.said_again(copy, seen)
+
+    def borrowed(copy, old, others):   # (words of another piece in this copy, down to a short sound: the finder did not see them here)
+        a, b = L(copy), L(old)
+        return any(len(now) >= checks.SEEN_FEW and now in a and now not in b for _seen, now, _shown in others) or checks.only_its_own(copy, sep.join(old.split()), others, sep) != copy
     reader = [({_int(i) for i in g["blocks"]}, g["src"]) for g in _dicts(lay.get("reader_saw")) if isinstance(g.get("blocks"), list)
               and isinstance(g.get("src"), str) and g["src"].strip()] if src in checks.THIRD_LOOK else []
     us = dict(piece_units(lay))
@@ -2048,15 +2064,25 @@ def apply_piece_reading(lay, texts, src, how="translator"):
         texts_of[k], back[k] = (rows[k][2], now), q is None or now != rows[q][3]
     letters = {k: (L(a), L(b)) for k, (a, b) in texts_of.items()}
     lost = {k for k, q in moved.items() if q is None}   # (their own words can stand in any copy, a close-up that shows them or not)
-    for k, (u, ids, old, _new, _now, _parts) in rows.items():
+    held, agreed = {k: {_int(i) for i in u["blocks"]} for k, u in us.items() if isinstance(u.get("blocks"), list)} if reader else {}, set()
+    for bs, text in reader:   # (where the app's own reader took several lines for one text: held against the finder's texts of all these lines)
+        lines = [k for k, ids in held.items() if ids & bs]
+        if len(lines) > 1 and set().union(*(held[k] for k in lines)) == bs:
+            said = [rows[moved.get(k, k)][3] if k in rows and moved.get(k, k) is not None else texts_of[k][0] for k in lines]
+            agreed |= {lines[i] for i in checks.read_as_one([texts_of[k][0] for k in lines], said, text)}
+    for k, (u, ids, old, copy, _now, _parts) in rows.items():
         others, tiny = [(*v, q in lost or _in_close_up(u, where[q])) for q, v in letters.items() if q != k], small(k, TINY_PX)
         mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), others, sep)
         new = checks.cut_short(mine, sep.join(old.split()), [now for q, (_seen, now) in letters.items() if q != k], sep) or old   # (nothing of its own in it: the finder's text)
-        saw, whole = third_text(ids)
+        saw, whole = (old, False) if k in agreed else third_text(ids)
         third, unsure = checks.finder_was_right(new, old, saw), whole and src in checks.THREE_TEXTS and checks.three_texts(new, old, saw)
         once_only = back[k] or unsure or new != mine   # (words read once only)
         if third:
             new = sep.join(old.split())
+        elif whole and k not in moved and checks.copy_was_right(new, copy, old, saw) and not borrowed(copy, old, others):
+            new = copy   # (the mark stays: once_only)
+        day = checks.day_back(new, old, src)
+        once_only, new = once_only or day != new or checks.lost_not(day, old, src), day
         u["src_finder"], u["src"] = old, new
         u.pop("put_back", None)
         if once_only or third and checks.THIRD_MARK:

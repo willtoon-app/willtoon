@@ -628,6 +628,7 @@ i18nPack("zh-hans", {
     "srv.page": "第 {page} 页：{msg}",
     "srv.letterAgain": "重新嵌字：{msg}",
     "srv.memoryFull": "有一个页面太大，显卡的显存放不下",
+    "srv.cardFull": "刚才显卡的剩余显存不够；请关闭其他使用显卡的程序后再试，什么都没丢",
     "srv.failed": "项目处理失败",
     "srv.textTooLong": "文字太长，分成四份翻译模型也放不下（每份约 {tokens} 个 token，模型的 {ctx} 中可用 {limit}）：请加大模型的上下文（config.toml 里的 llm.ctx），或把页面切成两页，然后继续本项目",
     "srv.needPicture": "这些页面要由翻译模型来识别，需要把每个文字块的图片发给它，但本项目不允许页面图片：请安装此语言的识别器（python tools/install.py），或打开“{name}”",
