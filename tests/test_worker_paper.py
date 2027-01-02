@@ -491,6 +491,52 @@ said, blocks = first_reading("ja")
 check(said == [{"page": "001", "said": [["lat", "WHERE ARE YOU GOING"]]}], f"the text in the paper box is looked at, the lettering on the art is not ({said})")
 check(len(blocks) == 2 and all(b["bubble"] is None for b in blocks), f"the layout of a Japanese page has the model's balloons only, as before ({[b['bubble'] for b in blocks]})")
 
+# ---- a balloon with two heavy rows: an inner box between them looks like a balloon of its own; read, it says what smaller boxes say already
+def banded(words):
+    """detect() on such a page with a made-up layout model and reader; `words`: what is read in the inner box -> the page's layout and balloon map."""
+    pic, d = page()
+    d.rectangle((60, 60, 420, 360), fill=255, outline=0, width=4)
+    d.rectangle((64, 150, 416, 162), fill=0)
+    d.rectangle((64, 262, 416, 274), fill=0)
+    big, inner, rows = [80, 80, 400, 340], [150, 178, 330, 246], [[160, 176, 320, 204], [160, 220, 320, 248]]
+    for r in rows:
+        text_lines(d, r, lines=1)
+    mask = np.zeros((pic.height, pic.width), bool)
+    mask[64:357, 64:417] = True
+    saying = {tuple(big): "WE LEAVE", tuple(inner): words, tuple(rows[0]): "TODAY WE WILL", tuple(rows[1]): "COME BACK SOON"}
+    texts = [{"cls": "text", "score": 0.9 - 0.1 * k, "bbox": list(b), "mask": None} for k, b in enumerate((big, inner))]
+    found = [{"cls": "text", "score": 0.5, "bbox": list(b), "mask": None, "bubble": 0, "parent": None, "vertical": False} for b in rows]
+    was = dt.load_layout, dt.layout_items, dt.ocr_mod.load, dt.ocr_mod.pick, dt.split_columns
+    sizes = {}
+
+    def columns_(im_, ts, *_a):   # (the rows the page's own search finds later come in here)
+        ts = ts + [dict(t) for t in found]
+        sizes["in"] = [tuple(int(v) for v in t["bbox"]) for t in ts]
+        return ts
+    with tempfile.TemporaryDirectory() as job:
+        os.makedirs(os.path.join(job, "src"))
+        pic.convert("RGB").save(os.path.join(job, "src", "001.png"))
+        with open(os.path.join(job, "job.json"), "w", encoding="utf-8") as f:
+            json.dump({"options": {"src": "en", "dst": "vi"}}, f)
+        dt.load_layout = lambda mdir: None
+        dt.layout_items = lambda model, pic_, **_: [{"cls": "bubble", "score": 0.8, "bbox": [60.0, 60.0, 420.0, 360.0], "mask": mask.copy()}] + [dict(t) for t in texts]
+        dt.ocr_mod.pick = lambda s_, wish, mdir: "manga-ocr"
+        dt.ocr_mod.load = lambda engine, mdir: lambda crops, info=None: [saying[b] for b in sizes["in"]]
+        dt.split_columns = columns_
+        try:
+            with contextlib.redirect_stdout(io.StringIO()):
+                dt.detect(job, [])
+        finally:
+            dt.load_layout, dt.layout_items, dt.ocr_mod.load, dt.ocr_mod.pick, dt.split_columns = was
+        with open(os.path.join(job, "layout", "001.json"), encoding="utf-8") as f:
+            return json.load(f), np.array(Image.open(os.path.join(job, "masks", "001_bubbles.png")))
+
+
+lay, on = banded("NOT NOW PLEASE")
+check(len(lay["bubbles"]) == 2 and on[212, 240] == 2 and on[100, 240] == 1 and "cut" not in lay["bubbles"][1], f"an inner box with words of its own keeps the balloon cut out for it ({len(lay['bubbles'])}, {on[212, 240]})")
+lay, on = banded("TODAY WE WILL COME BACK SOON")
+check(len(lay["bubbles"]) == 1 and set(np.unique(on[70:350, 70:410])) == {1} and {b["bubble"] for b in lay["blocks"]} == {0}, f"its words are read already: one balloon, whole ({len(lay['bubbles'])}, {np.unique(on)}, {[b['bubble'] for b in lay['blocks']]})")
+
 # ---- profiles
 check(langs.SOURCES["ko"].paper_boxes and langs.SOURCES["en"].paper_boxes and not langs.SOURCES["ja"].paper_boxes,
       "paper boxes for Korean / English pages; Japanese pages keep the layout model's balloons only")

@@ -662,6 +662,8 @@ for copy, seen, reader, src, more, want, why in (
         ("窯の火を見てくるすぐ戻る", SEEN, "窯の火を消してくる", "ja", ("すぐ戻る", "すぐ戻る"), ("窯の火を消してくるすぐ戻る", False), "a line of two blocks, both read by the reader"),
         ("Bake the head now", "Bake the\nbread now", "Bake the broad now", "en", None, ("Bake the head now", False), "... three texts in a spelled script: no mark"),
         ("내일 방을 구울게", "내일 빵을\n구울게", "내일 봉을 구울게", "ko", None, ("내일 방을 구울게", False), "three texts in Korean: no mark"),
+        ("내일 방을 구울게 언니", "내일 빵을\n구울게 언니", "내일 빵을 구울개 언니", "ko", None, ("내일 방을 구울게 언니", True), "... but the reader has the finder's word where the copy has another: marked, the copy stays"),
+        ("她把麵包賣了再回家", "她把麵包\n買了再回家", "她把麵包買了再回冢", "zh-hant", None, ("她把麵包賣了再回家", True), "... in Traditional Chinese"),
         ("窯の火を見てくるすぐ戻る", SEEN, "窯の火を消してくる", "ja", ("すぐ戻る", "すぐ帰る"), ("窯の火を見てくるすぐ戻る", True), "two blocks, the reader has one of them otherwise: a third text"),
         ("窯の火を見てくるすぐ戻る", SEEN, "窯の火を消してくる", "ja", ("すぐ戻る", None), ("窯の火を見てくるすぐ戻る", False), "... one of them not: the copy"),
         ("窯の火を見てくる", "窯の火を", [{"blocks": [1, 2], "src": "窯の火を消してくる"}], "ja", ("消してくる", None), ("窯の火を消してくる", False), "the reader has one block where the finder boxed each row"),
@@ -770,7 +772,7 @@ got = side_by_side(["トン" + LATE[0], "トン"], LATE, ["トン" + LATE[0], "�
 check(got == LATE, f"... a sound of two letters drawn beside it ({got})")
 
 KEPT, translate.checks.THREE_TEXTS = translate.checks.THREE_TEXTS, ("ko",)
-check(third("窯の火を見てくる", SEEN, "窯の火を消してくろ")[:2] == ("窯の火を見てくる", False) and third("窯の火を見てくる", SEEN, "窯の火を消してくる")[:2] == ("窯の火を消してくる", False)
+check(third("窯の火を見てくる", SEEN, "窯の火を貸してくる")[:2] == ("窯の火を見てくる", False) and third("窯の火を見てくる", SEEN, "窯の火を消してくる")[:2] == ("窯の火を消してくる", False)
       and third("내일 빵을 구울게", "내일 빵을 나눌게", "내일 방을 나눌게", "ko")[:2] == ("내일 빵을 구울게", True), "the mark for three texts is a list of languages: Korean alone")
 translate.checks.THREE_TEXTS = KEPT
 check(third("朝に見てくる", "朝になったら窯の火を\n消してくる", "朝になったら窯の火を消してくる")[:2] == ("朝になったら窯の火を消してくる", True), "the finder's text goes back without a mark of its own, but a mark for another reason (the copy left words out) stays")

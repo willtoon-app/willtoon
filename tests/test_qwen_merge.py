@@ -744,6 +744,21 @@ for above, joint in ((2, 60), (2, 68), (4, 60)):
     drawn = [dict(f, kind="sfx") if i == 1 else f for i, f in enumerate(finds)]
     check(M.on_rows(lay, drawn, im, bl) is drawn, "... a drawn sound among them: the same")
     check(M.on_rows(lay, finds, im, None) is finds and M.on_rows(lay, finds[:1], im, bl) is not None and M.on_rows(dict(lay, bubbles=[]), finds, im, bl) is finds, "... no map, one find, no balloon: no fault")
+# (its rows counted too close together: a box one row too high, and the balloon was cut beside the joint, through the lower one's sentence. Seen on a
+# drawn page on 01-02)
+for above, many, joint, close in ((1, 7, 52, 0.75), (2, 4, 52, 0.7), (1, 5, 68, 0.7)):
+    ys = [100 + 25 * i for i in range(above)]
+    ys += [ys[-1] + joint + 25 * i for i in range(many - above)]
+    a, b, c, d = ys[0] - 30, ys[above - 1] + 20 + 0.36 * joint, ys[above] - 0.36 * joint, ys[-1] + 50
+    shape = oval(230, (a + b) / 2, 120, (b - a) / 2) | oval(260, (c + d) / 2, 125, (d - c) / 2)
+    lay, finds, im, bl = grown_two(shape, [(230 if i < above else 260, y) for i, y in enumerate(ys)], [1] * many)
+    top, own = finds[0]["box"][1], [dict(f, box=[f["box"][0], y - 4.0, f["box"][2], y + 24.0]) for f, y in zip(finds, ys)]
+    finds = [dict(f, box=[f["box"][0], top + close * (f["box"][1] - top), f["box"][2], top + close * (f["box"][3] - top)]) for f in finds]
+    cut, at = M.cut_joined(lay, finds, im, bl)
+    check(len(cut["bubbles"]) == 2 and M.balloon_at(finds[above]["box"], cut["bubbles"], at) == 0, f"{above} row(s) and {many - above} in two joined balloons, counted too close: by its boxes two, the lower one's first row in the upper one")
+    put, got = stands(lay, finds, im, bl)
+    check(got == [(0, " ".join(ROWS7[:above])), (1, " ".join(ROWS7[above:many]))], f"... the boxes on their own rows: each balloon its own words ({got})")
+    check(M.on_rows(lay, own, im, bl) is own, "... boxes that stand right: the cut is the same, none is moved")
 one = oval(245, 200, 170, 150)
 rows = [(245, y) for y in (100, 125, 150, 200, 225, 250, 275)]
 for what, shape in (("one balloon", one), ("one balloon behind a head", one & ~oval(75, 185, 50, 40))):

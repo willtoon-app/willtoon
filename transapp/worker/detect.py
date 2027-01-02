@@ -1824,10 +1824,11 @@ def detach_inner(gray, texts, bubbles):
             continue
         m = np.zeros((H, W), bool)
         m[oy:oy + sub.shape[0], ox:ox + sub.shape[1]] = sub
-        pb = p.get("bubble")
+        pb, cut = p.get("bubble"), {}
         if pb is not None and bubbles[pb].get("mask") is not None:
-            bubbles[pb]["mask"] = np.asarray(bubbles[pb]["mask"], bool) & ~m
-        bubbles.append({"cls": "bubble", "score": 0.5, "bbox": [float(v) for v in rb], "mask": m, "paper": True})
+            whole = np.asarray(bubbles[pb]["mask"], bool)
+            bubbles[pb]["mask"], cut = whole & ~m, {"cut": (pb, whole & m)}   # (for give_back)
+        bubbles.append({"cls": "bubble", "score": 0.5, "bbox": [float(v) for v in rb], "mask": m, "paper": True, **cut})
         t["bubble"], t["parent"], t["detached"] = len(bubbles) - 1, None, True
         gone.add(id(p))
     # inner boxes side by side (their heights overlap, their widths do not): in a horizontal script two texts, never
@@ -1877,6 +1878,25 @@ def detach_inner(gray, texts, bubbles):
                 continue
         out.append(t)
     return out
+
+
+def give_back(texts, bubbles):
+    """Once the boxes are read and the doubles are gone: a balloon that detach_inner cut out of another one ("cut") and that holds no
+    text now was none (its box read words of the others over again; the rows above and below had closed the "region"). Its place goes back
+    to the balloon it was cut from, or the finder's rows fall into it and one sentence is cut up. Changes `texts` and `bubbles`."""
+    for i in reversed(range(len(bubbles))):
+        if "cut" not in bubbles[i] or any(t.get("bubble") == i for t in texts):
+            continue
+        to, part = bubbles[i]["cut"]
+        bubbles[to]["mask"] = np.asarray(bubbles[to]["mask"], bool) | part & bubbles[i]["mask"]   # (what was cut out of it in turn stays with that one)
+        del bubbles[i]
+        for t in texts:
+            if t.get("bubble") is not None and t["bubble"] > i:
+                t["bubble"] -= 1
+        for b in bubbles[i:]:   # (one cut out of this one is now cut out of the balloon it was in)
+            if "cut" in b:
+                k, its = b["cut"]
+                b["cut"] = (to if k == i else k - (k > i), its)
 
 
 RULE_SEEN = 0.6       # split_at_rules trusts the line finder's gaps only where its lines hold this share of the block's ink
@@ -2622,6 +2642,7 @@ def detect(job, names):
         if not pending:
             texts, srcs = settle_inner(texts, srcs, bubbles)
             texts, srcs = drop_repeats(texts, srcs)
+            give_back(texts, bubbles)
         for t in texts:   # the big box itself dropped (a box in a box in a box) or in another balloon: a piece of its own
             par = t.get("parent")
             if par is not None and (not any(x is par for x in texts) or par["bubble"] != t["bubble"]):

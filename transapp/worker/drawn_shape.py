@@ -25,6 +25,7 @@ APART = 0.22        # the two marks' middles lie this share of the shape's width
 GAP = 0.12          # … with at least so much of it free between them …
 GAP_ALIKE, GAP_ANY = 0.6, 1.2   # … and so many times the larger one's own width: two alike (eyes), any two (an eye and an ear)
 LEVEL = 0.35        # two alike stand level: their height differs by at most this share of their distance
+LEAN = 1.0          # … any two by at most this (a head held askew); letters of two rows the reader missed lie further apart in height than across
 MIDDLE = 0.27       # the point between them lies this near (a share of the width) to the shape's middle
 ROW = 0.5           # a mark with this share of its height on the words' rows is beside them (♥ words ♥, “words”): no part of a drawing
 NEXT = 1.1          # letters of one line stand at most this many letters apart: three such marks are a line, not a drawing …
@@ -200,7 +201,7 @@ def is_drawing(im, inb, words, boxes):
             if dx < APART * w or gap < GAP * w or abs((a_[0] + a_[2] + b_[0] + b_[2]) / 4 - x0 - w / 2) > MIDDLE * w:
                 continue
             alike = min(aw, bw) >= 0.6 * max(aw, bw) and min(ah, bh) >= 0.6 * max(ah, bh)
-            if alike and dy <= LEVEL * dx and gap >= GAP_ALIKE * max(aw, bw) or gap >= GAP_ANY * max(aw, bw):
+            if alike and dy <= LEVEL * dx and gap >= GAP_ALIKE * max(aw, bw) or dy <= LEAN * dx and gap >= GAP_ANY * max(aw, bw):
                 return boxes
     return None
 

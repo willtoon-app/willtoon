@@ -251,7 +251,7 @@ def values(s, d, i, tr):
     return {
         "src": src, "tr": tr, "was": src, "text": tr, "line": tr, "after": TEXTS[s][(i + 1) % len(TEXTS[s])], "src_lang": s, "dst_lang": d, "dst": d, "lang": d, "honorifics": "drop",
         "glossary": {TEXTS[s][3]: TEXTS[d][3]}, "locked": (), "held": (TEXTS[d][3],), "bubble": kind == "bubble", "sfx": kind == "sfx",
-        "pairs": both, "pieces": TEXTS[s], "script": langs.target(d).script, "c": checks.counts(tr), "faults": ["dropped"],
+        "pairs": both, "near": both, "pieces": TEXTS[s], "script": langs.target(d).script, "c": checks.counts(tr), "faults": ["dropped"],
         "u": u, "entry": {"src": src, "tr": tr, "keep": kind == "sfx"}, "opts": {"src": s, "dst": d, "sfx": True},
         "finder": src, "now": src[:len(src) // 2], "reader": src, "big": src, "small": src[:4], "where": None, "inner": [0, 0, 9, 9], "outer": [0, 0, 99, 99], "vertical": False,
         "rows": [], "key": "h", "but": None, "copy": src[:len(src) // 2], "parts": [src[:len(src) // 2], src[len(src) // 2:]],
@@ -335,6 +335,22 @@ for s in langs.LANGS:
         if got != {n: order.index(n) for n, k in enumerate(order) if n != k}:
             wrong.append((s, order, got))
 check(not wrong, f"checks.in_the_wrong_piece: every language: every text back at its own piece, right ones stay {wrong[:3] or ''}")
+
+# (a line beside the others of its page: its own words are never taken for theirs; the words of another piece are, whole or without their end;
+# not asked of a piece of five letters or fewer: most of them may stand in a long text by chance, and then nothing changes)
+wrong, missed = [], []
+for s, d in ALL:
+    page = list(zip(TEXTS[s], TEXTS[d]))
+    for i, (src, line) in enumerate(page):
+        rest = page[:i] + page[i + 1:]
+        if checks.said_beside(src, line, rest):
+            wrong.append((s, d, i))
+        for k in (1, 2, 5):
+            other = TEXTS[d][k]
+            if i != k and len(checks._read_letters(src)) > 5 and not all(checks.said_beside(src, x, rest) for x in (other, other[:3 * len(other) // 4].rsplit(" ", 1)[0])):
+                missed.append((s, d, i, k))
+check(not wrong, f"checks.said_beside: every direction: an honest line is its own {wrong[:3] or ''}")
+check(not missed, f"checks.said_beside: every direction: another piece's line, also without its end, is seen {len(missed)} {missed[:6] or ''}")
 
 # ---- 3. what the line check says: nothing hard about an honest line, "source_lang" or "echo" about the source given back
 wrong, missed = [], []

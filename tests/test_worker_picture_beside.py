@@ -5,6 +5,7 @@ No model is loaded: pictures drawn here, a stand-in paints."""
 import os
 import sys
 
+import cv2
 import numpy as np
 from PIL import Image, ImageDraw, ImageFont
 
@@ -44,19 +45,20 @@ def burst(cx, cy, r0, r1, n):
 
 
 def erased(im, box, balloon):
-    """The page's own erase of one text under its box, in the balloon whose map is `balloon`; the eraser model's stand-in smears."""
+    """The page's own erase of one text under its box (or of several, a list of boxes), in the balloon whose map is `balloon`; the eraser model's stand-in smears."""
     def smear(c, k):
         new = c.copy()
         new[k] = SMEAR
         return new
-    x0, y0, x1, y1 = box
+    boxes = box if isinstance(box, list) else [box]
     tl = np.zeros((H, W), np.int32)
-    tl[y0:y1, x0:x1] = 1
+    for i, (x0, y0, x1, y1) in enumerate(boxes):
+        tl[y0:y1, x0:x1] = i + 1
     ys, xs = np.nonzero(balloon)
-    piece = {"id": 1, "bbox": list(box), "bubble": 0, "kind": "bubble"}
+    pieces = [{"id": i + 1, "bbox": list(b), "bubble": 0, "kind": "bubble"} for i, b in enumerate(boxes)]
     lay = {"w": W, "h": H, "bubbles": [{"bbox": [int(xs.min()), int(ys.min()), int(xs.max()) + 1, int(ys.max()) + 1], "score": 0.9}],
-           "blocks": [{**piece, "vertical": False, "src": "words"}], "units": [{**piece, "blocks": [1]}]}
-    return ip.erase_picture(im, lay, tl, balloon.astype(np.uint8), ip.dilate(tl > 0, 2), [1], smear)[0]
+           "blocks": [{**p, "vertical": False, "src": "words"} for p in pieces], "units": [{**pieces[0], "blocks": [p["id"] for p in pieces]}]}
+    return ip.erase_picture(im, lay, tl, balloon.astype(np.uint8), ip.dilate(tl > 0, 2), [p["id"] for p in pieces], smear)[0]
 
 
 def off(a, b, where=None, much=60):
@@ -171,5 +173,107 @@ check(not beside(NOTCH, INK, PAGE, INK, 8), "... and at a line 8 px thick")
 check(not beside(STROKE, NAVY, NAVY, NAVY), "a stroke reaching in from a ground of its own colour: a letter")
 check(not beside(STROKE, BRICK, PAGE, INK, 3), "a stroke in another colour than the other letters: a letter")
 check(not beside(NOTCH, NAVY, NAVY, INK, on_map=True), "a notch the balloon's map holds: no picture beside it")
+
+# ---- a balloon without an outline right beside a panel's edge, white gutter behind it: the bits of the drawing between the two lie under its
+# rows' boxes, next to its map, closed in by white like a letter the map leaves out
+OVAL, GUTTER = (130, 40, 390, 260), 383
+GROUNDS = {"an orange": np.stack([226 + XX // 60, 150 + YY // 30, 70 + XX // 50], axis=2), "a dark red": np.stack([110 + XX // 60, 34 + YY // 60, 28 + XX // 70], axis=2)}
+ROWS = [("MOON", 260, 72, (200, 54, 320, 77)), ("RAIN AND", 260, 112, (160, 97, GUTTER, 117)), ("A LONG DAY", 260, 150, (146, 134, 380, 155)), ("AT HOME", 260, 190, (160, 185, GUTTER, 203))]
+whole = shape("ellipse", OVAL) & (XX < GUTTER)
+uneven = whole & ~((XX < 260) & ip.dilate(~whole, 5))   # (its map ends at the edge on the right and short of it on the left)
+font = {"font": ImageFont.truetype(FONT, 28), "anchor": "mm"}
+SPIKE = ("polygon", [(352, 74), (384, 84), (384, 89), (366, 92)])   # (a spike of the balloon up to the gutter: the drawing below it is shut in)
+for name, g, spikes in [(n, g, []) for n, g in GROUNDS.items()] + [("a shut-in bit of an orange", GROUNDS["an orange"], [SPIKE])]:
+    bare = drawn(g, ("rectangle", (GUTTER, 0, W, H), {"fill": (255, 255, 255)}), ("ellipse", OVAL, {"fill": (255, 255, 255)}), *[(*p, {"fill": (255, 255, 255)}) for p in spikes])
+    page = drawn(bare, *[("text", (x, y), {"text": t, "fill": INK, **font}) for t, x, y, _b in ROWS])
+    its = uneven | np.logical_or.reduce([shape(*p) & (XX < GUTTER) for p in spikes] + [uneven])
+    got = erased(page, [b for *_x, b in ROWS], its)
+    tell, ip.drawing_past = ip.drawing_past, lambda *a: None
+    plain = erased(page, [b for *_x, b in ROWS], its)   # (the same erase, the drawing not told from a letter)
+    ip.drawing_past = tell
+    picture = np.abs(bare - g.astype(int)).sum(axis=2) < 30
+    under = np.zeros((H, W), bool)
+    for *_x, (x0, y0, x1, y1) in ROWS:
+        under[y0:y1, x0:x1] = True
+    check((picture & under).sum() > 60, f"(the scene: {(picture & under).sum()} px of the drawing under the rows' boxes)")
+    other = (got != plain).any(axis=2)
+    check(other.any() and (got[other] == page[other]).all(), f"... only px put back as drawn tell it from the erase without that ({other.sum()} px)")
+    check(off(got, bare, picture) <= 25, f"{name} ground between a balloon and its panel's edge is as drawn ({off(got, bare, picture)} px painted over)")
+
+# ---- what tells that drawing from a letter the map leaves out (drawing_past), one question at a time: white left of x = 300, the map left of x = 290,
+# the text's box up to x = 330
+def past(colour, letters=INK, as_far_as=400, touching=False, second=None, onto=0, speck=None):
+    """A strip of `colour` from x = 300 to `as_far_as` beside a balloon whose letters are `letters`; `touching`: a stroke in the letters' colour stands on it;
+    `second`: fewer letters in a second colour stand free there, too;
+    `onto`: the strip begins that many px further left, under the map's rim;
+    `speck`: a bit of 3 x 3 px in the letters' colour, from this x on
+    -> None, or (px of the strip under the box that stay as drawn, px of the stroke that do)"""
+    sub = np.full((H, W, 3), 255, np.int32)
+    strip = (XX >= 300) & (XX < as_far_as) & (abs(YY - 150) < 12)
+    stroke = (XX >= 306) & (XX < 312) & (abs(YY - 150) < 12) & touching
+    free = (abs(XX - 200) < 4) & (abs(YY - 150) < 14)
+    sub[strip], sub[stroke] = colour, INK
+    if letters is not None:
+        sub[free] = letters
+    if second is not None:
+        also = (abs(XX - 240) < 3) & (abs(YY - 150) < 5)
+        sub[also], free = second, free | also
+    if speck is not None:
+        stroke = (XX >= speck) & (XX < speck + 3) & (abs(YY - 150) < 2)
+        sub[stroke] = INK
+    if onto:
+        rim = (XX >= 290 - onto) & (XX < 300) & (abs(YY - 150) < 12)
+        sub[rim], free, strip = colour, free | rim & (XX < 290), strip | rim & (XX >= 290)
+    under = XX < 330
+    got = ip.drawing_past(sub, strip & under, sub.sum(axis=2) < 600, free & (letters is not None), np.array([255, 255, 255]), under, 14)
+    return got if got is None else (int((got & strip & under & ~stroke).sum()), int((got & stroke).sum()))
+
+
+NEAR_INK = tuple(v + 8 for v in INK)
+check(past(BRICK) == (30 * 23, 0), f"a strip in another colour that goes on past the box: the drawing, all of it ({past(BRICK)})")
+check(past(BRICK, as_far_as=330) is None, "... one that ends under the box may be a word in a colour of its own: it goes as before")
+check(past(BRICK, as_far_as=340) is None, "... also where the box cuts a bit of it off")
+check(past(INK) is None and past(NEAR_INK) is None, "ink in the letters' colour, or nearly (an old print's is uneven): a letter, wherever it goes on to")
+check(past(INK, letters=(105, 105, 110)) is None, "paler letters of the same ink, thin ones on a soft page: a letter, too")
+check((past(BRICK, letters=(105, 105, 110)) or (0, 0))[0] > 27 * 21, "... a drawing in another ink beside such letters is still the drawing (but for its rim)")
+check(past(INK, letters=BRICK, second=INK) is None, "a few of the free letters have its colour, most have another: a letter, too")
+check(past((120, 170, 220), letters=BRICK, second=INK) == (30 * 23, 0), "free letters in two colours, ink in a third one that goes on past the box: the drawing")
+check(past(BRICK, speck=300)[1] == 0 and past(BRICK, speck=300)[0] >= 30 * 23 - 25, f"a small bit in the letters' colour between paper and drawing, a comma or an l: it goes, and nothing else ({past(BRICK, speck=300)})")
+check(past(BRICK, speck=314) == (30 * 23 - 9, 9), f"... one within the drawing is the drawing's own ({past(BRICK, speck=314)})")
+check(past(BRICK, onto=6) == (40 * 23, 0), f"bits of the drawing under the map's rim are no letters in its colour ({past(BRICK, onto=6)})")
+check(past(BRICK, letters=None) is None, "no letter stands free to compare it with: nobody can tell, it goes as before")
+check(past(BRICK, touching=True) == (22 * 23, 0), f"a letter that touches the drawing is told from it ({past(BRICK, touching=True)})")
+
+# ---- ... and on the whole page: a letter off the map that touches the drawing beside the balloon goes, and so does a word in a colour of its own there
+font = {"font": ImageFont.truetype(FONT, 28), "anchor": "mm"}
+g = GROUNDS["an orange"]
+bare = drawn(g, ("rectangle", (GUTTER, 0, W, H), {"fill": (255, 255, 255)}), ("ellipse", OVAL, {"fill": (255, 255, 255)}))
+for what, colour, bar in (("in the letters' colour on the drawing", INK, (378, 98, 380, 106)), ("in the letters' colour beside it", INK, (366, 99, 371, 114)), ("in a colour of its own beside it", (176, 20, 120), (366, 99, 371, 114))):
+    ink = drawn(np.zeros((H, W)), ("rectangle", bar, {"fill": 255})) > 127
+    page = drawn(bare, *[("text", (x, y), {"text": t, "fill": INK, **font}) for t, x, y, _b in ROWS], ("rectangle", bar, {"fill": colour}))
+    got = erased(page, [b for *_x, b in ROWS], uneven & ~ip.dilate(ink, 2))
+    left = int(((np.abs(got.astype(int) - page).sum(axis=2) < 60) & ink).sum())
+    check(left <= 3, f"a stroke {what}, which the map leaves out, goes ({left} of {ink.sum()} px left)")
+
+# ---- ... and in a balloon with red rows and a black one, beside a black drawing: a black letter that touches it
+RED = (200, 26, 30)
+bare = drawn(np.broadcast_to(INK, (H, W, 3)), ("rectangle", (GUTTER, 0, W, H), {"fill": (255, 255, 255)}), ("ellipse", OVAL, {"fill": (255, 255, 255)}))
+white = bare.sum(axis=2) > 700
+for what, bar in (("a stroke", (364, 101, 381, 105)), ("a foot", (366, 112, 380, 116))):
+    ink = (drawn(np.zeros((H, W)), ("rectangle", bar, {"fill": 255})) > 127) & white
+    page = drawn(bare, *[("text", (x, y), {"text": t, "fill": INK if k == 2 else RED, **font}) for k, (t, x, y, _b) in enumerate(ROWS)])
+    page[ink] = INK
+    got = erased(page, [b for *_x, b in ROWS], uneven & ~ip.dilate(ink, 2))
+    left = int(((np.abs(got.astype(int) - page).sum(axis=2) < 60) & ink).sum())
+    check(left <= 3, f"red rows and a black one: {what} of a black letter that touches a black drawing goes ({left} of {ink.sum()} px left)")
+
+# ---- ... and on a soft page (a scan, a page made smaller), where the rows are paler than a bold letter: its foot on a black drawing
+ink = (drawn(np.zeros((H, W)), ("rectangle", (364, 108, 380, 116), {"fill": 255})) > 127) & white
+page = drawn(bare, *[("text", (x, y), {"text": t, "fill": INK, **font}) for t, x, y, _b in ROWS])
+page[ink] = INK
+page = cv2.GaussianBlur(page, (0, 0), 0.8)
+got = erased(page, [b for *_x, b in ROWS], uneven & ~ip.dilate(ink, 2))
+left = int(((np.abs(got.astype(int) - page).sum(axis=2) < 60) & ink & (page.sum(axis=2) < 450)).sum())
+check(left <= 3, f"a soft page: a bold letter's foot that touches a black drawing goes ({left} of {ink.sum()} px left)")
 
 check.done()

@@ -69,6 +69,69 @@ check(asked == 2 and res["units"]["1"].get("faults") == ["dropped"],
 asked, res = run([h_all], h_units)
 check(asked == 1 and not res["units"]["1"].get("faults"), f"a whole one costs nothing ({asked})")
 
+# ---- a line asked again alone that comes back with the words of a line beside it. One sentence over three captions: the first
+# answer is whole, its last caption looks short, and alone the model says the first caption once more
+b_units = [{"id": 1, "kind": "text", "bubble": None, "src": "새벽부터 사람들이 모이는"},
+           {"id": 2, "kind": "text", "bubble": None, "src": "빵집 앞에서"},
+           {"id": 3, "kind": "text", "bubble": None, "src": "줄을 서 있더라도"}]
+
+
+def captions(*said, us=b_units):
+    return [{"id": u["id"], "start": u["src"][:3], "text": t} for u, t in zip(us, said)]
+
+
+def alone(first, second, us=b_units, n=3):
+    asked, r = run([captions(*first, us=us), [{"id": n, "start": us[n - 1]["src"][:3], "text": second}]], us)
+    return asked, r["units"][str(n)]["tr"], r["units"][str(n)].get("faults")
+
+
+b_first = ("Even if I have to wait in line", "at the bakery", "we love,")
+for _second, _why in (("even if I have to wait", "the beginning of the first caption"), ("Even if I have to wait in line", "the whole first caption"),
+                      ("Even if I have to wait in line...", "the same with other marks")):
+    _got = alone(b_first, _second)
+    check(_got == (2, "we love,", ["dropped"]), f"beside: {_why} is no answer, the line stays and is marked ({_got})")
+_got = alone(b_first, "everyone in town loves so much")
+check(_got == (2, "everyone in town loves so much", None), f"beside: words of its own are taken as before ({_got})")
+_got = alone((b_first[0], b_first[1], ""), "even if I have to wait")
+check(_got == (2, "even if I have to wait", ["shift"]), f"beside: a line that was empty takes it, and is marked ({_got})")
+_got = alone(("Even if I have to wait in line", "at the bakery", "Even if I,"), "even if I have to wait")
+check(_got[0] == 2 and _got[1:] in (("even if I have to wait", ["shift"]), ("Even if I,", ["dropped"])), f"beside: never without a mark ({_got})")
+_like = [{**b_units[0], "src": "빵집 앞에서 줄을 서 있더라도"}, {**b_units[1], "src": "나는 기다린다"}, b_units[2]]
+_got = alone(("Even if I have to wait in line at the bakery", "I keep waiting", "we love,"), "even if I have to wait in line", us=_like)
+check(_got == (2, "even if I have to wait in line", None), f"beside: two pieces that print the same words may say the same ({_got})")
+# (two lines asked again at once: each is held against what the other one says in the end, not against what it said before)
+_slid = [{**b_units[0], "src": "사람들이 우르르 빵집 안으로 몰려 들어갔다."}, {**b_units[1], "src": "나는 맨 뒤에 서서 빵이 나오기를 한참 기다렸다."}]
+for _rows, _said, _want, _why in (
+        (_slid, ("The crowd rushed into the bakery.", "I stood at the very back and waited for the bread."), (None, None), "two lines that had slid by one both come home"),
+        (_slid[::-1], ("I stood at the very back and waited for the bread.", "The crowd rushed into the bakery."), (None, None), "... and the other way round"),
+        (_slid, ("The crowd rushed into the bakery.", "The crowd rushed into the bakery."), (None, ["dropped"]), "the same answer for both: the first one has it, the second stays as it was")):
+    _was = ("The doors,", "The crowd rushed into the bakery," if _said[0] != _said[1] else "At the back,")[::1 if _rows is _slid else -1]
+    asked, res = run([captions(*_was, us=_rows), [{"id": n, "start": "", "text": t} for n, t in enumerate(_said, 1)]], [{**u, "id": n} for n, u in enumerate(_rows, 1)])
+    _got = [(res["units"][k]["tr"], res["units"][k].get("faults")) for k in ("1", "2")]
+    check(asked == 2 and _got == [(t if f is None else w, f) for t, f, w in zip(_said, _want, _was)], f"beside: {_why} ({_got})")
+_far = [b_units[0]] + [{"id": n, "kind": "text", "bubble": None, "src": s} for n, s in ((2, "문은 아직 닫혀 있다."), (3, "눈이 온다."), (4, "손이 시리다."))] + [{**b_units[2], "id": 5}]
+_got = alone((b_first[0], "The door is still closed.", "It is snowing.", "My hands are cold.", "we love,"), "even if I have to wait", us=_far, n=5)
+check(_got == (2, "even if I have to wait", None), f"beside: only the lines next to it count ({_got})")
+for _s, _t, _near, _yes, _why in (
+        ("줄을 서 있더라도", "even if I have to wait", [("새벽부터 모이는", "Even if I have to wait in line")], True, "English"),
+        ("줄을 서 있더라도", "même si j'attends", [("새벽부터 모이는", "Même si j’attends dehors")], True, "another apostrophe"),
+        ("줄을 서 있더라도", "даже если ждать", [("새벽부터 모이는", "Даже если ждать у пекарни")], True, "Russian"),
+        ("줄을 서 있더라도", "並んで待つとしても", [("새벽부터 모이는", "並んで待つとしても、")], True, "Japanese"),
+        ("줄을 서 있더라도", "即使要排队等", [("새벽부터 모이는", "即使要排队等着买面包")], True, "Chinese"),
+        ("Even if I wait", "줄을 서 있더라도", [("where people gather", "줄을 서 있더라도 나는")], True, "Korean"),
+        ("줄을 서 있더라도", "ever if I have to wait", [("새벽부터 모이는", "Even if I have to wait in line")], False, "one word is another"),
+        ("줄을 서 있더라도", "if I have to wait", [("새벽부터 모이는", "As if I have to waited")], False, "only whole words"),
+        ("Eh? No.", "안개가 걷히면 배가 보일 거야", [("The notice at the harbour is not new.", "안개가 걷히면 배가 보일 거야.")], True, "a short piece whose letter pairs stand in the other text by chance"),
+        ("그만해", "Stop it!", [("됐어", "Stop it!")], False, "two words are soon the same"),
+        ("待って", "等一下！", [("ちょっと", "等一下！")], False, "three characters too"),
+        ("뛰어", "Run! Run! Run!", [("달려라", "Run! Run! Run!")], False, "a chant"),
+        ("하하", "ハハハハハハハ", [("크크", "ハハハハハハハ")], False, "laughter"),
+        ("等我把面包拿来", "wait until I bring bread", [("等我把面包拿来吧", "Wait until I bring bread.")], False, "the same text read twice"),
+        ("...", "even if I have to wait", [("새벽부터 모이는", "Even if I have to wait in line")], False, "a piece without letters"),
+        ("줄을 서 있더라도", "", [("새벽부터 모이는", "Even if I have to wait in line")], False, "no line"),
+        ("줄을 서 있더라도", "even if I have to wait", [], False, "nothing beside it")):
+    check(checks.said_beside(_s, _t, _near) is _yes, f"beside: {_why}: {'the words of the line beside it' if _yes else 'a line of its own'} ({_t!r})")
+
 # ---- the check itself: a line with the first sentence only is a drop; the whole line is not
 check(checks.dropped(src_kr, one, "ko", "en") and not checks.dropped(src_kr, whole, "ko", "en"),
       "made-up lines: one sentence of two is a drop, both sentences are not")

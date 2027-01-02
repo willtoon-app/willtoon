@@ -766,6 +766,32 @@ def took_end(src, after, line, src_lang, dst_lang):
             and bool(_end_kind(ts[0]) & _end_kind(ss[-1])))
 
 
+BESIDE, BESIDE_WORDS, BESIDE_LETTERS = 3, 3, 6   # said_beside: so many pieces on either side; a line of so many words (or letters, in a script without words apart)
+
+
+def said_beside(src, line, near):
+    """True when the line of the piece `src` only says once more what a line beside it says, though the two pieces print different
+    texts. One sentence over three captions ("Even if I have to wait in line / at the bakery / we love"): the last one
+    asked again alone came back as "even if I have to wait". `near`: [(source, line), ...] of the pieces beside it. The whole line must
+    stand there, word for word, and be long enough that two texts seldom share it; two pieces with more than half their letters in
+    common, in stretches of three and more (a pair of letters is soon found in a long text), may well say the same, and so may a
+    chant ("Run! Run! Run!")."""
+    def words(t):
+        out = []
+        for w in re.findall(r"[^\W_]+", re.sub("['\u2019]", "", unicodedata.normalize("NFKC", t or "").casefold())):
+            out += [w] if _SPELT.match(w) or w.isdigit() else w
+        return out
+
+    def alike(a, b):
+        return 2 * sum(m.size for m in difflib.SequenceMatcher(None, a, b, autojunk=False).get_matching_blocks() if m.size > 2) > len(a)
+    own, said = _read_letters(src), words(line)
+    if not own or len(set(said)) < BESIDE_WORDS or not any(map(_SPELT.match, said)) and len(said) < BESIDE_LETTERS:
+        return False
+    return any(any(there[k:k + len(said)] == said for k in range(len(there) - len(said) + 1))
+               and not alike(own, _read_letters(s))
+               for s, t in near for there in [words(t)])
+
+
 def counts(text):
     """How many letters of each script a text holds: {"hangul", "kana", "han", "latin", "cyrillic", "digit"}."""
     c = {"hangul": 0, "kana": 0, "han": 0, "latin": 0, "cyrillic": 0, "digit": 0}
@@ -2472,6 +2498,7 @@ _NOT = {k: frozenset(v.split()) for k, v in {
     "ru": "не нет нету никогда ничего никто нельзя без ни",
     "uk": "не ні немає нема ніколи нічого ніхто без",
     "vi": "không đừng chưa chẳng chả chớ"}.items()}
+_STOP_WORD = {"vi": ("dừng", "ngừng", "ngưng")}   # (one mark wrong, and "dừng", stop, is "dùng", use, or "đừng", do not)
 _NOT_SIGNS = {"ja": re.compile("ない|なく|なかつ|なきや|なけれ|ませ[んぬ]|ずに|じやね|[不无]"), "zh": re.compile("[不没沒别別無无勿]"),
               "ko": re.compile("못|않|없|아[니닌닐님닙냐뇨]|지(?:는|도)?말|지마")}   # (_read_letters writes 無 as 无)
 _NOT_APART = re.compile(r"(?<![가-힣])안(?=\s|[돼되해하])")   # (Korean's short "not" counts as a word of its own only: hello, glasses and inside begin with it)
@@ -2487,8 +2514,8 @@ def _not_bare(word, src_lang):
 _NOT_BARE = {k: frozenset(_not_bare(w, k) for w in v if k != "fr" or w not in ("ne", "n")) for k, v in _NOT.items()}
 
 
-def _nots(text, src_lang, loose=False):
-    """How many words of `text` say "not", a number to compare two readings by. `loose`: the same words also where they are only written otherwise: a word broken at the row's end is one word
+def _nots(text, src_lang, loose=False, more=()):
+    """How many words of `text` say "not" (or are one of `more`), a number to compare two readings by. `loose`: the same words also where they are only written otherwise: a word broken at the row's end is one word
     ("no-" + "che" is a night), drawn out ("Nooo!", "なーい"), an accent or the apostrophe wrong, a Korean "안" with its space or without, a French
     "ne" only where nothing else says it ("on ouvre pas")."""
     signs = _NOT_SIGNS.get((src_lang or "")[:2])
@@ -2498,9 +2525,9 @@ def _nots(text, src_lang, loose=False):
         return len(signs.findall(letters)) + (0 if src_lang != "ko" else letters.count("안") if loose else len(_NOT_APART.findall(text)))
     text = re.sub(r"\bno?\s?[.°]\s?(?=\d)", "", unicodedata.normalize("NFC", text).lower())   # ("No. 5", "n° 5")
     if not loose:
-        return sum(w in _NOT.get(src_lang, ()) for w in re.findall(r"[^\W\d_]+", re.sub(r"(?<=n)\s?['’‘`´]\s?(?=t\b)", "", text)))
+        return sum(w in _NOT.get(src_lang, ()) or w in more for w in re.findall(r"[^\W\d_]+", re.sub(r"(?<=n)\s?['’‘`´]\s?(?=t\b)", "", text)))
     words = re.findall(r"[^\W\d_]+", re.sub(r"(?<=n)[\s'’‘`´ʼ＇′]{1,3}(?=t\b)", "", re.sub(r"(?<=\w)[-‐]\s*\n\s*(?=\w)", "", text)))
-    found = sum(_not_bare(w, src_lang) in _NOT_BARE.get(src_lang, ()) for w in words)
+    found = sum(w in more or _not_bare(w, src_lang) in _NOT_BARE.get(src_lang, ()) for w in words)
     return 2 * found if found else int(src_lang == "fr" and not {"ne", "n"}.isdisjoint(words))   # (a "ne" left alone is less than its "pas")
 
 
@@ -2508,8 +2535,10 @@ def lost_not(text, finder, src_lang):
     """True when the finder read one "not" more than `text` holds: one letter copied wrong ("đừng", do not, as "dùng", use) turns a sentence into its
     opposite, and it stays good language. Which reading is right cannot be told from here, so the line only gets the mark. The other way round,
     a "not" the finder did not have, says nothing: there it was the finder that had misread the word. Counted strictly and loosely (_nots), and lost
-    only if it is lost both ways: two readings that only write the same words otherwise get no mark."""
-    return bool(text and finder) and all(_nots(text, src_lang, way) < _nots(finder, src_lang, way) for way in (False, True))
+    only if it is lost both ways: two readings that only write the same words otherwise get no mark. A lost "stop" (_STOP_WORD) is one, too, but where the
+    "not" became a "stop" it is lost as well: counted without these words and with them."""
+    return bool(text and finder) and any(all(_nots(text, src_lang, way, more) < _nots(finder, src_lang, way, more) for way in (False, True))
+                                         for more in {(), _STOP_WORD.get(src_lang, ())})
 
 
 def copy_was_right(now, copy, finder, reader):
@@ -2536,6 +2565,17 @@ def three_texts(now, finder, reader):
     can tell which one is right: the text stays, the line is to be looked at. Letters only (_read_letters). Nothing read by the reader says nothing."""
     a, b, c = (_read_letters(t) for t in (now, finder, reader))
     return bool(a and b and c) and len({a, b, c}) == 3
+
+
+def two_against_one(now, finder, reader):
+    """Three different texts of one piece (three_texts), but at a place where the text and the finder part, the app's own reader has the finder's
+    letters, between the same neighbours, and not the text's: the copy read that place wrong, whatever slips the other two have elsewhere ("room"
+    for "bread", one letter in Korean). Only a sign: the line gets the mark, its text stays."""
+    a, b, c = (f"<{_read_letters(t)}>" for t in (finder, now, reader))   # (the first and the last letter have a neighbour, too)
+    if max(len(a), len(b)) > READ_MOST or not three_texts(now, finder, reader):
+        return False
+    return any(t != "equal" and a[max(0, i0 - 1):i1 + 1] in c and b[max(0, j0 - 1):j1 + 1] not in c
+               for t, i0, i1, j0, j1 in difflib.SequenceMatcher(None, a, b, autojunk=False).get_opcodes())
 
 
 def doubtful_reading(src, finder):

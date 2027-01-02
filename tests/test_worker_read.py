@@ -339,6 +339,44 @@ l2 = {"cls": "text", "bbox": [20, 42, 380, 60], "bubble": 0, "parent": top, "mas
 check(len(dt.detach_inner(g, [top, l1, l2], [{"bbox": [0, 0, 400, 200], "mask": np.ones((200, 400), bool)}])) == 3,
       "detach_inner: inner boxes stacked as lines of one text stay with their big box")
 
+# ---- an inner box between two dark rows looks like a balloon of its own; when its words turn out to be the big box's, the place goes back
+def banded():
+    """A white balloon with two dark bars, a big box over all of it, an inner one between the bars; a balloon beside it -> (grey page, texts, bubbles)."""
+    g = np.full((300, 700), 120, np.uint8)
+    g[20:280, 20:380] = 255
+    g[110:122, 20:380] = g[190:202, 20:380] = 0
+    g[140:172, 150:250:12] = g[141:172, 151:250:12] = 0
+    m, far = np.zeros(g.shape, bool), np.zeros(g.shape, bool)
+    m[20:280, 20:370], far[20:280, 420:680] = True, True   # (the layout model's map ends a little short of the paper)
+    big = {"cls": "text", "bbox": [40, 40, 360, 260], "bubble": 0, "parent": None, "mask": None}
+    inner = {"cls": "text", "bbox": [140, 136, 260, 176], "bubble": 0, "parent": big, "mask": None}
+    other = {"cls": "text", "bbox": [440, 100, 660, 180], "bubble": 1, "parent": None, "mask": None}
+    return g, [big, inner, other], [{"bbox": [20, 20, 380, 280], "mask": m, "score": 0.6}, {"bbox": [420, 20, 680, 280], "mask": far, "score": 0.6}]
+
+
+g, texts, bub = banded()
+was, far = bub[0]["mask"].copy(), bub[1]["mask"].copy()
+big, inner, other = texts
+texts = dt.detach_inner(g, texts, bub)
+check(len(bub) == 3 and inner["bubble"] == 2 and bub[2].get("paper") and not bub[0]["mask"][150, 200] and big in texts, f"(the inner box was cut out: {[t['bubble'] for t in texts]})")
+held = [b["mask"].copy() for b in bub]
+dt.give_back(texts, bub)
+check(len(bub) == 3 and inner["bubble"] == 2 and all(np.array_equal(b["mask"], k) for b, k in zip(bub, held)), "give_back: with its text still there the balloon stays cut out")
+last = {"cls": "text", "bbox": [500, 200, 600, 230], "bubble": 3, "parent": None, "mask": None}
+bub.append({"bbox": [500, 200, 600, 230], "mask": None, "score": 0.5})
+small = np.zeros(was.shape, bool)
+small[140:170, 160:240] = True
+bub[2]["mask"] = held[2] & ~small
+bub.append({"bbox": [160, 140, 240, 170], "mask": small.copy(), "score": 0.5, "paper": True, "cut": (2, small.copy())})   # (one cut out of the cut-out one)
+deep = {"cls": "text", "bbox": [160, 140, 240, 170], "bubble": 4, "parent": None, "mask": None}
+texts = [big, other, last, deep]
+dt.give_back(texts, bub)
+check(len(bub) == 4 and np.array_equal(bub[0]["mask"], was & ~small) and np.array_equal(bub[3]["mask"], small) and np.array_equal(bub[1]["mask"], far)
+      and [t["bubble"] for t in texts] == [0, 1, 2, 3] and bub[3]["cut"][0] == 0,
+      f"give_back: its text was the big box's: its place goes back, the other texts keep theirs, also one cut out of it ({[t['bubble'] for t in texts]}, {len(bub)})")
+dt.give_back([big, other, last], bub)
+check(len(bub) == 3 and np.array_equal(bub[0]["mask"], was), f"give_back: that one empty too: the balloon is whole again ({len(bub)})")
+
 # ---- title levels in one paper region are pieces of their own; real balloons stay one piece
 board = np.zeros((400, 600, 3), np.uint8)
 blocks = [{"id": 1, "bbox": [100, 50, 500, 110], "bubble": 0, "src": "여름 독서 교실 안내"},

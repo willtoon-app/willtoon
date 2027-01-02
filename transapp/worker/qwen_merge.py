@@ -414,9 +414,16 @@ def on_rows(lay, finds, im_np, blab):
     """Before part_finds: the finder counts its rows evenly down the balloon. In balloons grown together, with a wider gap between their words, its boxes
     slide off the letters and one lies across the joint: no cut was made, all the words stood in one balloon and the other stayed empty. Where a
     balloon with two finds or more shows just as many rows of letters (columns, where they are vertical) as the finds have lines, each find's box goes
-    onto its own rows; only when that parts the balloon further than the boxes as they were. -> the finds, the given list when there is none."""
+    onto its own rows; only when that parts the balloon further than the boxes as they were, or as often but between other words (a box one row too
+    high: the cut went through a sentence, its end stood in a part of its own). -> the finds, the given list when there is none."""
     from . import detect
     bubbles, new, by = lay.get("bubbles") or [], {}, {}
+
+    def parted(fs):
+        """How many balloons the cut by these finds leaves on the page, and which of the finds stand in one."""
+        cut, at = cut_joined(lay, fs, im_np, blab)
+        home = [balloon_at(f["box"], cut["bubbles"], at) for f in fs]
+        return len(cut["bubbles"]), [home.index(k) for k in home]
     for f in finds if blab is not None else ():
         if (f.get("text") or "").strip():
             by.setdefault(balloon_at(f["box"], bubbles, blab), []).append(f)
@@ -441,7 +448,8 @@ def on_rows(lay, finds, im_np, blab):
             on = (ink[k] >= rows[i][0]) & (ink[k] <= rows[j - 1][1])
             x, y = ink[0][on], ink[1][on]
             put.append(dict(f, box=[float(x.min() - pad), float(y.min() - pad), float(x.max() + 1 + pad), float(y.max() + 1 + pad)]))
-        if len(cut_joined(lay, put, im_np, blab)[0]["bubbles"]) > len(cut_joined(lay, mine, im_np, blab)[0]["bubbles"]):
+        (many, on), (was, before) = parted(put), parted(mine)
+        if many > was or many == was > len(bubbles) and on != before:
             new.update((id(f), p) for f, p in zip(mine, put))
     return [new.get(id(f), f) for f in finds] if new else finds
 

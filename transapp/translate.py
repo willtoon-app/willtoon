@@ -1969,7 +1969,8 @@ def apply_piece_reading(lay, texts, src, how="translator"):
     there (the layout's "reader_saw"; of several lines together where it took them for one text, checks.read_as_one), the finder's text stays (checks.finder_was_right;
     "put_back" too while checks.THIRD_MARK); where that reader had read exactly the copy's letters and the finder's went back into it, the copy
     stays as it came (checks.copy_was_right; "put_back" as before); where it says a third thing, the text stays as it is and, in the languages of
-    checks.THREE_TEXTS, only gets the mark (checks.three_texts, "put_back"). A day's number the copy took for the letter that looks like it
+    checks.THREE_TEXTS, only gets the mark (checks.three_texts, "put_back"), in the others where it has the finder's letters at a place the
+    text reads otherwise (checks.two_against_one). A day's number the copy took for the letter that looks like it
     goes back (checks.day_back, "put_back"); a text that says "not" less often than the finder's only gets the mark (checks.lost_not, "put_back").
     An empty answer, none, or the instructions coming back keep the finder's text. Tiny lettering (TINY_PX, EMPTY_PX, TINY_SHARE: the lines on a
     drawn phone, a sign far off) needs both readings, for a reader makes up a likely text where it cannot read one: what the copy does not say
@@ -2075,7 +2076,8 @@ def apply_piece_reading(lay, texts, src, how="translator"):
         mine = checks.only_its_own(texts_of[k][1], sep.join(old.split()), others, sep)
         new = checks.cut_short(mine, sep.join(old.split()), [now for q, (_seen, now) in letters.items() if q != k], sep) or old   # (nothing of its own in it: the finder's text)
         saw, whole = (old, False) if k in agreed else third_text(ids)
-        third, unsure = checks.finder_was_right(new, old, saw), whole and src in checks.THREE_TEXTS and checks.three_texts(new, old, saw)
+        third = checks.finder_was_right(new, old, saw)
+        unsure = whole and (src in checks.THREE_TEXTS and checks.three_texts(new, old, saw) or checks.two_against_one(new, old, saw))
         once_only = back[k] or unsure or new != mine   # (words read once only)
         if third:
             new = sep.join(old.split())

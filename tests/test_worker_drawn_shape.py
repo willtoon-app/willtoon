@@ -86,6 +86,11 @@ def side(d):      # an eye in front, an ear behind
     d.arc((400, 290, 460, 380), 60, 330, fill=INK, width=5)
 
 
+def askew(d):     # the same, the eye lower than the ear
+    d.ellipse((235, 360, 275, 410), fill=INK)
+    d.arc((400, 240, 460, 330), 60, 330, fill=INK, width=5)
+
+
 def heart(x, y, r=16, ink=(220, 60, 90)):
     return lambda d: (d.ellipse((x - r, y - r, x, y), fill=ink), d.ellipse((x, y - r, x + r, y), fill=ink),
                       d.polygon(((x - r, y - r // 2), (x + r, y - r // 2), (x, y + r)), fill=ink))
@@ -93,7 +98,7 @@ def heart(x, y, r=16, ink=(220, 60, 90)):
 
 # ---- faces: no balloon
 for what, draw, kw in (("two dots for eyes", eyes(13), {}), ("large eyes, a nose, a mouth", big_eyes, {}), ("closed eyes", closed, {}), ("glasses", glasses, {}),
-                       ("a side view: an eye and an ear", side, {}), ("dark skin, white words", eyes(15, ink=(250, 250, 250)), {"ground": (74, 46, 32), "ink": (250, 250, 250)}),
+                       ("a side view: an eye and an ear", side, {}), ("a side view, the head held askew", askew, {}), ("dark skin, white words", eyes(15, ink=(250, 250, 250)), {"ground": (74, 46, 32), "ink": (250, 250, 250)}),
                        ("a white face", eyes(13), {"ground": (255, 255, 255)}), ("words on the chin", eyes(14, 230), {"words": ((230, 440, 470, 474),)})):
     im, lay, bl, tl = shape(draw, **kw)
     before = copy.deepcopy(lay), im.copy(), bl.copy(), tl.copy()
@@ -110,6 +115,7 @@ for what, draw in (("plain", lambda d: None), ("a heart under the words", heart(
                    ("three dots under the words", lambda d: [d.ellipse((x - 7, 393, x + 7, 407), fill=INK) for x in (315, 350, 385)]),
                    ("a line of letters that was not read", lambda d: letters(d, (230, 350, 470, 384))),
                    ("a short word that was not read", lambda d: letters(d, (310, 350, 390, 384))),
+                   ("the end of one row and the start of another far below it, not read", lambda d: (d.rectangle((455, 205, 463, 237), fill=INK), letters(d, (300, 470, 340, 504)))),
                    ("specks of old paper", lambda d: [d.point((230 + 7 * i, 200 + 11 * (i % 9)), fill=INK) for i in range(34)]),
                    ("a small face beside the words' end", lambda d: (d.ellipse((330, 380, 370, 420), outline=INK, width=3), d.point((343, 395), fill=INK), d.point((357, 395), fill=INK)))):
     im, lay, bl, tl = shape(draw, ground=(255, 255, 255), oval=True, words=(W2,))

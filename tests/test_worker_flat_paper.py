@@ -61,9 +61,9 @@ def words(im, cx, cy, lines, soft=0.8):
     return (im * (1 - a)).round().astype(np.uint8), [int(xs.min()) - 6, int(ys.min()) - 6, int(xs.max()) + 7, int(ys.max()) + 7]
 
 
-def erase(im, maps, texts, stay=(), more=0, fill=0):
+def erase(im, maps, texts, stay=(), more=0, fill=0, paint=None):
     """`maps`: one per balloon; `texts`: (box, balloon). The text masks are whole boxes, as the reader gives them, `more` px wider than the texts';
-    `fill`: no boxes, the text's balloon up to that many px from its edge.
+    `fill`: no boxes, the text's balloon up to that many px from its edge; `paint`: another stand-in for the model.
     -> (the page after, white places the model was given, places it was given)"""
     blab, tlab = np.zeros((H, W), np.uint8), np.zeros((H, W), np.int32)
     for i, m in enumerate(maps):
@@ -88,10 +88,13 @@ def erase(im, maps, texts, stay=(), more=0, fill=0):
     def model(img, mask):
         given[0] += int((mask & (img.min(axis=2) > 245)).sum())
         given[1] += int(mask.sum())
+        if paint is not None:
+            return paint(img, mask)
         return np.where(mask[..., None], np.array(DRAWN, np.uint8), img)
 
-    lay = dict(w=W, h=H, blocks=blocks, bubbles=bubbles, units=[])
-    out, _ = ip.erase_picture(im, lay, tlab, blab, ip.dilate(np.isin(tlab, ids), r), ids, model)
+    lay, told = dict(w=W, h=H, blocks=blocks, bubbles=bubbles, units=[]), set()
+    out, _ = ip.erase_picture(im, lay, tlab, blab, ip.dilate(np.isin(tlab, ids), r), ids, model, told=told)
+    erase.last = lay, tlab, blab, out, told
     return out, given[0], given[1]
 
 
@@ -126,11 +129,11 @@ high = [box[0], one.nonzero()[0].min() - 14, box[2], box[3]]
 out, white, n = erase(pic, [one | arm | wedge], [(high, 0)])
 say("a text box over its upper edge: white all the same", white_lost(out, one) == 0, white_lost(out, one))
 say("... and the drawing under that box, where no letter stands, stays as it was: nothing for the model", np.array_equal(out[~one], pic[~one]) and n == 0, (int((out[~one] != pic[~one]).any(axis=1).sum()), n))
-at = (box[2] + 34, 440)   # (a letter of the line that stands past the edge, on the drawing)
+at = (box[2] + 34, 440)   # (a letter of the line close to the edge)
 odd = pic.copy()
 cv2.putText(odd, "O", (at[0], at[1] + 12), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (0, 0, 0), 4, cv2.LINE_AA)
 out, white, n = erase(odd, [one | arm | wedge], [([box[0], box[1], box[2] + 80, box[3]], 0)])
-say("... but a letter past the edge goes, the model paints it as before", n > 200 and out[440 - 14:440 + 14, at[0]:at[0] + 26].min() > 40, (n, int(out[440 - 14:440 + 14, at[0]:at[0] + 26].min())))
+say("... and a letter close to the edge goes, the balloon white, the drawing beside it as it was", white_lost(out, one) == 0 and np.array_equal(out[~one], pic[~one]), (white_lost(out, one), int((out[~one] != pic[~one]).any(axis=1).sum())))
 
 # ---- the drawing beside it has the letters' colour: dark stripes that run on out of the text's box are no letters
 odd = pic.copy()
@@ -349,5 +352,232 @@ for name, g in grounds.items():
 if hasattr(ip, "flat_paper"):
     everything = np.ones((H, W), bool)
     say("a map that belongs to others altogether: no flat paper", ip.flat_paper(pic, one, one, everything) is None)
+
+# ---- the reader's box is larger than its balloon: the balloon keeps its shape, the drawing beside its curve and its tail stay as drawn
+def carried(img, mask):
+    """A stand-in that does what the eraser model does beside a balloon: it goes on with what is round the hole, the balloon's white, too."""
+    return cv2.inpaint(np.ascontiguousarray(img), mask.astype(np.uint8), 5, cv2.INPAINT_TELEA)
+
+
+def kept_shape(name, pic, maps, texts, shape, tails=None):
+    """All words gone, the balloon(s) `shape` white, everything else (the `tails`, too) as drawn, to the pixel."""
+    out, _w, _n = erase(pic, maps, texts, paint=carried)
+    hurt = (out != pic).any(axis=2) & ~shape
+    say(f"{name}: the words go, the balloon is white", white_lost(out, shape) == 0, white_lost(out, shape))
+    say("... the drawing beside it stays as drawn", not (hurt & ~tails).any() if tails is not None else not hurt.any(), int((hurt & ~tails).sum() if tails is not None else hurt.sum()))
+    if tails is not None:
+        say("... and so does its tail", not (hurt & tails).any(), int((hurt & tails).sum()))
+    return out
+
+
+def mist():
+    """The drawing in very pale colours, hatched with thin lines: a dark one is seen as a drawn line (past_outline) or as
+    lost (drawing_lost), this one by neither."""
+    im = 230 + ground().astype(np.int32) * 10 // 255
+    im[(np.mgrid[:H, :W].sum(axis=0) % 14) < 5] -= 22
+    return im.astype(np.uint8)
+
+
+solo = oval(260, 210, 170, 78)
+bolt = np.zeros((H, W), np.uint8)   # a tail like a flash of lightning, beside the balloon and not on its map
+cv2.fillPoly(bolt, [np.array([[424, 190], [462, 214], [458, 196], [520, 236], [472, 218], [476, 232], [420, 214]], np.int32)], 1)
+bolt = (bolt > 0) & ~solo
+pic = mist()
+pic[solo | bolt] = 255
+pic, box = words(pic, 284, 210, ["A KETTLE SINGS", "TWICE A DAY"])   # (as close to the edge as on a real page: the careful way gives up)
+kept_shape("a text box that reaches from the balloon over its tail", pic, [solo], [([box[0], box[1], 508, box[3]], 0)], solo, bolt)
+kept_shape("a text box over all four of its sides", pic, [solo], [([80, 122, 508, 298], 0)], solo, bolt)
+lay, tlab, blab, out, told = erase.last
+lay["units"] = [dict(id=1, blocks=[1], bubble=0, kind="text", bbox=lay["blocks"][0]["bbox"])]
+rep = ip.measure(lay, tlab, blab, lay["units"], tlab < 0, pic, out, told)["1"]
+say("... and the report takes no drawing that stayed for a letter that did", told == {1} and "fault" not in rep and rep["same"] < 0.05, (told, rep))
+kept_shape("a text box whose corners reach a little past its curve", pic, [solo], [([box[0] - 4, 160, box[2] + 4, box[3]], 0)], solo, bolt)
+
+up, low = oval(250, 200, 170, 74), oval(400, 318, 190, 82)
+both = up | low
+pic = mist()
+pic[both] = 255
+pic, b1 = words(pic, 270, 190, ["THE RIVER HAS", "TWO NAMES"])
+pic, b2 = words(pic, 425, 325, ["AND NOBODY EVER", "TOLD THE FISH"])
+first = up & ~low
+kept_shape("two joined balloons, each text box over the corner beside its curve", pic, [first, low], [([b1[0] - 26, 118, 424, b1[3]], 0), ([b2[0] - 40, b2[1] - 4, 594, 404], 1)], both)
+short = [b2[0] + 34, b2[1], 594, b2[3]]   # (its first letters stand outside the box)
+out, _w, _n = erase(pic, [first, low], [([b1[0] - 26, 118, 424, b1[3]], 0), (short, 1)], paint=carried)
+say("... a letter that the box leaves out changes nothing in that", np.array_equal(out[~both], pic[~both]), int((out != pic).any(axis=2)[~both].sum()))
+
+# ---- a drawing nearly as light as the balloon's white: it is no paper of the balloon, and the old letters do not show in its colour and pattern
+faint = 230 + ground().astype(np.int32) * 10 // 255
+faint[(np.mgrid[:H, :W].sum(axis=0) % 14) < 5] -= 4
+faint = faint.astype(np.uint8)
+faint[solo] = 255
+faint, box = words(faint, 284, 210, ["A KETTLE SINGS", "TWICE A DAY"])
+kept_shape("a balloon in a drawing nearly as light as itself", faint, [solo], [([80, 122, 508, 298], 0)], solo)
+
+# ---- letters at the balloon's edge and past its map are letters all the same
+for name, tone in (("black", (0, 0, 0)), ("red, in a text of black ones", (200, 24, 30))):
+    pic = mist()
+    pic[solo] = 255
+    pic, box = words(pic, 250, 210, ["A KETTLE SINGS", "TWICE A DAY"])
+    clean = pic.copy()
+    cv2.putText(pic, "N", (416, 222), cv2.FONT_HERSHEY_SIMPLEX, 1.1, tone, 4, cv2.LINE_AA)
+    if tone[0]:
+        cv2.putText(pic, "NO", (330, 262), cv2.FONT_HERSHEY_SIMPLEX, 0.8, tone, 4, cv2.LINE_AA)
+    letter = np.abs(pic.astype(int) - clean).sum(axis=2) > 150
+    out, _w, _n = erase(pic, [solo], [([box[0], box[1], 456, box[3] + 14], 0)], paint=carried)
+    left = letter & (np.abs(out.astype(int) - pic).sum(axis=2) < 45)
+    say(f"a letter across the balloon's edge ({name}): nothing of it stays", (letter & ~solo).sum() > 60 and left.sum() == 0, (int((letter & ~solo).sum()), int(left.sum())))
+pic = mist()
+pic[solo] = 255
+pic, box = words(pic, 260, 210, ["A KETTLE SINGS", "TWICE A DAY"])
+part = solo & (np.mgrid[:H, :W][1] < box[2] - 40)
+out, _w, _n = erase(pic, [part], [(box, 0)], paint=carried)
+say("a map that stops short of the last letters: they go, too", white_lost(out, solo) == 0, white_lost(out, solo))
+
+# ---- where the cut has no business: letters' own shapes, a dark balloon, a drawn outline, dots
+none = np.zeros((H, W), bool)
+whole = np.zeros((H, W), bool)
+whole[122:298, 80:508] = True
+pic = mist()
+pic[solo] = 255
+pic, box = words(pic, 260, 210, ["A KETTLE SINGS", "TWICE A DAY"])
+say("past_paper cuts a box over the balloon's edge there, never its paper", (ip.past_paper(pic, whole, solo, 3, none)[0] & ~solo).sum() > 5000 and not (ip.past_paper(pic, whole, solo, 3, none)[0] & solo).any())
+say("... a mask of letter shapes: nothing", ip.past_paper(pic, ip.dilate((pic.sum(axis=2) < 200) & solo, 2) | whole & ip.dilate(solo, 9) & ~ip.dilate(solo, 7), solo, 3, none) is None)
+night = mist()
+night[solo] = 24
+night[(pic.sum(axis=2) < 300) & solo] = 250
+say("... a dark balloon: nothing", ip.past_paper(night, whole, solo, 3, none) is None)
+rings = pic.copy()
+rings[np.broadcast_to(dots, (H, W, 3)) & solo[..., None] & (pic.sum(axis=2) > 700)[..., None]] = 150
+say("... a balloon with dots: nothing", ip.past_paper(rings, whole, solo, 3, none) is None)
+
+# ---- the same box over a balloon with a drawn outline: the outline and what is round it stay as well
+lined = mist()
+lined[ip.dilate(solo, 4)] = 0
+lined[solo] = 255
+lined, box = words(lined, 256, 210, ["A KETTLE SINGS", "TWICE A DAY"])
+kept_shape("a balloon with a drawn outline", lined, [solo], [([80, 122, 508, 298], 0)], solo)
+# (a bold letter across that outline is one mark with it, and the outline runs on past the box: the letter goes all the same)
+pic = lined.copy()
+cv2.putText(pic, "B", (240, 306), cv2.FONT_HERSHEY_SIMPLEX, 1.6, (0, 0, 0), 9, cv2.LINE_AA)
+letter = np.abs(pic.astype(int) - lined).sum(axis=2) > 150
+out, _w, _n = erase(pic, [solo], [([90, 130, 440, 318], 0)], paint=carried)
+left = letter & (np.abs(out.astype(int) - pic).sum(axis=2) < 45)
+say("... a letter across that outline goes, too", (letter & ~solo).sum() > 200 and left.sum() <= letter.sum() // 12, (int(letter.sum()), int((letter & ~solo).sum()), int(left.sum())))
+
+# ---- a balloon on an old scan: its paper is no even one, it gets the grain of the same paper round it, with a pale print among that as well
+speck = cv2.GaussianBlur(np.random.default_rng(3).normal(0, 1, (H, W, 3)).astype(np.float32), (0, 0), 0.9)
+speck = speck / speck.std() * 5
+scan = np.full((H, W, 3), (233, 199, 153), np.float32)
+scan[(np.mgrid[:H, :W].sum(axis=0) % 160) < 50] -= 16   # (the pale print: 48 off the paper)
+scan[ip.dilate(solo, 3)] = (64, 50, 44)
+scan[solo] = (233, 199, 153)
+scan = (scan + speck).round().clip(0, 255).astype(np.uint8)
+scan, box = words(scan, 270, 210, ["A KETTLE SINGS", "TWICE A DAY"])
+out, _w, _n = erase(scan, [solo], [([118, 122, 508, 298], 0)], paint=carried)
+fine = [(a.astype(np.float32) - cv2.GaussianBlur(a.astype(np.float32), (0, 0), 4))[ip.dilate(~solo, 12) == 0].std() for a in (out, np.full((H, W, 3), (233, 199, 153), np.float32) + speck)]
+say("a balloon on an old scan keeps its paper's grain where the words were", fine[0] > 0.6 * fine[1], [round(float(v), 2) for v in fine])
+
+# ---- dark grains of the drawing in the letters' colour are no letters, and nothing is cut out of the middle of the balloon
+ink = np.array((92, 72, 62))
+pic = np.full((H, W, 3), (128, 136, 104), np.uint8)
+pic[np.isin(np.mgrid[:H, :W][0] % 17, (0, 1, 2, 3)) & np.isin(np.mgrid[:H, :W][1] % 23, (0, 1, 2, 3))] = (104, 92, 76)   # (the grains, close to the letters' brown)
+pic[solo] = (236, 204, 160)
+brown = words(np.full((H, W, 3), 255, np.uint8), 260, 210, ["A KETTLE SINGS", "TWICE A DAY"])[0][..., :1].astype(np.float32) / 255
+pic = (pic * brown + ink * (1 - brown)).round().astype(np.uint8)
+left = whole & ~ip.dilate(solo, 2) & ~ip.past_paper(pic, whole, solo, 3, none)[0]
+say("dark grains of a drawing beside the balloon, in the letters' colour: its edge is cut there all the same", not left.any(), int(left.sum()))
+pic[120:160, 82:118] = (226, 222, 214)
+pic[126:150, 90:96] = pic[126:132, 90:110] = ink
+cut = ip.past_paper(pic, whole, solo, 3, none)[0][126:150, 90:110]
+say("... a letter that stands out from the drawing is one, and stays in the mask", not cut[:, :6].any() and not cut[:6].any(), int(cut.sum()))
+# (letters with a pale rim run over the balloon's edge onto a dark drawing)
+pic = np.full((H, W, 3), (236, 178, 150), np.uint8)
+pic[(np.mgrid[:H, :W][1] + np.mgrid[:H, :W][0] // 2) % 90 < 46] = (24, 26, 30)
+pic[solo] = 250
+black = words(np.full((H, W, 3), 255, np.uint8), 340, 256, ["TWICE A DAY"])[0][..., :1]
+pic[ip.dilate(black[..., 0] < 200, 2)] = 250
+pic = (pic * (black.astype(np.float32) / 255)).round().astype(np.uint8)
+ys, xs = np.nonzero(black[..., 0] < 250)
+box = np.zeros((H, W), bool)
+box[ys.min() - 5:ys.max() + 6, xs.min() - 5:xs.max() + 6] = True
+cut = ip.past_paper(pic, box, solo, 3, none)[0]
+n, lab = cv2.connectedComponents(cut.astype(np.uint8), connectivity=8)
+lone = [j for j in range(1, n) if not ip.dilate(~solo, 2)[lab == j].any()]
+say("letters across the edge: each piece that is cut lies on the drawing, none in the middle of the balloon", (cut & ~solo).sum() > 500 and not lone, (int((cut & ~solo).sum()), len(lone)))
+
+# ---- a black stroke in a narrow gap of the balloon, with nothing but paper round it, is a letter's: it goes
+y, x = np.nonzero(solo[200:204])
+x0 = int(x.min())
+gap = np.zeros((H, W), bool)
+gap[200:203, x0 - 2:x0 + 60] = True
+pic = np.full((H, W, 3), (196, 214, 236), np.uint8)
+pic[solo & ~gap] = 250
+black = words(np.full((H, W, 3), 255, np.uint8), 260, 240, ["A KETTLE SINGS", "TWICE A DAY"])[0][..., :1].astype(np.float32) / 255
+pic = (pic * black).round().astype(np.uint8)
+pic[200:203, x0 + 40:x0 + 54] = 0
+box = none.copy()
+box[122:298, x0 - 10:508] = True
+cut = ip.past_paper(pic, box, solo & ~gap, 3, none)[0]
+say("a black stroke in a narrow gap of the balloon, only paper round it: none of it stays", cut is not None and not cut[200:203, x0 + 40:x0 + 54].any() and cut.sum() > 500,
+    None if cut is None else (int(cut[200:203, x0 + 40:x0 + 54].sum()), int(cut.sum())))
+
+# ---- two texts on one balloon, the lower one's letters reach 2 px out of its box: the upper one's cut leaves them in the mask
+pic = np.full((H, W, 3), (196, 214, 236), np.uint8)
+pic[solo] = 250
+black = words(np.full((H, W, 3), 255, np.uint8), 260, 190, ["A KETTLE SINGS"])[0][..., :1].astype(np.float32) / 255
+lower = words(np.full((H, W, 3), 255, np.uint8), 260, 256, ["TEN"])[0][..., :1].astype(np.float32) / 255
+pic = (pic * black * lower).round().astype(np.uint8)
+ys, xs = np.nonzero(lower[..., 0] < 0.5)
+two = none.copy()
+two[ys.min() + 2:300, 80:508] = True
+one = none.copy()
+one[122:ys.min() + 1, 80:508] = True
+held = solo & ~ip.dilate(lower[..., 0] < 0.5, 1)   # (a balloon's map can have holes where letters stand)
+tops = ip.dilate(one, 3) & ~two & ~ip.dilate(~solo, 6) & (lower[..., 0] < 0.8)
+for name, more in (("one balloon", {}), ("... and with the other text named", dict(texts=two))):
+    cut = ip.past_paper(pic, one, held, 3, two, **more)[0]
+    say(f"the tops of the next text's letters past its box stay in the mask ({name})", cut is not None and tops.sum() > 5 and not (cut & tops).any() and (cut & ~solo).sum() > 500,
+        (int(tops.sum()), None if cut is None else (int((cut & tops).sum()), int((cut & ~solo).sum()))))
+# (the rows between such a letter's top and its box are on another balloon's map: two balloons joined one above the other)
+row, low = none.copy(), two.copy()
+row[ys.min() + 1:ys.min() + 3, 80:508] = True
+low[:ys.min() + 3] = False
+cut = ip.past_paper(pic, one, held & (np.mgrid[:H, :W][0] <= ys.min()), 3, low | row, texts=low)[0]
+tops &= ~row
+say("... also where another balloon's map lies between them", cut is not None and tops.sum() > 5 and not (cut & tops).any() and (cut & ~solo).sum() > 500,
+    (int(tops.sum()), None if cut is None else (int((cut & tops).sum()), int((cut & ~solo).sum()))))
+# (that text stands past the balloon, on the drawing: no hole of the map, only `texts` tells)
+pic = np.full((H, W, 3), (196, 214, 236), np.uint8)
+pic[solo] = 250
+sign = np.zeros((H, W), bool)
+sign[140:176, 84:87] = sign[170:176, 78:96] = True
+pic = (pic * black).round().astype(np.uint8)
+pic[sign] = 0
+box = none.copy()
+box[142:182, 70:100] = True
+one = none.copy()
+one[60:140, 60:508] = one[60:240, 104:508] = True
+cut = ip.past_paper(pic, one, solo, 3, box, texts=box)[0]
+tops = sign & ~box
+say("... and those of a text on the drawing beside the balloon", cut is not None and not (cut & tops).any() and (cut & ~solo).sum() > 500,
+    (int(tops.sum()), None if cut is None else (int((cut & tops).sum()), int((cut & ~solo).sum()))))
+
+# ---- a small dot where the maps of two joined balloons meet: no half of it stays, wherever the seam runs
+yy, xx = np.mgrid[:H, :W]
+one = none.copy()
+one[122:270, 80:508] = True
+for big in (3, 4, 6):
+    spot = np.zeros((H, W), np.float32)
+    spot[240:240 + big, 330:330 + big] = 1
+    spot = np.minimum(1, cv2.GaussianBlur(spot, (3, 3), 0) * 1.2)[..., None]
+    pic = np.full((H, W, 3), (196, 214, 236), np.uint8)
+    pic[solo] = 250
+    pic = (pic * black * (1 - spot)).round().astype(np.uint8)
+    spot, left = spot[..., 0] > 0.2, []
+    for at in range(568, 582):
+        second = solo & (xx + yy > at)
+        cut = ip.past_paper(pic, one, solo & ~second, 3, second)[0]
+        left.append(-1 if cut is None or (cut & ~solo).sum() < 500 else int((cut & spot).sum()))
+    say(f"a dot of {big} px on the seam between two balloons' maps: nothing of it stays", spot.sum() > 12 and not any(left), (int(spot.sum()), left))
 
 check.done()

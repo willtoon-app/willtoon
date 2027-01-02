@@ -41,6 +41,7 @@ STROKE = 0.3, 0.22  # a letter's strokes are thinner than twice this share of it
 AS_DARK = 0.6, 0.85 # … and it goes this near to as far off the paper's colour as they do, one on a panel's edge the second share
 FILLED = 0.4        # lines that take less of a text's box than this (of its height) are not all it has: the box just begins in them
 NOTCH = 0.3         # a dark notch in the shape up to twice this wide (of the letters' height) is a letter's stroke
+OTHER = 0.5, 4      # two texts that share less than this of the shorter one's letters, and it has so many, are no one text read twice
 ROWS = 0.8, 0.7, 1.2   # two pieces are rows of one text: at most this many rows of letters apart, this share of the narrower one under the other, strokes up to so many times as thick (real pages: 1.1; a shout: 1.3)
 
 CRIED = re.compile("[?!\uff1f\uff01]")
@@ -217,10 +218,11 @@ def _islands(main, far, inbox, half):
     return n, isle, st, mid, parted & ((round_[1] < 0.75 * round_[0]) | (top < 2 * AS_DARK[0] * half))   # (`half`: half as dark as the letters)
 
 
-def _whole_lines(text_of, letter, st, size, boxes, texts, upright, corner):
+def _whole_lines(text_of, letter, st, size, boxes, texts, upright, corner, unlike=()):
     """`text_of` (which of the boxes each piece lies in, the first `texts` are texts', -1: none) with every line of letters in one text whole: only between boxes that overlap (the reader's box of one
     text often begins in the last line of the text above). A line that two boxes have goes to the text whose own lines are nearer,
-    or to the one that has no other, when it fills that one's box. A letter outside every box goes with the line it stands in."""
+    or to the one that has no other, when it fills that one's box. A letter outside every box goes with the line it stands in.
+    `unlike`: the numbers of the texts that say other words than the first (_other_words)."""
     b = np.array(boxes, float) - np.array([*corner, *corner])
     meet = (np.minimum(b[:, None, 2], b[None, :, 2]) > np.maximum(b[:, None, 0], b[None, :, 0])) & (np.minimum(b[:, None, 3], b[None, :, 3]) > np.maximum(b[:, None, 1], b[None, :, 1]))
     np.fill_diagonal(meet, False)
@@ -266,7 +268,9 @@ def _whole_lines(text_of, letter, st, size, boxes, texts, upright, corner):
                 up[max(0, int(r[1] - q[o][1])):max(0, int(r[3] - q[o][1]))] = True
         return up.mean() >= FILLED
 
-    def twice(o, k):  # (nearly one place: the same words read twice)
+    def twice(o, k):  # (nearly one place: the same words read twice; not where the words are others: one text's box may go over the next text's row)
+        if min(o, k) == 0 and max(o, k) in unlike:
+            return False
         area = lambda c: max(0.0, c[2] - c[0]) * max(0.0, c[3] - c[1])   # noqa: E731
         return area((*np.maximum(b[o][:2], b[k][:2]), *np.minimum(b[o][2:], b[k][2:]))) > 0.7 * min(area(b[o]), area(b[k]))
     could = {o for o in {int(o) for _, _, _, k in rows for o in k} if full(o)}
@@ -295,9 +299,16 @@ def _whole_lines(text_of, letter, st, size, boxes, texts, upright, corner):
     return text_of
 
 
-def shape(im, box, others=(), sounds=(), lines=None, held=None, tell=None, upright=False):
+def _other_words(a, b):
+    """Are the texts `a` and `b` surely not the same words read twice? (OTHER)"""
+    from .qwen_merge import held, letters_of
+    return min(len(letters_of(a)), len(letters_of(b))) >= OTHER[1] and held(a, b) < OTHER[0]
+
+
+def shape(im, box, others=(), sounds=(), lines=None, held=None, tell=None, upright=False, unlike=()):
     """The shape of the balloon without an outline round the words' `box` (x0, y0, x1, y1), `others`: the other texts' boxes, `sounds`: the
-    sound words' -> (HxW bool, its letters HxW bool), or None. `lines`: walls() of the page for a colour, a function; `held` (HxW bool): other balloons."""
+    sound words' -> (HxW bool, its letters HxW bool), or None. `lines`: walls() of the page for a colour, a function; `held` (HxW bool): other balloons;
+    `unlike`: which of `others` (from 1 on) say other words than these."""
     import cv2
 
     def no(why, **more):
@@ -367,7 +378,7 @@ def shape(im, box, others=(), sounds=(), lines=None, held=None, tell=None, uprig
     letter[0] = False
     letter &= ~never
     grain = few & (big <= size) & (most <= max(2 * CLEAR, 2 * off))   # (small pale specks on the paper)
-    text_of = _whole_lines(text_of, letter, st, size, boxes, 1 + len(others), upright, (ox, oy))
+    text_of = _whole_lines(text_of, letter, st, size, boxes, 1 + len(others), upright, (ox, oy), unlike)
     text = (letter & (text_of == 0) & (big >= 0.2 * size))[isle]
     if text.sum() < 30:
         return no("no letters")
@@ -621,6 +632,9 @@ def take(lay, im_np, blab, tlab, tell=None):
             kept[k] = walls(im, tint)
         return kept[k]
 
+    def others(words, rest):   # which of these texts say other words
+        return {n for n, b in enumerate((b for b in rest if b.get("kind") != "sfx"), 1) if _other_words(words, b.get("src"))}
+
     def give(u, its, one):   # the balloon's place, box and letters
         ball, let = one[0] & (lab == 0), one[1] & (lab == 0)
         ys, xs = np.flatnonzero(ball.any(axis=1)), np.flatnonzero(ball.any(axis=0))
@@ -647,7 +661,7 @@ def take(lay, im_np, blab, tlab, tell=None):
         said = None if tell is None else tell.setdefault(u["id"], {})
         rest = [b for i, b in block.items() if i not in u["blocks"]]
         one = shape(im, box, [b["bbox"] for b in rest if b.get("kind") != "sfx"], [b["bbox"] for b in rest if b.get("kind") == "sfx"], lines, held, said,
-                    any(b.get("vertical") for b in its))
+                    any(b.get("vertical") for b in its), others(u["src"], rest))
         if one is None:
             continue
         if _sign(im, one, u, lay.get("src") or ""):

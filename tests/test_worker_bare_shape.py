@@ -411,6 +411,27 @@ for words, first in (([ROW1, ROW2, ROW3, NEXT], 3), ([ROW1, ROW2, ((250, 202), (
         check((g & t).sum() >= 0.93 * t.sum() and new["bubbles"][k]["bbox"] == next(u for u in new["units"] if u["bubble"] == k)["bbox"], f"... all of the balloon is its place ({(g & t).sum() / t.sum():.3f})")
         check(all(new["blocks"][b - 1]["bubble"] == u["bubble"] and (tl == b).any() and set(np.unique(lab[tl == b])) == {u["bubble"] + 1} for u in new["units"] for b in u["blocks"]), "... each row's letters are still its own, on that balloon")
         erased("... their erase", p, a, new, lab, tl)
+# the finder's boxes lie too far down: the upper text's reaches over row one of the balloon below, row one's over row two. Each row keeps its letters,
+# they are one line in the whole balloon; but the same words read twice (or too few to tell) stand in it once
+ABOVE = (250, 170), ("Then hurry,", "it is late.")
+for what, one, two, again, want in (("two rows of one text", ("I will wait",), ("for you here",), None, [([2, 3], 0)]),
+                                    ("its second row read twice, a little differently", ("I will wait", "for you here"), ("for you here",), "for yuu hene", [([2], 0), ([3], None)]),
+                                    ("two words too short to tell", ("Oho!",), ("Aha!",), "Aha", [([2], 0), ([3], None)])):
+    p, a, _ink = scene(ONE, (UP, LOW), [ABOVE, ((430, 330 if len(one) > 1 else 315), one), ((430, 346), two)])
+    if again:
+        p.blocks[2]["src"] = p.units[2]["src"] = again
+    b, c = p.blocks[1]["bbox"], p.blocks[2]["bbox"]
+    p.blocks[0]["bbox"] = p.units[0]["bbox"] = [180, 138, 460, 326]
+    p.blocks[1]["bbox"] = p.units[1]["bbox"] = [min(b[0], c[0]) - 6, b[1] - 2, max(b[2], c[2]) + 6, c[3] + 2]
+    p.blocks.insert(0, {"id": 4, "kind": "sfx", "bbox": [620, 60, 740, 110], "score": 0.9, "bubble": None, "vertical": False, "src": "CLAP CLAP"})   # (a sound word, first in the list)
+    p.units.append({"id": 4, "blocks": [4], "bubble": None, "kind": "sfx", "bbox": [620, 60, 740, 110], "src": "CLAP CLAP", "vertical": False, "low": False})
+    new, lab, tl, n = bs.take(layout(p), np.array(p.im), p.blab, p.tlab)
+    got = [(u["blocks"], u["bubble"]) for u in new["units"] if not {1, 4} & set(u["blocks"])]
+    check(got == want, f"boxes that lie too far down, {what} ({got})")
+    if not again and got == want:
+        g, t = lab == 1, truth(LOW) & ~truth(UP)
+        check((g & t).sum() >= 0.93 * t.sum() and all((tl == k).any() for k in (2, 3)), f"... all of the balloon is its place, each row has its letters ({(g & t).sum() / t.sum():.3f})")
+        erased("... their erase", p, a, new, lab, tl)
 for what, words, thick in (("the upper one is a whole sentence", [((250, 140), ("I will wait!",)), ROW2, NEXT], None), ("the lower one is lettered much thicker, a shout", [ROW1, ROW2, NEXT], 1),
                            ("far apart", [((250, 128), ("I will wait",)), ((250, 205), ("for you here",)), NEXT], None),
                            ("two rows each", [((250, 140), ("I will wait", "for you here")), ((250, 202), ("until the bell", "rings again")), NEXT], None),

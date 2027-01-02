@@ -20,6 +20,7 @@ import json
 import os
 import sys
 
+import cv2
 import numpy as np
 from PIL import Image
 
@@ -440,6 +441,58 @@ s22, c22, n22 = by_model(p22, [b22])
 top22 = (s22.max(axis=2) < 60) & (p22.blab == 0) & (np.mgrid[:1400, :1000][0] < 150)
 check(n22 > 0 and float((c22[top22].max(axis=1) < 100).mean()) > 0.97 and stays(s22, c22, 190, 180, 410, 222) == 0,
       f"a cloud's corner, its tip inside the balloon: the outline stays, the letters go ({n22} px cut, {float((c22[top22].max(axis=1) < 100).mean()):.3f} of it left)")
+
+# ... nor is a panel's frame beside the balloon's tail: its soft upper edge, in the letters' grey between two of the tail's lines, is
+# parted from its black middle there, but the frame goes on to the mask's edge. A letter across the balloon's edge counts as ever
+def tail_page(letter):
+    """A balloon whose tail stands on a panel's frame, one box over it and what is round it. `letter`: a stroke across its right edge."""
+    pg = pagekit.Page(760, 1700, "ko")
+    a = np.full((1700, 760, 3), 255, np.uint8)
+    a[856:861] = np.array((224, 29, 0, 0, 66), np.uint8)[:, None, None]
+    body = np.zeros((1700, 760), np.uint8)
+    cv2.ellipse(body, (420, 640), (250, 150), 0, 0, 360, 1, -1)
+    cv2.fillPoly(body, [np.array([(300, 700), (372, 700), (358, 790), (354, 857), (352, 854), (346, 852), (338, 852), (328, 853), (318, 857), (262, 884)], np.int32)], 1)
+    a[body > 0] = 255
+    cv2.polylines(a, cv2.findContours(body, cv2.RETR_EXTERNAL, cv2.CHAIN_APPROX_NONE)[0], True, (0, 0, 0), 3, cv2.LINE_AA)
+    bare = a.copy()
+    for x, y, words in ((270, 600, "A KETTLE SINGS"), (196, 646, "TWICE A DAY AND ONCE"), (330, 692, "AT NIGHT")):
+        cv2.putText(a, words, (x, y), cv2.FONT_HERSHEY_SIMPLEX, 1.1, (46, 46, 46), 2, cv2.LINE_AA)
+    if letter:
+        cv2.line(a, (640, 620), (696, 620), (46, 46, 46), 6, cv2.LINE_AA)
+    pg.im.paste(Image.fromarray(a))
+    pg.blab[ip.dilate(body == 0, 2) == 0] = 1
+    pg.bubbles.append({"bbox": [165, 485, 675, 890], "score": 0.9})
+    return pg, line_block(pg, [150, 500, 720, 905], 0), bare
+
+
+p24, b24, bare24 = tail_page(False)
+s24, c24, n24 = by_model(p24, [b24])
+hurt24 = int((np.abs(c24.astype(int) - bare24).sum(axis=2) > 90).sum())
+check(n24 > 0 and hurt24 == 0, f"a panel's frame beside the balloon's tail is no letter: the mask is cut at the outline, the frame, the tail and the drawing stay, the letters go ({n24} px cut, {hurt24} px not as drawn)")
+p25, b25, bare25 = tail_page(True)
+s25, c25, n25 = by_model(p25, [b25])
+check(n25 == 0 and stays(s25, c25, 676, 612, 706, 628) == 0, f"... with a letter across the balloon's edge as well: nothing is cut and the letter goes ({n25} px cut, {stays(s25, c25, 676, 612, 706, 628)} dark px left)")
+
+# ... at every slant: the soft edge of a line that goes on to the mask's edge is a line's. Not one whose ink ends under the mask, and no
+# letter's stroke with the balloon's own outline beside it, with a line ahead of it only, with one that turns off beside it, or with
+# the outline that turns off only behind the rows below (there the way ends outside the balloon, too)
+zone = np.zeros((240, 240), bool)
+zone[20:220, 20:220] = True
+odd = []
+for deg in range(0, 180, 9):
+    c, s = np.cos(np.deg2rad(deg)), np.sin(np.deg2rad(deg))
+    y, x = np.mgrid[:240, :240] - 120
+    along, aside = x * c + y * s, y * c - x * s
+    strip, line = (np.abs(aside - 1.5) <= 0.71) & (np.abs(along) <= 10), (np.abs(aside) <= 2) & zone
+    turned = np.where(along > 10, np.abs(aside - along + 10) <= 2.8, line & (along > -12)) & zone
+    for name, ink, away, want in (("goes on", line & (along > -12), True, True), ("ends", line & (np.abs(along) <= 22), True, False),
+                                  ("ends with it", line & (np.abs(along) <= 11), True, False), ("the outline", line, False, False),
+                                  ("ahead only", line & (along > 13), True, False), ("turns off", turned, True, False),
+                                  ("goes on, from 20 px on away", line & (along > -12), along > 30, True),
+                                  ("the outline, its end away", line & (along > -12), along > 90, False)):
+        if ip.straight_on(strip, ink, zone, zone & away) is not want:
+            odd.append((deg, name))
+check(not odd, f"the soft edge of a line that goes on to the mask's edge, and six that are no line's, at 20 slants (told wrong: {odd[:5]})")
 
 # ... but a balloon's map that stops short of the letters is no outline: the letters past it still go
 p9, b9, r9 = balloon_page(150, [130, 176, 470, 222], 9)

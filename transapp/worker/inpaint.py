@@ -2498,6 +2498,53 @@ def picture_beside(sub, bites, inb, inside, hull, free):
     return out
 
 
+PAST_INK = 60    # drawing_past: ink so far (sum over R, G, B) from the free letters' colour may be the drawing (measured on 251 pages: letters 0 to 25, on old prints; the drawing from 51) ...
+PAST_BOX = 0.5   # ... and is it if its colour goes on past the text's box for more than this part of its size (the drawing: from 0.58)
+
+
+def drawing_past(sub, part, dark, free, paper, under, least):
+    """Is the ink (`dark`) in `part`, beside a balloon's map under its text's box, the drawing there and no letter the map leaves out? The letters that stand `free` on the
+    map have another colour (PAST_INK), and its own goes on past the box (`under`: what the boxes and the maps hold) for more than
+    PAST_BOX of its size there. A word in a colour of its own ends under its box. Where no letter stands free nobody can tell: a letter, as before.
+    -> None, or what stays as drawn, a bool map: the part, and the drawing as far as it is of one colour and joined to it; without the ink nearer to the
+    letters' colour, in bits of `least` px and more, or of 4 and more that lie between paper and drawing and end under the box: a letter that touches the drawing."""
+    import cv2
+    piece = part & dark
+    if free.sum() < 10 or not piece.any():
+        return None
+
+    def core(px):   # (as in picture_beside: thin letters are mostly soft edge)
+        far = np.abs(px - paper).sum(axis=1)
+        return np.median(px[far >= np.percentile(far, 75)], axis=0)
+    own, its, inks = np.median(sub[piece], axis=0), core(sub[piece]), [core(sub[free])]
+    n, lab, st, _ = cv2.connectedComponentsWithStats((dark | free).astype(np.uint8), connectivity=8)
+    whole = st[:, cv2.CC_STAT_AREA] >= 2 * least
+    whole[np.unique(lab[dark & ~free])] = whole[0] = False   # (what goes on past the map's rim is the drawing, no letter)
+    for i in np.flatnonzero(whole):   # (every colour they have: a black word among red ones)
+        x, y, w, h = st[i, :4]
+        c = core(sub[y:y + h, x:x + w][lab[y:y + h, x:x + w] == i])
+        if min(np.abs(c - k).sum() for k in inks) >= PAST_INK:
+            inks.append(c)
+
+    def off(c):   # (thin letters on a soft page are paler than a bold one in the same ink: on the way from the paper to its colour)
+        way = its - paper
+        return np.abs(c - paper - way * np.clip((c - paper) @ way / max(1.0, way @ way), 0, 1)).sum()
+    if min(np.abs(own - np.median(sub[free], axis=0)).sum(), *(off(c) for c in inks)) < PAST_INK:
+        return None
+    to_own, to_ink = np.abs(sub - own).sum(axis=2), np.min([np.abs(sub - c).sum(axis=2) for c in inks], axis=0)
+    _n, lab = cv2.connectedComponents((to_own < np.minimum(100, to_ink)).astype(np.uint8), connectivity=8)
+    of = np.unique(lab[piece])
+    art = np.isin(lab, of[of > 0])
+    if (art & ~under).sum() <= PAST_BOX * piece.sum():
+        return None
+    _n, lab, st, _ = cv2.connectedComponentsWithStats((to_ink < to_own).astype(np.uint8), connectivity=8)
+    big = st[:, cv2.CC_STAT_AREA] >= least
+    small = np.unique(lab[part & dilate(np.abs(sub - paper).sum(axis=2) < 90, 1)])   # (a comma, an l; a dark line in the drawing goes on)
+    big[small[(st[small, cv2.CC_STAT_AREA] >= 4) & ~np.isin(small, lab[~under])]] = True
+    big[0] = False
+    return (part | art) & ~dilate(big[lab], 1)
+
+
 def paper_inside(im, box, tm, avoid):
     """The inside of the balloon that only its paper gives (found_balloon) round a piece's letters `tm`, with the letters that
     hang on its outline, without the outline and the tail. -> HxW bool, or None (no such balloon, or half of the letters lie
@@ -2743,6 +2790,8 @@ def left_ink(clean, src, area, kept, ssz=0, tm=None):
 
 
 SAME_DIFF = 24     # a letter pixel within this of the source (sum over R, G, B) was not erased
+GROUND_OFF = 36   # a ground nearly as dark as the letters: as far as this from their colour (three channels together) the two are told apart (off_ground)
+PAST_LEAST = 8       # erase_picture: fewer changed px past a balloon's paper are no damage anyone sees
 SAME_FAULT = 0.75  # share of a piece's letter pixels left as in the source that makes the fault "not_erased"
 
 
@@ -2890,6 +2939,13 @@ def measure(lay, tlab, blab, gone, kept, src, clean, strays=()):
         lay = dict(lay, blocks=[dict(b, bbox=blocks[b["id"]]) if b["id"] in blocks else b for b in lay["blocks"]])
     bmap = {b["id"]: b for b in lay["blocks"]}
     H, W = tlab.shape
+    r = max(2, int(round(0.0035 * max(lay["w"], lay["h"]))))   # erase_mask's growth
+    for i in sorted(set(strays) & set(ids) - set(alone)):   # (what the erase left as drawn past a balloon's paper is no letter left)
+        if i in bmap and bmap[i].get("bubble") is not None and not lay["bubbles"][bmap[i]["bubble"]].get("taken"):
+            tm, inb = tlab == i, blab == bmap[i]["bubble"] + 1
+            past = past_paper(src, tm, inb, r, (blab > 0) & ~inb | (tlab > 0) & ~tm | kept, (tlab > 0) & ~tm & ~kept,
+                              np.abs(clean.astype(np.int16) - src).sum(axis=2) > SAME_DIFF) if inb.sum() >= 100 else None
+            tlab = tlab if past is None else np.where(tm & past[0], 0, tlab)
     rep = {}
     # (a balloon's outline under a box-shaped mask was left on purpose: no letter left)
     tlab, _off, rims, _short, _stand = outline_cuts(src, lay, tlab, blab, [i for u in gone for i in u["blocks"]], kept)
@@ -3461,6 +3517,33 @@ def halved_letters(im, tm, inb, cut):
     return res
 
 
+def straight_on(piece, line, t, away):
+    """Is `piece` the soft edge of a drawn line that leaves the text mask `t`? A thin straight strip, the `line` runs beside it, and
+    from one of its ends goes on straight ahead to the mask's edge, most of that way `away` from the balloon: a letter ends under the
+    mask, and the balloon's own outline, a black ground or a tone beside its stroke is no such line, nor are the strokes of letters
+    one under the other on that outline, where it turns off behind the last of them. HxW bools."""
+    import cv2
+    ys, xs = np.nonzero(piece)
+    vx, vy, x, y = (float(v) for v in cv2.fitLine(np.stack([xs, ys], axis=1).astype(np.float32), cv2.DIST_L2, 0, 0.01, 0.01).ravel())
+    along, aside = (xs - x) * vx + (ys - y) * vy, (ys - y) * vx - (xs - x) * vy
+    if np.ptp(along) < 2 * LINE_W or np.abs(aside).max() > 1.5 or dilate(line & ~piece, 2)[piece].mean() < 0.8:
+        return False
+    H, W = t.shape
+    for way, start in ((1, along.max()), (-1, -along.min())):
+        shift, bare, off = 0, 0, 0   # (px the line lies beside the strip's own direction; steps without ink; steps away from the balloon)
+        for k in range(1, H + W):
+            at = [(int(round(y + way * (start + k) * vy + (shift + j) * vx)), int(round(x + way * (start + k) * vx - (shift + j) * vy))) for j in (0, 1, -1)]
+            if not (0 <= at[0][0] < H and 0 <= at[0][1] < W) or not t[at[0]]:
+                if k > LINE_W and 2 * off > k:
+                    return True
+                break
+            on = [j for j, (v, u) in zip((0, 1, -1), at) if 0 <= v < H and 0 <= u < W and line[v, u] and abs(shift + j) <= 2 + k // 12]
+            shift, bare, off = shift + (on[0] if on else 0), bare + (not on), off + bool(away[at[0]])
+            if bare > 2 + k // 12:
+                break
+    return False
+
+
 def past_outline(im, tm, inb, r, box=None):
     """The part of a piece's text mask `tm` (grown by `r`) that lies past its balloon's drawn outline. A line the finder
     found has its whole box for a mask, and a box can reach over the balloon's outline (a tail's line read as a letter, a
@@ -3557,6 +3640,10 @@ def past_outline(im, tm, inb, r, box=None):
         far[np.unique(lab[stick & (dout > reach_out + 3)])] = True
         ends[np.unique(lab[stick & dilate(~t, 1)])] = ends[0] = False
         ends &= far
+        line = con > 0.5 * full   # (its core, too: it can be darker than the letters' colour, soft edges and all)
+        line &= cv2.morphologyEx(line.astype(np.uint8), cv2.MORPH_OPEN, np.ones((2 * LINE_W + 1,) * 2, np.uint8)) == 0
+        for i in np.flatnonzero(ends):   # (a panel's frame beside a balloon's tail)
+            ends[i] = not straight_on(lab == i, line, t, dout > reach_out + LINE_W)
         if st[ends, cv2.CC_STAT_AREA].sum() >= least:
             return False
     off &= ~dilate(more, 2) | ink & ~deep
@@ -3750,6 +3837,8 @@ GRAIN = 1.2          # paper_grain: paper whose fine unevenness (std of a channe
 GRAIN_OFF = 9        # paper_grain: ... measured this far (px) off every line and letter: the shimmer a JPEG has round them is no grain
 GRAIN_CELLS = (24, 16, 10)   # paper_grain: the side (px) of the pieces of clean paper the grain is taken from
 GRAIN_NEAR = 90      # paper_grain: paper beside a fill: within this (sum over R, G, B) of the fill's colour
+GRAIN_EVEN = 8       # own_paper: even paper: nine tenths of it within this (sum over R, G, B) of its colour (white balloons 0 to 3, old scans 12 to 25)
+GRAIN_PAST = 24      # own_paper: paper past a balloon's map this much farther (sum over R, G, B) off its colour than the paper on it is not the balloon's
 GRAIN_TINT = 20      # paper_grain: ... and no print of another tint (their colours differ by less than this (sum) once the brightness is taken off)
 GRAIN_SAME = 36      # paper_grain: paper past a drawn box's line is the box's paper too: their colours differ by less than this (sum) ...
 GRAIN_LIKE = 1.2     # ... and its grain is at most this many times what the box's own ground had between the letters (more: a dot screen)
@@ -3869,13 +3958,30 @@ def cut_letters(im, lg, tm, gone):
     return out
 
 
-def paper_grain(out, im, redrawn, theirs=None):
+def own_paper(pc, sub, on, mine):
+    """paper_grain's clean paper `pc` (uint8) of a crop `sub` for the fill `mine` on the balloons `on` (their maps): without what
+    lies past them, if the balloon's own paper is even and that is of another colour. (A balloon without a drawn outline beside
+    a very pale drawing: the drawing's colour and pattern came into the letters' places and along the balloon's edge.)"""
+    import cv2
+    if cv2.countNonZero(cv2.copyTo(mine, on)) < 0.9 * cv2.countNonZero(mine):
+        return pc
+    here, past = cv2.copyTo(pc, on), cv2.copyTo(pc, 1 - on)
+    if cv2.countNonZero(here) < 200 or not cv2.countNonZero(past):
+        return pc
+    # (by the tenth of each that is farthest off the balloon's colour: a white gutter can be joined to it as well)
+    tone = np.median(sub[here > 0], axis=0)
+    far = [np.percentile(np.abs(sub[a > 0] - tone).sum(axis=1), 90) for a in (here, past)]
+    return here if far[0] <= GRAIN_EVEN and far[1] >= far[0] + GRAIN_PAST else pc
+
+
+def paper_grain(out, im, redrawn, theirs=None, blab=None):
     """What the paper fills painted on the erased picture `out` (of the eraser model's places `redrawn` only the smooth ones)
     gets the grain of the paper beside it, and its shade where the paper darkens: one even colour stood as a smooth patch on an
     old scan. The grain is the source's own (`im`): pieces of clean paper near the fill, taken and turned over by a fixed seed
     (the same page gives the same picture). A drawn box filled up to its line has no paper left, or a small rest: it gets the
     grain of the same paper past the line, if its own ground showed such a grain between the letters. White and even paper has
-    none: nothing is changed there. `theirs`: fills that have their grain, no part of one beside them. `out` is changed in place."""
+    none: nothing is changed there. `theirs`: fills that have their grain, no part of one beside them. `blab`: the balloon maps (own_paper).
+    `out` is changed in place."""
     import cv2
     flat = cv2.inRange(cv2.absdiff(out, im), (0, 0, 0), (0, 0, 0)) ^ 255
     redrawn = redrawn & ~smooth_places(out, im, redrawn)
@@ -3898,7 +4004,9 @@ def paper_grain(out, im, redrawn, theirs=None):
         near = np.zeros(int(cl.max()) + 1, np.uint8)
         near[cl[mine > 0]] = 1
         near[0] = 0
+        on = np.isin(blab[z], [n for n in np.unique(blab[z][mine > 0]) if n]).astype(np.uint8) if blab is not None else None
         for pc, own in ((clean & near[cl], True), (clean, False)):
+            pc = pc if on is None else own_paper(pc, sub, on, mine)
             if cv2.countNonZero(pc) < 200:
                 continue
             far = np.subtract(cv2.mean(sub, pc)[:3], hue)
@@ -4901,14 +5009,460 @@ def edges_back(lay, tlab, ids, words):
     return out
 
 
+def drawn_lines(mark, dark, shape, paper, t, clear):
+    """What of the marks `mark` past a balloon `shape` with the flat `paper` is a drawn line, though a letter may touch it: the
+    balloon's own outline (as wide as most of the way round it is inked; ink between its paper and the outside) and straight lines
+    that run on out of the text's box `t`, up to where they are as wide as a letter that crosses them. `dark`: all ink there, the
+    outline can be blacker than the letters; `clear`: what is nobody else's. -> (the outline's band, its soft edges, the lines, the
+    room inside the outline), HxW bools."""
+    import cv2
+    H, W = mark.shape
+    whole = closed(shape, 4 * LINE_W)
+    gap = closed(whole, 12 * LINE_W) & ~whole
+    n, lab, st, _ = cv2.connectedComponentsWithStats(gap.astype(np.uint8), connectivity=8)
+    # (a hole that a letter left in the map: ink and paper; between two curves or beside a tail lies the outside)
+    gap = 10 * np.bincount(lab[gap & ~dark & ~paper], minlength=n) < st[:, cv2.CC_STAT_AREA]
+    gap[0] = False
+    whole = (whole | gap[lab]).astype(np.uint8)
+    far, deep = (cv2.distanceTransform(q, cv2.DIST_L2, 5) for q in (1 - whole, whole))
+
+    def inked(dist):
+        """How many px from the map's edge most of the way round it is ink; 0: it is not, or that goes on (a dark ground, no line)."""
+        wide = 0
+        for d in range(1, 2 * LINE_W + 1):
+            way = (dist > d - 1) & (dist <= d) & clear
+            if way.any() and dark[way].mean() >= 0.5:
+                wide = d
+            elif d > 3 and wide < d - 2:
+                return wide
+        return 0
+
+    def line():
+        band = (far > 0) & (far <= out + 1) | (deep > 0) & (deep <= within + 1 if within else deep < 0)
+        return band, band & ((far > out) | (deep > within))
+    band, soft, room = np.zeros((3, H, W), bool)
+    out = inked(far)
+    if out:
+        within = inked(deep)   # (the map often holds the outline's inner half)
+        band, soft = line()
+    # (ink no thicker than that line between the balloon's own paper and what lies outside: the line where it leaves the map's edge, at the tail
+    # or drawn by hand; the second look: beside a drawing as dark as ink)
+    rest = np.zeros((H, W), bool)
+    for wall in (dark | mark, mark):
+        n, lab = cv2.connectedComponents((~wall).astype(np.uint8), connectivity=4)
+        own = np.bincount(lab[paper], minlength=n) > 0.5 * np.bincount(lab.ravel(), minlength=n)
+        outer = ~own & (np.bincount(np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]]), minlength=n) > 0)   # (not a letter's hole)
+        outer &= np.bincount(lab[far > out + 1], minlength=n) > 0
+        own[0] = outer[0] = False
+        on = own & (np.bincount(lab[deep > LINE_W], minlength=n) > 0)
+        own, outer = own[lab], outer[lab]
+        if out and wall is not mark:   # (a large hole that letters tore in the map: its edge runs through them, and the balloon's own paper goes on past it)
+            hole = on[lab] & (far > out + 1)
+            bit = cv2.connectedComponents(hole.astype(np.uint8), connectivity=4)[1]
+            hole &= ~np.isin(bit, np.concatenate([bit[0], bit[-1], bit[:, 0], bit[:, -1]]))
+            if hole.any():
+                whole = closed((whole > 0) | (dilate(hole, within) if within else hole), 4 * LINE_W).astype(np.uint8)
+                far, deep = (cv2.distanceTransform(q, cv2.DIST_L2, 5) for q in (1 - whole, whole))
+                band, soft = line()
+        wide = cv2.distanceTransform((~outer).astype(np.uint8), cv2.DIST_L2, 5)[dilate(own, 1) & ~own] if outer.any() else np.zeros(0)
+        wide = wide[wide <= 2 * LINE_W]
+        if len(wide):
+            wide = out + within if out else int(np.median(wide)) + 1   # (the middle: where letters cross it, it seems wider)
+            band |= wall & dilate(own, wide) & dilate(outer, wide)
+            rest |= outer
+    if band.any():
+        room = (deep > 0) & ~dilate(band | rest, 1)
+    lines = np.zeros((H, W), bool)
+    left = mark & ~band
+    n, lab, st, _ = cv2.connectedComponentsWithStats((left & ~t & dilate(t, 8 * LINE_W)).astype(np.uint8), connectivity=8)
+    grown, strips = dilate(t, 1), []
+    edge = np.unique(lab[grown & (lab > 0)])
+    for i in edge:
+        ys, xs = np.nonzero(lab == i)
+        if len(xs) < LINE_W:
+            continue
+        vx, vy, x, y = (float(v) for v in cv2.fitLine(np.stack([xs, ys], axis=1).astype(np.float32), cv2.DIST_L2, 0, 0.01, 0.01).ravel())
+        along, aside = (xs - x) * vx + (ys - y) * vy, (ys - y) * vx - (xs - x) * vy
+        half = float(np.abs(aside).max())
+        if np.ptp(along) < max(LINE_W, 2 * half) or half > 2 * LINE_W:   # (a bundle of lines side by side is one as well)
+            continue
+        near = grown[ys, xs]
+        if np.ptp(along[near]) > 0.5 * np.ptp(along):   # (it lies along the box's edge: a letter's stroke the box has cut through)
+            continue
+        way = -1 if along[near].mean() < along.mean() else 1   # (towards the box)
+        a, bare, rows = float(along[near].mean()), 0, []
+        for q in range(-LINE_W, H + W):
+            c = [(int(round(y + (a + way * q) * vy + j * vx)), int(round(x + (a + way * q) * vx - j * vy))) for j in range(-int(half) - 5, int(half) + 6)]
+            c = [(v, u) if 0 <= v < H and 0 <= u < W and left[v, u] else None for v, u in c]
+            bare = 0 if any(c[5:-5]) else bare + 1
+            if bare > 1:   # (what comes after a gap is another mark)
+                break
+            rows.append(c)
+        strips.append(rows)
+    count = np.zeros((H, W), int)   # (how many lines a px belongs to)
+    for rows in strips:
+        for v in {v for c in rows for v in c[4:-4] if v is not None}:
+            count[v] += 1
+    for rows in strips:
+        for c in rows:
+            on = [v for v in c[4:-4] if v is not None]
+            if sum(count[v] == 0 for v in c if v is not None) <= 2:   # (else a letter's stroke across the line: those px are the letter's)
+                for v in on:
+                    lines[v] = True
+    if lines.any():   # (bits between two lines side by side)
+        n, lab = cv2.connectedComponents((left & ~lines).astype(np.uint8), connectivity=8)
+        along = np.bincount(lab[left & ~lines & ~dilate(lines, 3)], minlength=n) == 0
+        along[0] = False
+        lines |= along[lab] & dilate(lines, 3)
+    return band, soft, lines, room
+
+
+def closed(shape, k):
+    """A balloon's `shape` with what comes in over its edge no wider than about 2 * `k` px filled."""
+    import cv2
+    near = cv2.distanceTransform(1 - np.pad(shape, k + 1).astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) < k
+    return (cv2.distanceTransform(near.astype(np.uint8), cv2.DIST_L2, cv2.DIST_MASK_PRECISE) >= k)[k + 1:-k - 1, k + 1:-k - 1] | shape
+
+
+def off_ground(mark, sub, tones, far):
+    """The letters' px `mark` (by their colours `tones`) of a crop `sub` without a ground that is nearly as dark as they are, one mark
+    with them and seen `far` from the text: where the two can be told apart (a night page), each px goes to the colour it is nearer to,
+    a letter's or that of the ground close by. -> HxW bool."""
+    import cv2
+    lab = cv2.connectedComponents(mark.astype(np.uint8), connectivity=8)[1]
+    ground = mark & np.isin(lab, np.unique(lab[mark & far]))
+    if not ground.any():
+        return mark
+    ink = np.min([np.abs(sub - c).sum(axis=2) for c in tones], axis=0)
+    core = cv2.erode((ground & (ink >= GROUND_OFF)).astype(np.uint8), np.ones((2 * LINE_W + 1,) * 2, np.uint8)) > 0
+    if not core.any():
+        return mark
+    near = cv2.distanceTransformWithLabels((~core).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)[1]
+    hue = np.zeros((near.max() + 1, 3), np.int32)
+    hue[near[core]] = cv2.blur(sub.astype(np.float32), (5, 5))[core]
+    return mark & ~(ground & (np.abs(sub - hue[near]).sum(axis=2) < ink))
+
+
+def grown_in(mark, shape, under, pale, like, wide=(2, 4)):
+    """Letters that grow into a ground as dark as they are, past the edge of a balloon `shape` without a drawn outline: one mark with
+    that ground. What of `mark` reaches into the balloon is a letter if it comes in no wider than a line, or is still broad near its
+    end; a corner of the ground between two curves, or beside a tail, runs to a point. `under`: most of it lies there; `pale`: the
+    balloon's paper, round it, beside all that is in the letters' colour (`like`); `wide`: how far the balloon's edge is closed over
+    what comes in (LINE_W). -> HxW bool."""
+    import cv2
+    got = np.zeros(mark.shape, bool)
+    for k in (q * LINE_W for q in wide):
+        body = closed(shape, k)
+        door, bare = cv2.dilate((mark & ~body).astype(np.uint8), np.ones((3, 3), np.uint8)) > 0, body & ~dilate(mark | like, 1)
+        n, lab, st, _ = cv2.connectedComponentsWithStats((mark & body).astype(np.uint8), connectivity=8)
+        for i in np.flatnonzero(np.bincount(lab[mark & body & door], minlength=n)[1:]) + 1:
+            x, y, w, h, size = st[i]
+            q = np.s_[max(0, y - 4):y + h + 4, max(0, x - 4):x + w + 4]
+            one = lab[q] == i
+            mouth, ring = one & door[q], dilate(one, 3) & bare[q]   # (not the ink of the letter beside it)
+            way = cv2.distanceTransform((~mouth).astype(np.uint8), cv2.DIST_L2, 5)
+            far = way[one].max()
+            tip = (one & (way > 0.6 * far) & (way <= 0.9 * far)).sum() / (0.3 * far + 1e-6)   # (its mean width there)
+            into, deep = (cv2.connectedComponentsWithStats(a.astype(np.uint8), connectivity=8)[2][1:, cv2.CC_STAT_AREA].max(initial=0) for a in (mouth, one & (way > 0) & (way <= 2)))
+            into = into if deep / 2 > 0.4 * into else deep / 2   # (the widest of its strokes: a corner has one; behind the soft row along the edge, which joins strokes side by side)
+            even = tip >= 0.75 * (one & (way > 0.4 * far) & (way <= 0.7 * far)).sum() / (0.3 * far + 1e-6)   # (a stroke that stands on its foot, or on the bar of a T: no narrower there than in its middle)
+            if far >= 4 and (tip >= 0.4 * into or into <= LINE_W or even) and 2 * (one & under[q]).sum() > size and ring.any() and pale[q][ring].mean() > 0.7:
+                got[q] |= one
+    for _ in range(2 * got.any()):   # (its legs down to the balloon's edge, and the bits of paper they cut off)
+        near = dilate(got, 2 * LINE_W)
+        lab = cv2.connectedComponents((pale & ~shape).astype(np.uint8), connectivity=4)[1]
+        bits = (lab > 0) & ~np.isin(lab, np.unique(lab[~near]))
+        lab = cv2.connectedComponents((mark & under & (got | near & closed(shape | got | bits, 2 * LINE_W))).astype(np.uint8), connectivity=8)[1]
+        got |= (lab > 0) & np.isin(lab, np.unique(lab[got]))
+    return got
+
+
+def stands_alone(sub, t, past, took):
+    """What stands by itself on even ground past a balloon (`past`: neither its paper nor a drawn line), wholly under the text's box `t`, and
+    the first erase `took`: a letter in a colour that no other has, for all anyone can tell. -> HxW bool of a crop `sub`."""
+    import cv2
+    if not (t & past & took).any():
+        return np.zeros(t.shape, bool)
+    near = cv2.distanceTransformWithLabels((~past).astype(np.uint8), cv2.DIST_L2, 5, labelType=cv2.DIST_LABEL_PIXEL)[1]
+    hue = np.zeros((near.max() + 1, 3), np.uint8)
+    hue[near[past]] = sub[past]
+    off = np.abs(sub - cv2.medianBlur(hue[near], 6 * LINE_W + 1).astype(np.int32)).sum(axis=2)   # (the ground: no stroke is as wide as half of that)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(((off > 90) & past).astype(np.uint8), connectivity=8)
+    size, ring = st[:, cv2.CC_STAT_AREA], np.where(past & ~dilate(lab > 0, 1), cv2.dilate(lab.astype(np.float32), np.ones((9, 9), np.uint8)).astype(np.int32), 0)
+    alone = (size >= 12) & (np.bincount(lab[~t], minlength=n) == 0) & (2 * np.bincount(lab[took], minlength=n) > size)
+    alone &= np.bincount(ring[off <= 45], minlength=n) > 0.85 * np.bincount(ring.ravel(), minlength=n)
+    alone[0] = False
+    got = alone[lab]
+    for i in np.flatnonzero(alone):   # (what it has on the outline, and on the other side of it)
+        x, y, w, h, area = st[i]
+        if (past & ~t & (np.abs(sub - np.median(sub[lab == i], axis=0)).sum(axis=2) < 90)).sum() > area:   # (the page has more of that round the box)
+            got[lab == i] = False
+            continue
+        q = np.s_[max(0, y - 8 * LINE_W):y + h + 8 * LINE_W, max(0, x - 8 * LINE_W):x + w + 8 * LINE_W]
+        one = np.abs(sub[q] - np.median(sub[q][lab[q] == i], axis=0)).sum(axis=2) < 90
+        one = cv2.connectedComponents(one.astype(np.uint8), connectivity=8)[1]
+        one = (one > 0) & np.isin(one, np.unique(one[lab[q] == i]))
+        if (one & ~t[q]).sum() < 3:
+            got[q] |= one
+    return got
+
+
+def past_paper(im, tm, inb, r, away, texts=None, took=None):
+    """The part of a piece's box `tm` (grown by `r`) that lies past its balloon's flat light paper, where that ends at the drawing
+    without a drawn outline: the eraser model got it as if it were text and carried the balloon's white on into it, over the
+    drawing beside the balloon's curve and over its tail. The letters stay in the mask: what the paper closes in, and a mark in
+    the letters' colour that reaches into the paper or lies past it wholly under the box; of the other `texts` what reaches out
+    of their boxes by less than `r`. `away`: other balloons and texts, what stays. `took`: what an erase has changed: a mark that
+    only touches the balloon from outside, a letter or a line of the drawing, is a letter if that took most of it. -> (that part,
+    the letters past the paper with their soft edge), HxW bools, or None: the mask is no box (nor its lines' boxes), the paper is
+    not flat or not light, no letters to know their colour by."""
+    import cv2
+    text = dilate(tm, r) & ~away
+    if not (text & ~inb).any():
+        return None
+    ys, xs = _span(tm)
+    solid = tm[ys.min():ys.max() + 1, xs.min():xs.max() + 1].astype(np.uint8)
+    if cv2.morphologyEx(solid, cv2.MORPH_OPEN, np.ones((2 * LINE_W + 1,) * 2, np.uint8)).sum() < 0.9 * solid.sum():   # (a stroke of a letter is thinner)
+        return None
+    # (a letter the box left out, in the colour of those under it, is no pattern in the paper)
+    ys, xs = _span(inb)
+    z = np.s_[ys.min():ys.max() + 1, xs.min():xs.max() + 1]
+    sub = im[z].astype(np.int32)
+    pen = sub[inb[z] & tm[z] & (np.abs(sub - map_paper(im, inb)).sum(axis=2) > LETTER_DIFF)]
+    if len(pen) < 12:
+        return None
+    own = text.copy()
+    own[z] |= dilate(inb[z] & (np.abs(sub - np.median(pen, axis=0)).sum(axis=2) < 90), 3) & inb[z]
+    got = flat_paper(im, inb, own, away)
+    if got is None or got[1].mean() <= DARK_PAPER:
+        return None
+    H, W = tm.shape
+    ys, xs = _span(text | inb)
+    m = r + 8 * LINE_W + 4   # (the way on which drawn_lines looks at what runs on out of the box)
+    z = np.s_[max(0, ys.min() - m):min(H, ys.max() + m + 1), max(0, xs.min() - m):min(W, xs.max() + m + 1)]
+    sub, inside, ink, t = im[z].astype(np.int32), got[0][z], got[2][z], text[z]
+    diff = np.abs(sub - got[1]).sum(axis=2)
+    core = diff >= 0.85 * cv2.dilate(np.where(ink, diff, 0).astype(np.float32), np.ones((7, 7), np.uint8))   # (a stroke's middle, not its soft edge)
+    pen, mark, tones = sub[ink & t & core & (diff > LETTER_DIFF)], np.zeros(t.shape, bool), []
+    least = max(12, len(pen) // 20)
+    if len(pen) < least:
+        return None
+    while len(pen) >= least:   # (each colour of the letters)
+        tone = np.median(pen, axis=0)
+        near = np.abs(pen - tone).sum(axis=1) < 90
+        if not near.any():   # (the middle between two colours is neither)
+            tone, near = pen[0], np.abs(pen - pen[0]).sum(axis=1) < 90
+        mark |= np.abs(sub - tone).sum(axis=2) < 90
+        tones.append(tone)
+        pen = pen[~near]
+    if took is not None:   # (letters in a colour of their own that all touch the outline: the map holds them, no paper closes them in)
+        held = inb[z] & ~dilate(~inb[z], LINE_W) & t & took[z] & ~inside & (diff > LETTER_DIFF)
+        pen = sub[held & (diff >= 0.85 * cv2.dilate(np.where(held, diff, 0).astype(np.float32), np.ones((7, 7), np.uint8)))]
+        while len(pen) >= 12:
+            tone = np.median(pen, axis=0)
+            near = np.abs(pen - tone).sum(axis=1) < 90
+            if not near.any():
+                tone, near = pen[0], np.abs(pen - pen[0]).sum(axis=1) < 90
+            same = np.abs(sub - tone).sum(axis=2) < 90
+            if near.sum() >= 12 and min(np.abs(tone - c).sum() for c in tones) >= 90 and 4 * (same & ~t & ~away[z]).sum() < (same & t).sum():   # (else the drawing's)
+                mark |= same
+                tones.append(tone)
+            pen = pen[~near]
+    afar = cv2.dilate(t.astype(np.uint8), np.ones((16 * LINE_W + 1,) * 2, np.uint8)) == 0   # (so far no letter of this text goes)
+    whole, mark = mark, off_ground(mark, sub, tones, afar)
+    split = dilate(whole & ~mark, 1)
+    # (a word in a colour of its own, all of it cut by the balloon's edge: flat, wholly under the box, in the balloon's closed shape)
+    body = closed(inside | inb[z], 2 * LINE_W)
+    into = inb[z] | body & ~dilate(~body, 3)
+    more = into & t & ~inside & ~mark & core & (diff > LETTER_DIFF)
+    n, lab, st, _ = cv2.connectedComponentsWithStats(more.astype(np.uint8), connectivity=8)
+    for i in np.flatnonzero(st[1:, cv2.CC_STAT_AREA] >= 12) + 1:
+        x, y, w, h, size = st[i]
+        q = np.s_[max(0, y - 8 * LINE_W):y + h + 8 * LINE_W, max(0, x - 8 * LINE_W):x + w + 8 * LINE_W]
+        bit = lab[q] == i
+        same = np.abs(sub[q] - np.median(sub[q][bit], axis=0)).sum(axis=2) < 90
+        if 5 * (same & bit).sum() < 4 * size:
+            continue
+        one = cv2.connectedComponents(same.astype(np.uint8), connectivity=8)[1]
+        one = np.isin(one, np.unique(one[same & bit]))
+        if (one & ~t[q]).sum() < 3:
+            mark[q] |= one
+    # (small ones of these are half soft edge: by their strokes' middle, if enough of one colour, which the page round the box has not, has paper round it)
+    more = into & t & ~inside & ~mark & (diff > LETTER_DIFF)
+    more &= diff >= 0.85 * cv2.dilate(np.where(more, diff, 0).astype(np.float32), np.ones((3, 3), np.uint8))
+    n, lab, st, _ = cv2.connectedComponentsWithStats(more.astype(np.uint8), connectivity=8)
+    small = []
+    for i in np.flatnonzero(st[1:, cv2.CC_STAT_AREA] >= 12) + 1:
+        x, y, w, h, size = st[i]
+        q = np.s_[max(0, y - 8 * LINE_W):y + h + 8 * LINE_W, max(0, x - 8 * LINE_W):x + w + 8 * LINE_W]
+        bit = lab[q] == i
+        tone = np.median(sub[q][bit], axis=0)
+        same = np.abs(sub[q] - tone).sum(axis=2) < 90
+        one = cv2.connectedComponents(same.astype(np.uint8), connectivity=8)[1]
+        one = np.isin(one, np.unique(one[same & bit]))
+        if 5 * (same & bit).sum() >= 4 * size and (one & ~t[q]).sum() < 3:
+            ring = dilate(one, 3) & ~dilate(same, 1)
+            clean = min(w, h) >= LINE_W and 10 * (ring & (diff[q] <= 60)).sum() > 9 * ring.sum()   # (a thin line is the drawing's)
+            small.append((tone, q, one, size * clean))
+    for tone, q, one, _ in small:
+        same = np.abs(sub - tone).sum(axis=2) < 90
+        if sum(size for c, _, _, size in small if np.abs(tone - c).sum() < 90) >= 2 * LINE_W ** 2 and 4 * (same & ~t & ~away[z]).sum() < (same & t).sum():
+            mark[q] |= one
+    like = mark.copy()
+    mark &= ~inside & ~away[z]
+    # (a letter that touches the balloon's outline or a line of the drawing is one mark with it: judged without them)
+    dark = diff > max(LETTER_DIFF, 0.5 * float(np.median(diff[ink & t & core])))
+    band, soft, lines, room = drawn_lines(mark, dark, inside | inb[z], inside, t, ~away[z])
+    ink_at = np.min([np.abs(sub - c).sum(axis=2) for c in tones], axis=0)
+    line, over = sub[band & dark & (ink_at >= 90)], np.zeros(t.shape, bool)
+    if 2 * len(line) > (band & dark).sum():   # (an outline of another colour than the letters, and its soft edge has not theirs: what has is a letter across it)
+        line = np.median(line, axis=0)
+        edge = [line + k / 8 * (got[1] - line) for k in range(9)]
+        if min(np.abs(c - e).sum() for c in tones for e in edge) >= 90:
+            over = band & (np.min([np.abs(sub - e).sum(axis=2) for e in edge], axis=0) > ink_at)
+            band &= ~over
+    drawn = band & dark | lines
+    freed = dilate(mark & drawn, 1)
+    mark &= ~drawn
+    n, lab, st, _ = cv2.connectedComponentsWithStats(mark.astype(np.uint8), connectivity=8)
+    shut = cv2.morphologyEx(np.pad(inside, 8).astype(np.uint8), cv2.MORPH_CLOSE, np.ones((15, 15), np.uint8))
+    shut = cv2.erode(shut, np.ones((7, 7), np.uint8))[8:-8, 8:-8] > 0   # (3 px and more into it: the drawing's lines end at the edge)
+    size, out = st[:, cv2.CC_STAT_AREA], np.bincount(lab[mark & ~t], minlength=n)
+    # (a map and a box that are both too small: most of the letter is in the box, it ends close by, paper round it)
+    ends = (2 * out < size) & (np.bincount(lab[mark & ~dilate(t, max(r, LINE_W))], minlength=n) == 0)
+    ring = np.where(dilate(mark, 1), 0, cv2.dilate(lab.astype(np.float32), np.ones((7, 7), np.uint8)).astype(np.int32))
+    paper_round = np.bincount(ring[diff <= 60], minlength=n) > 0.7 * np.bincount(ring.ravel(), minlength=n)
+    ends &= paper_round
+    letter = (size >= 8) & ((out < 3) | ends | (np.bincount(lab[mark & shut], minlength=n) >= 8))
+    within = np.bincount(lab[mark & room], minlength=n) >= 4
+    within &= np.bincount(ring[room & (diff <= 60)], minlength=n) > 0.7 * np.bincount(ring[room], minlength=n)   # (in the corner between balloon and tail: the drawing)
+    letter = within | letter & ((np.bincount(lab[mark & freed], minlength=n) == 0) | (np.bincount(lab[mark & ~dilate(drawn, 2)], minlength=n) >= 4))   # (else an edge of that line)
+    letter[0] = False
+    # (a mark wholly past the map that hardly stands out from the drawing round it: a dark grain of that)
+    m, near = cv2.connectedComponents(dilate(mark, 3).astype(np.uint8), connectivity=8)   # (marks side by side: one ring round them)
+    group = np.zeros(n, int)
+    group[lab[mark]] = near[mark]
+    ring = np.where(dilate(mark, 1) | dilate(inside, 2) | dilate(drawn, 1), 0, near)
+    tone = [np.stack([np.bincount(a.ravel(), sub[..., c].ravel(), k) for c in range(3)]) / np.maximum(1, np.bincount(a.ravel(), minlength=k))
+            for a, k in ((lab, n), (ring, m))]
+    bare = np.bincount(ring.ravel(), minlength=m)[group] == 0   # (no drawing round it to tell by: a letter)
+    letter &= (np.abs(tone[0] - tone[1][:, group]).sum(axis=0) > LETTER_DIFF) | bare | within | ends | (np.bincount(lab[mark & into], minlength=n) >= 8)
+    if took is not None:
+        well, gone = (np.bincount(lab[mark & into & a], minlength=n) for a in (into, took[z]))
+        within &= (size >= LINE_W ** 2) | (np.bincount(lab[mark & split], minlength=n) == 0)   # (a speck of a ground as dark as the letters)
+        letter &= (2 * np.bincount(lab[mark & took[z]], minlength=n) > np.bincount(lab[mark & ~over], minlength=n)) | within | (4 * well > size) & (2 * gone > well) | paper_round & (4 * well > 3 * size) & (4 * gone > size)   # (never half a letter)
+    alone = np.bincount(lab[mark & afar], minlength=n) == 0
+    letter &= alone | (2 * out < size)   # (a page as dark as the letters, one mark with them: grown_in)
+    found, grown = letter[lab], np.zeros(t.shape, bool)
+    if (mark & ~found & ~t).any():
+        grown = grown_in(mark & ~found, inside | inb[z], t if took is None else t & took[z], diff <= 60, like)
+        found |= grown | (alone & (out < 3) & (np.bincount(lab[grown], minlength=n) > 0))[lab]   # (never half a letter)
+    clear = found
+    if took is not None:   # (so small that only specks of them have their full colour: by all that lies between that and the paper's)
+        ways = [c - got[1] for c in tones]
+        parts = [np.clip((sub - got[1]) @ v / max(1, v @ v), 0, 1)[..., None] for v in ways]
+        tint = np.min([np.abs(sub - got[1] - p * v).sum(axis=2) for p, v in zip(parts, ways)], axis=0) < 45
+        tint &= (diff > LETTER_DIFF / 2) & ~dilate(drawn, 1) & ~away[z]
+        for entire in (True, False):   # (one that touches nothing outside the balloon; what of the others stands on its paper)
+            k, bits, st, _ = cv2.connectedComponentsWithStats((tint if entire else tint & into).astype(np.uint8), connectivity=8)
+            on = st[:, cv2.CC_STAT_AREA]
+            full, gone, past = (np.bincount(bits[a], minlength=k) for a in (mark, took[z], ~t))
+            small = (on >= 12) & (full >= 3) & (2 * full < on) & (2 * gone > on) & (past == 0)
+            if entire:
+                small &= 4 * np.bincount(bits[into], minlength=k) > 3 * on
+            else:
+                ring = np.where(dilate(bits > 0, 1), 0, cv2.dilate(bits.astype(np.float32), np.ones((7, 7), np.uint8)).astype(np.int32))
+                small &= np.bincount(ring[diff <= 60], minlength=k) > 0.7 * np.bincount(ring.ravel(), minlength=k)
+            small[0] = False
+            found = found | small[bits]
+    rest = (out < 3) & ~letter & (np.bincount(lab[mark & freed], minlength=n) > 0)
+    rest[0] = False
+    taken = size if took is None else np.bincount(lab[mark & took[z]], minlength=n)
+    firm = 2 * taken > size
+    lead = found & firm[lab]
+    while rest.any():   # (what a letter has on the other side of the outline; a bar along it: several bits)
+        on, near = (np.bincount(lab[mark & dilate(a & freed, 2 * LINE_W)], minlength=n) > 0 for a in (lead, found))
+        more = rest & (on | near & ((size < LINE_W ** 2) | (4 * taken > size)))   # (at a spur of the outline that the erase left a line of the drawing may end)
+        if not more.any():
+            break
+        found |= more[lab]
+        lead |= (more & (on | firm))[lab]
+        rest &= ~more
+    n, held = cv2.connectedComponents(ink.astype(np.uint8), connectivity=8)
+    strong = np.bincount(held[ink & (diff > LETTER_DIFF)], minlength=n) >= 3   # (paler: grains of the drawing between grains of the paper)
+    strong[0] = False
+    off = t & ~(inside & (inb[z] | dilate(found, r + LINE_W))) & ~dilate(strong[held] | found, r)   # (the paper beside a letter holds its faint shadow)
+    if texts is not None and (like & texts[z]).any():
+        close = dilate(texts[z], r)
+        over = like & ~texts[z] & (t | close)   # (a row between the two can be on another balloon's map)
+        n, lab = cv2.connectedComponents(over.astype(np.uint8), connectivity=8)
+        end = np.bincount(lab[dilate(like & texts[z], 1) & over], minlength=n) > 0
+        end &= np.bincount(lab[over & ~close], minlength=n) == 0   # (a line of the drawing goes on)
+        end[0] = False
+        off &= ~(dilate(end[lab], r) | dilate(like & texts[z], 2))
+    n, lab = cv2.connectedComponents((~inb[z]).astype(np.uint8), connectivity=4)
+    edge = np.zeros(n, bool)
+    edge[np.concatenate([lab[0], lab[-1], lab[:, 0], lab[:, -1]])] = True
+    edge[0] = False
+    beyond = edge[lab]   # (not the holes that letters leave in the map)
+    n, lab = cv2.connectedComponents(off.astype(np.uint8), connectivity=8)
+    past = np.bincount(lab[off & dilate(beyond, 2)], minlength=n) > 0   # (a spot in the middle of the balloon is a bit of a letter)
+    off &= past[lab]
+    seen, under = diff > 60, dilate(tm, r)[z]
+    n, lab, st, _ = cv2.connectedComponentsWithStats((seen & off).astype(np.uint8), connectivity=8)
+    half = (st[:, cv2.CC_STAT_AREA] < 5 * LINE_W) & (np.bincount(lab[off & (diff > LETTER_DIFF)], minlength=n) > 0)
+    half &= np.bincount(lab[(dilate(seen & under & ~off, 1) | inb[z]) & off], minlength=n) > 0   # (the last px of a mark whose rest is erased, or a dot on the map)
+    half &= np.bincount(lab[dilate(seen & ~under, 1) & off], minlength=n) == 0   # (the drawing goes on past the box)
+    half[0] = False
+    off &= ~(dilate(half[lab], 2) & (half[lab] | ~seen))
+    off |= drawn & t & ~inside & ~(soft & dilate(found, 1))
+    off |= mark & t & ~found & ~body & dilate(grown, r + 1)   # (the ground a letter grew into)
+    if took is not None:
+        lone = stands_alone(sub, t & ~away[z], ~(inb[z] | inside | drawn | dilate(clear, 2)), took[z])
+        found |= lone
+        off &= ~dilate(lone, 2) | drawn & ~lone
+    cut, letters = np.zeros((2, H, W), bool)
+    cut[z], letters[z] = off, dilate(found, 2) & t & ~off & (diff > GRAIN_EVEN)   # (clean paper needs no eraser)
+    return (cut, letters) if cut.any() else None
+
+
+def left_again(im, first, out, t, inb):
+    """What a second erase `out` of a balloon's text leaves of the letters that the `first` one took: marks that stand free on the
+    balloon's paper (`inb`: its map) under the text's box `t`, with that paper round them after it too (not painted over as a
+    whole); the cut of the box at the paper's end must not bring one back.
+    -> HxW bool: to be taken from the first erase, or None."""
+    import cv2
+    ys, xs = _span(t & inb)
+    if not len(ys):
+        return None
+    m = 8 * LINE_W
+    z = np.s_[max(0, ys.min() - m):ys.max() + m + 1, max(0, xs.min() - m):xs.max() + m + 1]
+    sub, on = im[z].astype(np.int32), closed(inb[z], 2 * LINE_W)
+    gone, still = np.abs(sub - first[z]).sum(axis=2) > SAME_DIFF, np.abs(sub - out[z]).sum(axis=2) <= SAME_DIFF
+    paper = map_paper(im, inb)
+    diff, rest = np.abs(sub - paper).sum(axis=2), np.abs(out[z] - paper).sum(axis=2)
+    n, lab, st, _ = cv2.connectedComponentsWithStats((diff > LETTER_DIFF / 2).astype(np.uint8), connectivity=8)
+    size = st[:, cv2.CC_STAT_AREA]
+    took, left, past, well, full = (np.bincount(lab[a], minlength=n) for a in (gone, gone & still, ~t[z], on, diff > LETTER_DIFF))
+    ring = np.where(dilate(lab > 0, 1), 0, cv2.dilate(lab.astype(np.float32), np.ones((5, 5), np.uint8)).astype(np.int32))
+    free = (past == 0) & (2 * well > size) & (full >= 8) & (4 * took > 3 * size) & (4 * left > size)
+    free &= np.bincount(ring[np.maximum(diff, rest) <= 60], minlength=n) > 0.7 * np.bincount(ring.ravel(), minlength=n)
+    free[0] = False
+    if not free.any():
+        return None
+    back = np.zeros(inb.shape, bool)
+    back[z] = dilate(free[lab], 2) & ~(lab > 0) & gone | free[lab]   # (with its soft edge)
+    return back
+
+
 def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=None):
     """The erase of one picture (paint_over), so that it never leaves the balloons: pieces in a dark balloon by their letters
     alone (letters_only), and a check afterwards (strayed): a piece whose erase reached past its balloon is done again that way.
     What was painted so is no more a text of the picture to the steps after it. Words on a drawing: their letters, never their box
     (words_on_art). One whose letters are not all sure and whose box took the drawing beside its balloon with it (drawing_lost): its
-    letters one by one, and the check again (single_letters). Last, what the letters left beside them on even ground (marks_beside).
-    `told`: a set that gets the ids of the pieces done again (for the
-    report: measure)."""
+    letters one by one, and the check again (single_letters); on flat light paper its box goes no farther than the paper
+    (past_paper). Last, what the letters left beside them on even ground (marks_beside). `told`: a set that gets the ids of the
+    pieces done again (for the report: measure)."""
     if not mask.any():
         return im.copy(), lama
     kept, every = (tlab > 0) & ~np.isin(tlab, ids), (tlab, [b for b in lay["blocks"] if b["id"] in ids])
@@ -4924,7 +5478,7 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
                 src[z][at] = label[0][at]
             else:
                 theirs[z] |= on_even_ground(im, src, z, go & ~kept[z])
-        paper_grain(src, im, np.zeros(tlab.shape, bool))
+        paper_grain(src, im, np.zeros(tlab.shape, bool), blab=blab)
         tlab = edges_back(lay, tlab, ids, words)
         lay, ids = dict(lay, blocks=[b for b in lay["blocks"] if b["id"] not in words]), [i for i in ids if i not in words]
         mask = mask & dilate(np.isin(tlab, ids), r) | theirs
@@ -4937,23 +5491,25 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
         pic, left = src.copy(), [i for i in ids if i not in done]
         for z, _letters, go, col, _size in done.values():
             pic[z][go] = col[go]
-        paper_grain(pic, src, np.zeros(tlab.shape, bool))
+        paper_grain(pic, src, np.zeros(tlab.shape, bool), blab=blab)
         return (pic, dict(lay, blocks=[b for b in lay["blocks"] if b["id"] not in done]), np.where(np.isin(tlab, list(done)), 0, tlab),
                 mask & (dilate(np.isin(tlab, left), r) | theirs), left)
 
     done = letters_only(im, lay, tlab, blab, ids, kept)
     pic, lay2, tlab2, mask2, left = rest(done)
-    spared = np.zeros(tlab.shape, bool)
-    out, lama = paint_over(pic, lay2, tlab2, paper, mask2, left, lama, load, theirs, spared)
+    spared, beside = np.zeros((2, *tlab.shape), bool)
+    out, lama = paint_over(pic, lay2, tlab2, paper, mask2, left, lama, load, theirs, spared, beside)
+    drawn = {i for i, b in enumerate(lay.get("bubbles") or []) if b.get("taken")}   # (a drawn box: its line is box_lines')
     bad = strayed(pic, out, lay2, np.where(theirs & (tlab2 == 0), np.iinfo(np.int32).max, tlab2), blab, left, spared)
     if bad:
         more = letters_only(im, lay, tlab, blab, ids, kept, bad)
         if more:
             pic, lay2, tlab2, mask2, left = rest({**done, **more})
-            out, lama = paint_over(pic, lay2, tlab2, paper, mask2, left, lama, load, theirs)
+            out, lama = paint_over(pic, lay2, tlab2, paper, mask2, left, lama, load, theirs, beside=beside)
             if told is not None:
                 told |= set(more)
-        cuts = np.zeros(tlab.shape, bool)
+        cuts, drawing, sure = np.zeros((3, *tlab.shape), bool)
+        first, hurt = out, np.abs(out.astype(np.int16) - pic).sum(axis=2) > SAME_DIFF
         for b in lay2["blocks"]:
             inb = blab == b["bubble"] + 1 if b["id"] in bad and b.get("bubble") is not None else None
             if inb is None or inb.sum() < 100:
@@ -4961,12 +5517,44 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
             tm = tlab2 == b["id"]
             off = dilate(tm, r) & ~dilate(np.isin(tlab2, [i for i in ids if i != b["id"]]) | kept, r)
             stay = single_letters(im, tm, inb, r) if drawing_lost(im, out, tm, inb, off & (blab == 0) & ~dilate(inb, 1)) else None
+            past = None if b["bubble"] in drawn else past_paper(im, tm, inb, r, (blab > 0) & ~inb | (tlab2 > 0) & ~tm | kept, (tlab2 > 0) & ~tm & ~kept, hurt)
+            if past is not None and (past[0] & hurt).sum() < PAST_LEAST:
+                past = None   # (as drawn already: outline_cuts has cut the box at a drawn outline)
             if stay is not None:
                 cuts |= off & ~stay
-                if told is not None:
-                    told.add(b["id"])
+            if past is not None:
+                cuts |= past[0]
+                drawing |= past[0]
+                sure |= past[1]
+            if told is not None and not (stay is None and past is None):
+                told.add(b["id"])
         if cuts.any():
-            out, lama = paint_over(pic, lay2, np.where(cuts, 0, tlab2), paper, mask2 & ~(cuts & ~theirs), left, lama, load, theirs)
+            out, lama = paint_over(pic, lay2, np.where(cuts, 0, tlab2), paper, mask2 & ~(cuts & ~theirs), left, lama, load, theirs | sure & ~cuts, beside=beside)
+            drawing &= ~theirs
+            out[drawing] = pic[drawing]   # (paint_over takes a bit of a balloon's edge for a letter on a line)
+    # (less than the check asks for, a blurred bit of a balloon's edge: put back as drawn, no second erase)
+    for b in lay2["blocks"]:
+        if b["id"] not in left or b["id"] in bad or b.get("bubble") is None or b["bubble"] in drawn:
+            continue
+        x0, y0, x1, y1 = b["bbox"]   # (the line's surroundings, not the whole page: a long strip has a hundred such lines)
+        z = np.s_[max(0, int(y0) - 4 * r):max(0, int(y1) + 4 * r), max(0, int(x0) - 4 * r):max(0, int(x1) + 4 * r)]
+        changed = np.abs(out[z].astype(np.int16) - pic[z]).sum(axis=2) > SAME_DIFF
+        if (changed & (tlab2[z] == b["id"]) & (blab[z] != b["bubble"] + 1)).sum() < PAST_LEAST:
+            continue
+        tm, inb = tlab2 == b["id"], blab == b["bubble"] + 1
+        took = np.zeros(tlab.shape, bool)
+        took[z] = changed
+        past = past_paper(im, tm, inb, r, (blab > 0) & ~inb | (tlab2 > 0) & ~tm | kept | theirs, (tlab2 > 0) & ~tm & ~kept, took) if inb.sum() >= 100 else None
+        if past is not None and (past[0][z] & changed).sum() >= PAST_LEAST:
+            out[past[0]] = pic[past[0]]
+            if told is not None:
+                told.add(b["id"])
+    if bad and cuts.any():
+        for b in lay2["blocks"]:
+            if b["id"] in bad and b.get("bubble") is not None:
+                back = left_again(pic, first, out, dilate(tlab2 == b["id"], r) & ~kept, blab == b["bubble"] + 1)
+                if back is not None:
+                    out[back] = first[back]
     for b in lay2["blocks"]:
         if b["id"] in left and b.get("kind") == "text" and b.get("bubble") is not None:
             x0, y0, x1, y1 = b["bbox"]   # (the line's surroundings, not the whole page: a long strip has a hundred such lines)
@@ -4975,16 +5563,19 @@ def erase_picture(im, lay, tlab, blab, mask, ids, lama=None, load=None, told=Non
             rests_of_letters(im[z], out[z], tlab2[z] == b["id"], blab[z] == b["bubble"] + 1, kept[z])
     for b in every[1]:
         marks_beside(im, out, every[0], b, kept)
+    beside &= ~theirs   # (the drawing between a balloon's spikes that paint_over took for a letter off its map: back last, every check above goes by what was painted)
+    out[beside] = pic[beside]
     return out, lama
 
 
-def paint_over(im, lay, tlab, blab, mask, ids, lama=None, load=None, sure=None, spared=None):
+def paint_over(im, lay, tlab, blab, mask, ids, lama=None, load=None, sure=None, spared=None, beside=None):
     """The erase itself, on one picture: a page (inpaint) or a part of one (boxes.erase), by the same steps. `im` HxWx3
     uint8, `tlab` / `blab` the text and balloon label maps and `mask` / `ids` what is to go (erase_mask), all of the
     picture's size; `lay` its pieces in the picture's own pixels, its `w` / `h` the PAGE's size (the widths of outlines and
     rings are measured by the page's, also on a part of it). `load`: makes the eraser model when it is needed (Lama).
     `sure`: letters of no text on `tlab` that go whatever stands round them (words_on_art), HxW bool.
-    `spared`: HxW bool, gets what was left alone as the picture beside a balloon (picture_beside).
+    `spared`: HxW bool, gets what was left alone as the picture beside a balloon (picture_beside). `beside`: HxW bool, gets the drawing
+    beside a balloon that was painted over like a letter its map leaves out (drawing_past).
     -> (the erased picture, the eraser model: None when it was not needed)."""
     import cv2
     def box_map(blocks):
@@ -5322,6 +5913,21 @@ def paint_over(im, lay, tlab, blab, mask, ids, lama=None, load=None, sure=None, 
                 blob = np.isin(ld, np.unique(ld[c & dw])) & (ld > 0)
                 if (blob & ~dilate(c, 1)).sum() > 0.6 * (blob & c).sum():
                     ok[i] = False
+                    continue
+                # (the drawing between the balloon's spikes, or between the balloon and a panel's edge, looks the same: it goes white here as
+                # well, the checks after the erase go by what was painted over; `beside` has it, to be put back)
+                if beside is None:
+                    continue
+                ys, xs = _span(inb)
+                far = np.s_[max(0, min(y - 4 * gl, ys.min())):max(y + h + 4 * gl, ys.max() + 1), max(0, min(x - 4 * gl, xs.min())):max(x + w + 4 * gl, xs.max() + 1)]
+                near = np.zeros(mask.shape, bool)
+                near[max(0, y - 4 * gl):y + h + 4 * gl, max(0, x - 4 * gl):x + w + 4 * gl] = True
+                sub = im[far].astype(np.int32)
+                free = np.isin(tlab[far], [b["id"] for b in lay["blocks"] if b["id"] in ids and b.get("bubble") == bi]) & inb[far] & (np.abs(sub - pap).sum(axis=2) > 90)
+                art = drawing_past(sub, lg[far] == i, dark[far], free, pap, (tlab[far] > 0) | (blab[far] > 0) | ~near[far], 2 * gl)
+                if art is not None:
+                    # (past the box the mask grew along it)
+                    beside[far] |= art & (lg[far] == i) | dilate(art, rm) & (tlab[far] == 0) & (blab[far] == 0) & near[far]
             if not ok.any():
                 continue
             g = ok[lg]
@@ -5548,7 +6154,7 @@ def paint_over(im, lay, tlab, blab, mask, ids, lama=None, load=None, sure=None, 
             if part is not None:
                 out[part & ~(no & ~rims)] = np.clip(np.round(med), 0, 255).astype(np.uint8)   # (rims: the soft edge kept with the line)
         out[kept] = im[kept]
-        paper_grain(out, im, todo, grained)
+        paper_grain(out, im, todo, theirs=grained, blab=blab)
     return out, lama
 
 

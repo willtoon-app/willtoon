@@ -1232,6 +1232,8 @@ for text, finder, src, want, why in (
         ("Dùng mở lò bánh!", "Đừng mở\nlò bánh!", "vi", True, "Vietnamese, one letter: do not became use"),
         ("DÙNG MỞ LÒ BÁNH!", "ĐỪNG MỞ LÒ BÁNH!", "vi", True, "... in capitals"),
         ("Đừng mở lò bánh!", "Dùng mở lò bánh!", "vi", False, "... the other way round: the finder misread the word"),
+        ("Hãy dùng lò bánh đi!", "Hãy dừng lò bánh đi!", "vi", True, "... stop became use"), ("Hãy đừng mở lò bánh!", "Hãy dừng mở lò bánh!", "vi", False, "... stop became do not: the sense stays"),
+        ("Dừng mở lò bánh!", "Đừng mở\nlò bánh!", "vi", True, "... do not became stop"), ("Ngưng lại, bánh cháy!", "Ngừng lại, bánh cháy!", "vi", False, "... stop, in its other spelling"),
         ("窯の火を消して！", "窯の火を\n消さないで！", "ja", True, "Japanese"), ("まだ焼けてません。", "まだ焼けて\nません。", "ja", False, "... in both"),
         ("早く行かなきやパンがなくなる", "早く行かなきゃ\nパンがなくなる", "ja", False, "... a small kana written large"),
         ("오븐을 열지 마세요", "오븐을 열지\n마세요", "ko", False, "Korean, in both"), ("오븐을 열어 보세요", "오븐을 열지\n마세요", "ko", True, "Korean"),
@@ -1291,6 +1293,21 @@ for _now, _f, _r, _want, _why in (
         ("窯の火を見てくる", "窯の火を\n消してくる", "", False, "the reader read nothing"), ("窯の火を見てくる", "窯の火を\n消してくる", "……", False, "… marks only"), ("窯の火を見てくる", "", "窯の火を貸してくる", False, "the finder gave no text"),
         ("내일 빵을 구울게", "내일 빵을\n나눌게", "내일 방을 나눌게", True, "Korean"), ("她把爐子賣了", "她把爐子\n買了", "她把炉子卖了", False, "Traditional and Simplified are one")):
     check(checks.three_texts(_now, _f, _r) is _want, f"three_texts: {_why} -> {_want}")
+# ---- two_against_one: three texts, and where the line and the finder part, the reader has the finder's letters. Made-up lines.
+for _now, _f, _r, _want, _why in (
+        ("내일 방을 구울게 언니", "내일 빵을\n구울게 언니", "내일빵을 구울개 언니", True, "the reader has the finder's word there, and a slip of its own elsewhere"),
+        ("내일 방을 구울게 언니", "내일 빵을\n구울게 언니", "내일 봉을 구울게 언니", False, "... a third word there"),
+        ("내일 방을 구울게 언니", "내일 빵을\n구울게 언니", "내일 방을 구울개 언니", False, "... the line's own word"),
+        ("내일 방을 구울게 언니", "내일 빵을\n구울게 언니", "내일 빵을 구울게 언니", False, "the reader says all that the finder says: two texts, not three (finder_was_right)"),
+        ("내일 빵을 구울게 언니", "내일 빵을\n구울게 언니", "내일 빵을 구울개 언니", False, "the line says what the finder says"),
+        ("내일 빵을 구울게 언니", "내일 빵을\n구울게 언", "내일 빵을 구울개 언니", False, "the finder lost the last letter, the other two have it"),
+        ("내일 구울게 언니", "내일 빵을\n구울게 언니", "내일 빵을 구울개 언니", True, "a word the line has lost"),
+        ("내일 빵을 꼭 구울게 언니", "내일 빵을\n구울게 언니", "내일 빵을 구울개 언니", True, "a word only the line has"),
+        ("방을 구울게 언니", "빵을\n구울게 언니", "빵을 구울개 언니", True, "the first letter"),
+        ("她把麵包賣了再回家", "她把麵包\n買了再回家", "她把面包买了再回冢", True, "Traditional and Simplified are one"),
+        ("내일 방을 구울게", "내일 빵을\n구울게", "", False, "the reader read nothing"), ("내일 방을 구울게", "내일 빵을\n구울게", None, False, "no reader's text"),
+        ("방" + "가나" * 500, "빵" + "가나" * 500, "빵" + "가나" * 499, False, "too long to compare")):
+    check(checks.two_against_one(_now, _f, _r) is _want, f"two_against_one: {_why} -> {_want}")
 check(checks._read_letters("ケーキ") == "けき" and checks._read_letters("ケーキ", long=True) == "けーき", "the long-sound mark counts only where it is asked for")
 
 # ---- doubtful_reading: a piece read twice (the finder, then the translator model, whose text is taken). Made-up lines.

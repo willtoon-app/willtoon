@@ -4666,6 +4666,14 @@ class Jobs:
                 if f and all(x.startswith("name:") for x in f):
                     e["tr"] = names_mod.respelled(translate.tr_of(e), f, said, names, dst)
                 return bool(translate.tr_of(e)) and not lost(u, e)
+
+            def beside(u, t):
+                """Is `t`, as the line of `u`, only what a lettered line beside it says already (checks.said_beside)?"""
+                n = next(i for i, x in enumerate(ask) if x["id"] == u["id"])
+                return u.get("kind") != "sfx" and checks.said_beside(u["src"], t, [
+                    (x["src"], translate.tr_of(res["units"][str(x["id"])])) for x in ask[max(0, n - checks.BESIDE):n + checks.BESIDE + 1]
+                    if x is not u and x.get("kind") != "sfx" and not res["units"][str(x["id"])]["keep"]])
+            short = {}   # (lines that only looked short and have a new answer: {id: itself where it was unsure})
             for u in bad:
                 k = str(u["id"])
                 if more["units"].get(k) and foreign(u, res["units"][k]):
@@ -4691,7 +4699,17 @@ class Jobs:
                 if better:
                     res["units"][k]["tr"] = new_tr
                     fixed += 1
+                    if u["id"] not in ends and u["id"] not in took and set(was) <= {"dropped", "seam"}:
+                        short[u["id"]] = {u["id"]} & unsure
                     unsure -= {u["id"]} & proven
+            # a line that only looked short, and alone the model says the line beside it once more: the first one stays. Looked at when every
+            # new answer has its place (two lines that had slid by one both come home), from the last one up: the line said first keeps its words
+            for u in [u for u in reversed(bad) if u["id"] in short]:
+                e = res["units"][str(u["id"])]
+                if beside(u, translate.tr_of(e)) and not beside(u, line[u["id"]]):
+                    e["tr"] = line[u["id"]]
+                    fixed -= 1
+                    unsure |= short[u["id"]]
             # letters of another language still in a line that is lettered: once more, sentence by sentence, and only an
             # answer with nothing wrong is taken (else the line stays and is marked, mark_script)
             left = [u for u in bad if not redo and not res["units"][str(u["id"])]["keep"] and u.get("kind") != "sfx"
@@ -4727,6 +4745,8 @@ class Jobs:
                         fixed += 1
             res["names"].update({a: b for a, b in (more.get("names") or {}).items() if a not in res["names"]})
             self.log(f"[transapp] page {page}: {n_asked} line(s) asked again, {fixed} better")
+            # (an answer of the retry that says a line beside it once more, where the first one was no line at all: marked)
+            unsure |= {u["id"] for u in bad for t in [translate.tr_of(res["units"][str(u["id"])])] if t != line[u["id"]] and beside(u, t)}
             # the page as it now stands: no stale mark on a line the retry put right, and a clock the retry answered in
             # words gets its mark now
             mark_shift()
